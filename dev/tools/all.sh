@@ -22,3 +22,4 @@ node tools/tap.js 2>&1 | tail -2
 node tools/server_test.js | tail -1
 node tools/server_test_email.js | tail -1
 node tools/server_test_push.js | tail -1
+node tools/server_test_backup.js | tail -1

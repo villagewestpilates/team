@@ -16,7 +16,7 @@ function makeWorld() {
       getUuid: () => require("crypto").randomUUID(), formatDate: (d, tz, f) => f === 'EEE, MMM d' ? new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' }).format(d) : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d) },
     PropertiesService: (() => { const store = { SEED_VERSION: '99', SHEET_ID: 'x' }; return { getScriptProperties: () => ({ getProperty: k => store[k] || null, setProperty: (k, v) => { store[k] = String(v); } }) }; })(),
     UrlFetchApp: { fetchAll: reqs => reqs.map(() => ({ getResponseCode: () => 201 })) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
     SpreadsheetApp: { flush() {} }, ContentService: {}, MailApp: { sendEmail() {}, getRemainingDailyQuota: () => 1500 }, ScriptApp: {}, Logger: { log() {} } };
   vm.createContext(ctx); vm.runInContext(code, ctx);
   // Swap the Sheet helpers for in-memory ones. Everything above them is the real code.
