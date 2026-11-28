@@ -1201,7 +1201,11 @@
     else if (s === 'blocked') body = '<div class="card"><p>Notifications are blocked for this app on this phone. To allow them, open your phone\'s Settings, tap Notifications, then VW Team.</p></div>';
     else {
       checkPush();
-      body = '<div class="group" style="margin-top:0">' + toggle('push', push.on, 'Tell me when there\'s something new', push.busy === 'on' ? 'Turning on. This takes a few seconds.' : push.busy === 'off' ? 'Turning off. This takes a few seconds.' : 'A notification on this phone when a post needs your read. Email stays as the backup.').replace('data-toggle="push"', 'data-pushtoggle="1"') + '</div>';
+      var busy = push.busy, shown = busy ? busy === 'on' : push.on;   // the knob moves the moment it's tapped, and pulses until it's really done
+      body = '<div class="group" style="margin-top:0"><button class="switch-row' + (busy ? ' working' : '') + '" role="switch" aria-checked="' + !!push.on + '"' + (busy ? ' aria-busy="true"' : '') + ' data-pushtoggle="1">' +
+        '<span class="switch-text"><span class="switch-label">Tell me when there\'s something new</span><span class="switch-hint" aria-live="polite">' +
+        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : 'A notification on this phone when a post needs your read. Email stays as the backup.') + '</span></span>' +
+        '<span class="switch' + (shown ? ' on' : '') + '"><span></span></span></button></div>';
     }
     return '<h2 class="section-label">Notifications on this phone</h2>' + body;
   }
