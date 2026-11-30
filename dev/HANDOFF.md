@@ -25,7 +25,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 - **Front end (this repo, root):** a static site on GitHub Pages at https://team.villagewestpilates.com (CNAME file, Enforce HTTPS on, DNS at Squarespace). Hand-written HTML, CSS, and JavaScript. No framework, no build step, no CDN. Files: `index.html`, `app.js`, `app.css`, `icons.js` (Lucide 0.460.0, inlined), `sw.js` (notifications only), `fonts/` (Inter, self-hosted), `icons/`, `brand/wordmark.png`, `manifest.webmanifest`, `version.json`.
 - **Server:** one Google Apps Script project owned by the studio's main Google account. Script ID `1XU3DPukvbnu6bSOFzlNia8JqbjE1758htPSs95kpCALfCt7FbPIgyHN7`. The source (`Code.js`, `appsscript.json`) is kept in the private repository `villagewestpilates/team-server` under `src/`, because its starter data contains private details. Apps Script is the live copy; the private repository is the backup and the place to edit.
-- **Production deployment ID, never create another:** `AKfycbz7i8unoDEf_x9vOwhwvel71qbyrDs0QVSsQWK7Gm33_LzL9L3EVv3RS_AEXhrVUKMJjQ` (at version 13). Every personal link depends on this address and on the site address. Neither may change.
+- **Production deployment ID, never create another:** `AKfycbz7i8unoDEf_x9vOwhwvel71qbyrDs0QVSsQWK7Gm33_LzL9L3EVv3RS_AEXhrVUKMJjQ` (at version 14). Every personal link depends on this address and on the site address. Neither may change.
 - **Database:** a Google Sheet, "VWP Team App Data", private to the owning account. Tabs: Posts, Team, Reads, Views, Categories, Resources, Settings, Photos, EmailLog, Push. Rows are never deleted. Columns named Archived, Deactivated, and Voided keep history.
 - **Scopes:** spreadsheets, send-mail, and external requests (for phone notifications). Adding a scope means the owner must approve it. Do it in this order so the app never pauses: push the code, have the owner run `authorize` in the editor and tap Allow, and only then update the deployment.
 
@@ -95,10 +95,10 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-11-28, 383 checks pass.
+As of 2026-11-30, 397 checks pass.
 
 - **Browser checks, 266:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. The phone's notification system is faked.
-- **Server checks, 117:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
+- **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
 - **Live checks:** scripts named `live*.js` that hit the real deployment as the Test Person. Run by hand, and several are stale.
 
 Limits to be honest about: no Safari or WebKit, no VoiceOver, no continuous integration, no visual regression, no automated accessibility scan in the suite, and no Android device. The owner's iPhone is the only real device used so far.
@@ -108,7 +108,7 @@ Limits to be honest about: no Safari or WebKit, no VoiceOver, no continuous inte
 The tracker is the full list. The ones that shape how to work:
 
 - **No separate test environment.** One Sheet, one deployment. Live tests use a "Test Person" row that is hidden from counts and never emailed. Design experiments use separate pages with made-up data.
-- **No backup of the Sheet** beyond Google's own version history. Awaiting the owner's decision.
+- **Weekly backup of the Sheet,** live since 2026-11-30. About once a week the first request to the server makes a full private copy in the same Drive, named "VWP Team App Data backup" plus the date (`backupIfDue_` in the server code). No timer and no extra Google permission. A failed copy is logged and tried again a day later. Old copies are not removed automatically, because that would need a Drive permission. The first copy was confirmed in Drive on the day it went live.
 - **The Test Person is an Admin with editing tools,** and an admin's view includes every person's link. It was deactivated on 2026-11-28. The app hides it from the Team view, so it is switched on or off in the data Sheet: Team tab, the Deactivated cell in its row.
 - **The owner issued themselves a new link** on 2026-11-28, because an early one appeared in a screenshot. The old one no longer works.
 - **Editing a post overwrites its text.** After a "real change" there is no record of the wording people originally read.
