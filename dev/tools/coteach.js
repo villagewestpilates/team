@@ -101,7 +101,9 @@ const MONTHS = () => [
 
   // An admin: only in edit mode, and only to look
   s = await session('admin', false); pg = s.page;
-  check('an admin does not see the row unless Edit mode is on', !(await pg.$('[data-coteach]')));
+  check('an admin sees the row with Edit mode off too', !!(await pg.$('[data-coteach]')));
+  await pg.click('[data-coteach]'); await pg.waitForSelector('.co-row');
+  check('open and taken classes are told apart by more than the word', await pg.evaluate(() => { const o = getComputedStyle(document.querySelector('.co-state.open')), k = getComputedStyle(document.querySelector('.co-state.taken')); return o.backgroundColor !== k.backgroundColor && o.color !== k.color; }));
   await s.ctx.close();
   s = await session('admin', false, { edit: true }); pg = s.page;
   await pg.click('[data-coteach]'); await pg.waitForSelector('.co-row');

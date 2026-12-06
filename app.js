@@ -494,7 +494,7 @@
 
   // Apprentices claim the classes they will co-teach. The list comes from the studio's sign-up sheet through the server,
   // and a claim only shows as theirs once the server has saved it.
-  function canCoteach() { var me = state.me; return !!me && (!!me.coteach || (me.role === 'admin' && editing())); }
+  function canCoteach() { var me = state.me; return !!me && (!!me.coteach || me.role === 'admin'); }
   function coTime(t) { var h = Number(t.slice(0, 2)); return ((h % 12) || 12) + ':' + t.slice(3, 5) + (h < 12 ? ' AM' : ' PM'); }
   function coRedraw() { if (state.view === 'coteach') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
   function loadCoteach() {
@@ -522,8 +522,8 @@
     }).catch(function () { state.coBusy = ''; toast('That didn\'t save. Check your connection and try again.'); coRedraw(); });
   }
   function coAction(c, s) {
-    if (!c.canClaim) return '<span class="co-state">' + (s.state === 'open' ? 'Open' : 'Taken') + '</span>';
-    if (s.state === 'taken') return '<span class="co-state">Taken</span>';
+    if (!c.canClaim) return '<span class="co-state ' + (s.state === 'open' ? 'open' : 'taken') + '">' + (s.state === 'open' ? 'Open' : 'Taken') + '</span>';
+    if (s.state === 'taken') return '<span class="co-state taken">Taken</span>';
     var busy = state.coBusy === s.id, off = state.coBusy ? ' disabled' : '';
     if (s.state === 'mine') return '<button class="co-btn mine" data-co-set="' + esc(s.id) + '" aria-label="Yours. Tap to give it back"' + off + '>' + (busy ? 'Saving' : 'Yours') + '</button>';
     return '<button class="co-btn" data-co-set="' + esc(s.id) + '" data-co-claim="1"' + off + '>' + (busy ? 'Saving' : 'Claim') + '</button>';
