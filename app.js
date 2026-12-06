@@ -549,7 +549,7 @@
           '<span class="co-what"><b>' + esc(s.name) + '</b><span>with ' + esc(s.lead) + '</span></span>' + coAction(c, s) + '</div>';
       });
     });
-    if (c.canClaim && c.months.length) html += '<p class="fine co-foot">Classes come from the studio schedule. Tap Yours to give one back.</p>';
+    if (c.canClaim && c.months.length) html += '<p class="fine co-foot">After you claim a class, text that instructor so they know you\'re coming and you can plan what you\'ll teach together. Tap Yours to give one back.</p>';
     return html + '</div>';
   }
 
