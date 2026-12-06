@@ -28,7 +28,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null,
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -313,6 +313,9 @@
         '<div class="calm-sub">Nothing new to read right now.</div></div></section>';
     }
 
+    if (canCoteach()) html += '<h2 class="section-label">Apprentices</h2><button class="co-link" data-coteach="1">' + icon('clipboard-list') +
+      '<span class="co-link-text"><span class="co-link-title">Co-teaching sign-up</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+
     var waiting = pendingPosts().length;
     if (waiting) html += '<button class="link-btn pending-link" data-tab="bulletins">' + icon('pencil') + waiting + (waiting === 1 ? ' draft or scheduled post' : ' drafts and scheduled posts') + icon('chevron-right') + '</button>';
     if (fyi.length) {
@@ -487,6 +490,69 @@
       '<h1>' + names[state.tab] + '</h1><p>This screen is coming in a later stage.</p></div>';
   }
 
+  /* ---------- Co-teaching sign-up (Apprentices group) ---------- */
+
+  // Apprentices claim the classes they will co-teach. The list comes from the studio's sign-up sheet through the server,
+  // and a claim only shows as theirs once the server has saved it.
+  function canCoteach() { var me = state.me; return !!me && (!!me.apprentice || (me.role === 'admin' && editing())); }
+  function coTime(t) { var h = Number(t.slice(0, 2)); return ((h % 12) || 12) + ':' + t.slice(3, 5) + (h < 12 ? ' AM' : ' PM'); }
+  function coRedraw() { if (state.view === 'coteach') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function loadCoteach() {
+    state.coError = '';
+    api('coteach').then(function (res) {
+      if (res && res.ok) state.coteach = res; else state.coError = (res && res.message) || 'The sign-up list didn\'t load. Try again.';
+      coRedraw();
+    }).catch(function () { state.coError = 'The sign-up list didn\'t load. Check your connection and try again.'; coRedraw(); });
+  }
+  function openCoteach() {
+    state.view = 'coteach'; state.tab = 'home'; state.flow = null;
+    if (location.hash !== '#/coteach') pushRoute('#/coteach');
+    loadCoteach();
+    render('fade');
+    window.scrollTo(0, 0);
+  }
+  function setCoteach(id, claim) {
+    if (state.coBusy) return;
+    state.coBusy = id; coRedraw();
+    api('coteachSet', { slot: id, claim: claim }).then(function (res) {
+      state.coBusy = '';
+      if (res && res.months) state.coteach = { ok: true, canClaim: res.canClaim !== false, months: res.months };
+      toast(res && res.ok ? (claim ? 'Claimed. It\'s yours.' : 'Given back.') : (res && res.message) || 'That didn\'t save. Try again.');
+      coRedraw();
+    }).catch(function () { state.coBusy = ''; toast('That didn\'t save. Check your connection and try again.'); coRedraw(); });
+  }
+  function coAction(c, s) {
+    if (!c.canClaim) return '<span class="co-state">' + (s.state === 'open' ? 'Open' : 'Taken') + '</span>';
+    if (s.state === 'taken') return '<span class="co-state">Taken</span>';
+    var busy = state.coBusy === s.id, off = state.coBusy ? ' disabled' : '';
+    if (s.state === 'mine') return '<button class="co-btn mine" data-co-set="' + esc(s.id) + '" aria-label="Yours. Tap to give it back"' + off + '>' + (busy ? 'Saving' : 'Yours') + '</button>';
+    return '<button class="co-btn" data-co-set="' + esc(s.id) + '" data-co-claim="1"' + off + '>' + (busy ? 'Saving' : 'Claim') + '</button>';
+  }
+  function renderCoteach() {
+    var c = state.coteach, html = '<div class="screen"><h1 class="page-title">Co-teaching</h1>';
+    if (!c) {
+      return html + (state.coError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.coError) + '</div><button class="btn btn-outline sm" data-coteach="1">Try again</button></div></section>'
+        : '<p class="fine" id="co-loading">Loading the sign-up list.</p>') + '</div>';
+    }
+    if (!c.canClaim) html += '<p class="fine">You can look at the list. Only apprentices can claim a class.</p>';
+    if (!c.months.length) html += '<section class="calm"><div class="bubble sm">' + icon('clipboard-list') + '</div><div><div class="calm-title">No sign-up list yet</div><div class="calm-sub">Classes show up here once the schedule is set.</div></div></section>';
+    c.months.forEach(function (m) {
+      html += '<h2 class="section-label">' + esc(m.label) + '</h2>';
+      if (c.canClaim) html += '<div class="co-tally"><b>' + m.claimed + ' of ' + m.target + ' claimed</b><span>Sign up for at least ' + m.target + ' classes each month.</span></div>';
+      if (c.canClaim && !m.onList) html += '<p class="fine">Your name isn\'t on this month\'s sheet yet, so claiming won\'t work. Text the studio.</p>';
+      if (!m.slots.length) html += '<p class="fine">No classes left to claim this month.</p>';
+      var day = '';
+      m.slots.forEach(function (s) {
+        if (s.date !== day) { day = s.date; html += '<h3 class="co-day">' + fullDate(s.date + 'T17:00:00Z') + '</h3>'; }
+        html += '<div class="co-row"><span class="co-when">' + coTime(s.time) + '</span>' +
+          '<span class="co-what"><b>' + esc(s.name) + '</b><span>with ' + esc(s.lead) + '</span></span>' + coAction(c, s) + '</div>';
+      });
+    });
+    if (c.canClaim && c.months.length) html += '<p class="fine co-foot">Classes come from the studio schedule. Tap Yours to give one back.</p>';
+    return html + '</div>';
+  }
+
   /* ---------- Rendering and navigation ---------- */
 
   function render(anim) {
@@ -501,6 +567,8 @@
       html = renderReaders();
     } else if (state.view === 'done') {
       html = renderDone();
+    } else if (state.view === 'coteach') {
+      html = renderCoteach();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && editing() && (state.tab === 'home' || state.tab === 'bulletins')) {
@@ -1668,7 +1736,7 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],#markread');
+    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],#markread');
     if (!t) return composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
@@ -1676,6 +1744,8 @@
     if (t.hasAttribute('data-start')) { var q = unreadQueue(); if (q[0]) openPost(q[0].id); return; }
     if (t.hasAttribute('data-back')) return goBack();
     if (t.hasAttribute('data-home')) return goTab('home');
+    if (t.hasAttribute('data-coteach')) return openCoteach();
+    if (t.hasAttribute('data-co-set')) return setCoteach(t.getAttribute('data-co-set'), t.hasAttribute('data-co-claim'));
     if (t.hasAttribute('data-filter')) { state.filter = t.getAttribute('data-filter'); return refreshBulletins(); }
     if (t.hasAttribute('data-clear')) {
       state.filter = 'all'; state.search = '';
@@ -1711,6 +1781,9 @@
       if (!state.readers || state.readers.postId !== state.postId) loadReaders(state.postId);
     } else if (h === '#/compose' && state.draft && state.canPost) {
       state.view = 'compose';
+    } else if (h === '#/coteach' && canCoteach()) {
+      state.view = 'coteach'; state.tab = 'home'; state.flow = null;
+      if (!state.coteach) loadCoteach();
     } else {
       var tab = (/^#\/(home|bulletins|resources|contact|team)$/.exec(h) || [])[1] || 'home';
       state.view = 'tab'; state.tab = tab; state.flow = null;
