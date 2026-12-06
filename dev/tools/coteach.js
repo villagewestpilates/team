@@ -30,7 +30,7 @@ const MONTHS = () => [
         if (req.action === 'savePerson') { sent.push(req); Object.assign(people.find(x => x.id === req.person.id), { apprentice: req.person.apprentice, coteach: req.person.coteach }); }
         out = { ok: true, team: people, settings: { beta: true, emailMode: 'off' }, categories: [], emailOn: false, emailMode: 'off', testEmail: '', emailsLeftToday: 100 };
       }
-      else if (req.action === 'coteach') { sent.push(req); out = mode.down ? { ok: false, code: 'error', message: 'The sign-up sheet did not open. Try again in a minute.' } : { ok: true, canClaim: apprentice, months }; }
+      else if (req.action === 'coteach') { sent.push(req); out = mode.down ? { ok: false, code: 'error', message: 'The sign-up sheet did not open. Try again in a minute.' } : { ok: true, canClaim: apprentice, months: role === 'admin' ? months.map((m, i) => Object.assign({}, m, { slots: m.slots.map(s => s.state === 'open' ? s : Object.assign({ who: 'Aubrey' }, s)), people: i ? [{ name: 'Aubrey', target: 2, claimed: 0, classes: [] }] : [{ name: 'Aubrey', target: 2, claimed: 2, classes: [{ date: '2026-11-20', time: '09:30', name: 'Mat', lead: 'Lead One', done: true }, { date: '2026-11-27', time: '09:30', name: 'Mat', lead: 'Lead One', done: false }] }, { name: 'Bea', target: 2, claimed: 0, classes: [] }] })) : months }; }
       else if (req.action === 'coteachSet') {
         sent.push(req); if (mode.hold) await mode.hold;
         const m = months.find(x => x.slots.some(s => s.id === req.slot)), s = m && m.slots.find(x => x.id === req.slot);
@@ -107,7 +107,8 @@ const MONTHS = () => [
   await s.ctx.close();
   s = await session('admin', false, { edit: true }); pg = s.page;
   await pg.click('[data-coteach]'); await pg.waitForSelector('.co-row');
-  check('an admin in Edit mode can look but has no Claim buttons', !(await pg.$('.co-btn')) && (await pg.$$eval('.co-state', e => e.map(x => x.textContent))).join() === 'Open,Taken,Taken,Open,Open' && !(await pg.$('.co-tally')), (await pg.$$eval('.co-state', e => e.map(x => x.textContent))).join());
+  check('an admin in Edit mode can look but has no Claim buttons', !(await pg.$('.co-btn')) && (await pg.$$eval('.co-state', e => e.map(x => x.textContent))).join() === 'Open,Aubrey,Aubrey,Open,Open' && !(await pg.$('.co-tally')), (await pg.$$eval('.co-state', e => e.map(x => x.textContent))).join());
+  check('an admin sees who is booked for the month, with the count met or not', (await pg.$$eval('.co-over', e => e.length)) === 2 && (await pg.$$eval('.co-over:first-of-type .co-person', e => e.map(x => x.querySelector('b').textContent + ' ' + x.querySelector('.co-count').textContent + (x.querySelector('.co-count.met') ? ' met' : '')).join('|'))) === 'Aubrey 2 of 2 met|Bea 0 of 2' && (await pg.textContent('.co-over')).includes('Fri, Nov 20, 9:30 AM Mat with Lead One (taught)') && (await pg.textContent('.co-over')).includes('Nothing claimed yet'), await pg.textContent('.co-over'));
   await shot(pg, '03-coteach-admin');
   // Switching it on for one apprentice from the Team screen
   await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-person-open="p1"]');

@@ -522,11 +522,22 @@
     }).catch(function () { state.coBusy = ''; toast('That didn\'t save. Check your connection and try again.'); coRedraw(); });
   }
   function coAction(c, s) {
-    if (!c.canClaim) return '<span class="co-state ' + (s.state === 'open' ? 'open' : 'taken') + '">' + (s.state === 'open' ? 'Open' : 'Taken') + '</span>';
+    if (!c.canClaim) return '<span class="co-state ' + (s.state === 'open' ? 'open' : 'taken') + '">' + (s.state === 'open' ? 'Open' : esc(s.who || 'Taken')) + '</span>';
     if (s.state === 'taken') return '<span class="co-state taken">Taken</span>';
     var busy = state.coBusy === s.id, off = state.coBusy ? ' disabled' : '';
     if (s.state === 'mine') return '<button class="co-btn mine" data-co-set="' + esc(s.id) + '" aria-label="Yours. Tap to give it back"' + off + '>' + (busy ? 'Saving' : 'Yours') + '</button>';
     return '<button class="co-btn" data-co-set="' + esc(s.id) + '" data-co-claim="1"' + off + '>' + (busy ? 'Saving' : 'Claim') + '</button>';
+  }
+  /** For admins: each apprentice's month at a glance. */
+  function coOverview(m) {
+    if (!m.people.length) return '';
+    return '<div class="co-over"><div class="co-over-title">Who\'s booked</div>' + m.people.map(function (p) {
+      var met = p.claimed >= p.target;
+      var list = p.classes.length ? p.classes.map(function (k) {
+        return '<li' + (k.done ? ' class="done"' : '') + '>' + fullDate(k.date + 'T17:00:00Z') + ', ' + coTime(k.time) + ' ' + esc(k.name) + ' with ' + esc(k.lead) + (k.done ? ' (taught)' : '') + '</li>';
+      }).join('') : '<li class="none">Nothing claimed yet</li>';
+      return '<div class="co-person"><div class="co-person-top"><b>' + esc(p.name) + '</b><span class="co-count' + (met ? ' met' : '') + '">' + p.claimed + ' of ' + p.target + '</span></div><ul>' + list + '</ul></div>';
+    }).join('') + '</div>';
   }
   function renderCoteach() {
     var c = state.coteach, html = '<div class="screen"><h1 class="page-title">Co-teaching</h1>';
@@ -535,11 +546,12 @@
         ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.coError) + '</div><button class="btn btn-outline sm" data-coteach="1">Try again</button></div></section>'
         : '<p class="fine" id="co-loading">Loading the sign-up list.</p>') + '</div>';
     }
-    if (!c.canClaim) html += '<p class="fine">You can look at the list. Only apprentices can claim a class.</p>';
+
     if (!c.months.length) html += '<section class="calm"><div class="bubble sm">' + icon('clipboard-list') + '</div><div><div class="calm-title">No sign-up list yet</div><div class="calm-sub">Classes show up here once the schedule is set.</div></div></section>';
     c.months.forEach(function (m) {
       html += '<h2 class="section-label">' + esc(m.label) + '</h2>';
       if (c.canClaim) html += '<div class="co-tally"><b>' + m.claimed + ' of ' + m.target + ' claimed</b><span>Sign up for at least ' + m.target + ' classes each month.</span></div>';
+      if (m.people) html += coOverview(m);
       if (c.canClaim && !m.onList) html += '<p class="fine">Your name isn\'t on this month\'s sheet yet, so claiming won\'t work. Text the studio.</p>';
       if (!m.slots.length) html += '<p class="fine">No classes left to claim this month.</p>';
       var day = '';

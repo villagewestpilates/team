@@ -38,6 +38,9 @@ ok('a class already taught still counts toward the month', v.months[0].claimed =
 ok('each class says open, mine or taken, and never who has it', v.months[0].slots.map(s => s.state).join() === 'open,open,taken,taken' && JSON.stringify(v).indexOf('Bea') === -1);
 ok('the target comes from the sheet for each person', view(bea).months[0].target === 3 && view(bea).months[0].claimed === 2);
 v = view(adam);
+ok('an admin is told who holds each class', v.months[0].slots.filter(s => s.state === 'taken').map(s => s.who).join() === 'Bea,Bea' && v.months[0].slots.filter(s => s.state === 'open').every(s => s.who === undefined));
+ok('an admin gets each apprentice\'s month, with classes already taught marked', JSON.stringify(v.months[0].people.map(p => [p.name, p.claimed, p.target, p.classes.map(k => k.date + (k.done ? '*' : '')).join('+')])) === '[["Aubrey",1,2,"2026-12-02*"],["Bea",2,3,"2026-12-07+2026-12-09"]]', JSON.stringify(v.months[0].people.map(p => [p.name, p.claimed, p.target, p.classes.map(k => k.date + (k.done ? '*' : '')).join('+')])));
+ok('an apprentice gets no such list', view(ash).months[0].people === undefined);
 ok('an admin can look but cannot claim', v.ok && v.canClaim === false && set(adam, '2026-12-07 16:30|Lead One', true).code === 'forbidden' && writes.length === 0);
 
 // Claiming
