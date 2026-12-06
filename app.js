@@ -494,7 +494,7 @@
 
   // Apprentices claim the classes they will co-teach. The list comes from the studio's sign-up sheet through the server,
   // and a claim only shows as theirs once the server has saved it.
-  function canCoteach() { var me = state.me; return !!me && (!!me.apprentice || (me.role === 'admin' && editing())); }
+  function canCoteach() { var me = state.me; return !!me && (!!me.coteach || (me.role === 'admin' && editing())); }
   function coTime(t) { var h = Number(t.slice(0, 2)); return ((h % 12) || 12) + ':' + t.slice(3, 5) + (h < 12 ? ' AM' : ' PM'); }
   function coRedraw() { if (state.view === 'coteach') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
   function loadCoteach() {
@@ -1344,7 +1344,7 @@
     if (t.error) return head + '<div class="empty"><div class="bubble sm coral">' + icon('wifi-off') + '</div><div class="calm-title">' + esc(t.error) + '</div><button class="btn btn-outline sm" data-teamreload="1">Try again</button></div></div>';
     head += '<div style="height:22px"></div>';
     function row(x) {
-      var tags = (x.role !== 'member' ? '<span class="badge">' + ROLE_WORDS[x.role] + '</span>' : '') + (x.apprentice ? '<span class="badge soft">Apprentice</span>' : '') + (x.tools ? '<span class="badge soft">Can edit</span>' : '');
+      var tags = (x.role !== 'member' ? '<span class="badge">' + ROLE_WORDS[x.role] + '</span>' : '') + (x.apprentice ? '<span class="badge soft">Apprentice</span>' : '') + (x.coteach ? '<span class="badge soft">Co-teaching</span>' : '') + (x.tools ? '<span class="badge soft">Can edit</span>' : '');
       return '<button class="person-row tap" data-person-open="' + esc(x.id) + '"><span class="person-row-text"><span class="person-name">' + esc(x.name) + tags + '</span>' +
         '<span class="person-sub">' + (x.deactivated ? 'Deactivated. Link is off.' : x.lastVisit ? 'Last in the app ' + esc(whenText(x.lastVisit)) : 'Hasn\'t opened the app yet') + '</span></span>' + icon('chevron-right') + '</button>';
     }
@@ -1403,7 +1403,7 @@
 
   function personForm(id) {
     var x = id ? person(id) : null;
-    state.personForm = { id: id || '', role: x ? x.role : 'member', apprentice: x ? x.apprentice : false, tools: x ? !!x.tools : false };
+    state.personForm = { id: id || '', role: x ? x.role : 'member', apprentice: x ? x.apprentice : false, coteach: x ? !!x.coteach : false, tools: x ? !!x.tools : false };
     var f = state.personForm;
     sheet('<h2>' + (x ? 'Edit details' : 'Add team member') + '</h2>' +
       '<label class="lbl" for="pf-name" style="margin-top:6px">Name</label><input class="input" id="pf-name" autocomplete="off" placeholder="First and last name" value="' + esc(x ? x.name : '') + '">' +
@@ -1412,6 +1412,7 @@
         return '<button class="seg-btn' + (f.role === r ? ' on' : '') + '" data-prole="' + r + '">' + ROLE_WORDS[r] + '</button>'; }).join('') + '</div>' +
       '<p class="fine" id="pf-rolehint" style="margin-top:8px">' + roleHint(f.role) + '</p>' +
       '<div class="group" style="margin-top:14px"><button class="switch-row" role="switch" aria-checked="' + f.apprentice + '" data-papp="1"><span class="switch-text"><span class="switch-label">In the Apprentices group</span></span><span class="switch' + (f.apprentice ? ' on' : '') + '"><span></span></span></button>' +
+      '<button class="switch-row" role="switch" aria-checked="' + (f.apprentice && f.coteach) + '" data-pco="1"' + (f.apprentice ? '' : ' hidden') + '><span class="switch-text"><span class="switch-label">Co-teaching sign-up</span><span class="switch-hint">Switch on when this apprentice is ready to co-teach. They get the sign-up on their Home screen.</span></span><span class="switch' + (f.apprentice && f.coteach ? ' on' : '') + '"><span></span></span></button>' +
       '<button class="switch-row" role="switch" aria-checked="' + f.tools + '" data-ptools="1"><span class="switch-text"><span class="switch-label">Editing tools</span><span class="switch-hint">Lets an Admin or Poster post and edit. Without it they only read.</span></span><span class="switch' + (f.tools ? ' on' : '') + '"><span></span></span></button></div>' +
       '<button class="btn btn-primary" data-sheet="saveperson" style="margin-top:14px">' + (x ? 'Save' : 'Add and create their link') + '</button><button class="btn btn-ghost" data-sheet="' + (x ? 'backtoperson' : 'close') + '" data-arg="' + esc(id || '') + '">Cancel</button>');
   }
@@ -1489,7 +1490,7 @@
       var f = state.personForm, name = document.getElementById('pf-name').value, email = document.getElementById('pf-email').value;
       if (name.trim().length < 2) { toast('Add their name'); return true; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { toast('That email doesn\'t look right'); return true; }
-      teamCall('savePerson', { person: { id: f.id, name: name, email: email, role: f.role, apprentice: f.apprentice, tools: f.tools } }, function (res) {
+      teamCall('savePerson', { person: { id: f.id, name: name, email: email, role: f.role, apprentice: f.apprentice, coteach: f.apprentice && f.coteach, tools: f.tools } }, function (res) {
         personSheet(res.personId, res.added ? 'Added. Copy their link and send it to them.' : 'Saved.');
       });
       return true;
@@ -1509,7 +1510,7 @@
   }
 
   function stage4Click(e) {
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -1571,6 +1572,12 @@
     else if (t.hasAttribute('data-papp')) {
       state.personForm.apprentice = !state.personForm.apprentice;
       t.setAttribute('aria-checked', state.personForm.apprentice); t.querySelector('.switch').classList.toggle('on', state.personForm.apprentice);
+      var co = document.querySelector('[data-pco]');
+      if (co) { co.hidden = !state.personForm.apprentice; if (!state.personForm.apprentice) { state.personForm.coteach = false; co.setAttribute('aria-checked', false); co.querySelector('.switch').classList.remove('on'); } }
+    }
+    else if (t.hasAttribute('data-pco')) {
+      state.personForm.coteach = !state.personForm.coteach;
+      t.setAttribute('aria-checked', state.personForm.coteach); t.querySelector('.switch').classList.toggle('on', state.personForm.coteach);
     }
     else if (t.hasAttribute('data-swatch')) {
       state.catForm.color = t.getAttribute('data-swatch');

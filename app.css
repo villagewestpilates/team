@@ -570,3 +570,4 @@ body { background: var(--bg); }
 .co-btn[disabled] { opacity: .55; }
 .co-state { flex: none; min-width: 84px; text-align: center; font-size: 14px; color: var(--muted); }
 .co-foot { margin-top: 20px; }
+.switch-row[hidden] { display: none; }

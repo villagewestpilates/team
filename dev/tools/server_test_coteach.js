@@ -5,7 +5,8 @@ eval(fs.readFileSync(path.join(__dirname, 'server_test.js'), 'utf8').split('cons
 const out = []; const ok = (n, pass, x) => out.push((pass ? 'PASS ' : 'FAIL ') + n + (x ? '  [' + x + ']' : ''));
 
 const w = makeWorld();
-const adam = w.person('Adam', 'admin', false), molly = w.person('Molly', 'member', false), ash = w.person('Aubrey', 'member', true), bea = w.person('Bea', 'member', true), nia = w.person('Nia', 'member', true);
+const on = { CoTeach: true };
+const adam = w.person('Adam', 'admin', false), molly = w.person('Molly', 'member', false), ash = w.person('Aubrey', 'member', true, on), bea = w.person('Bea', 'member', true, on), nia = w.person('Nia', 'member', true, on), newbie = w.person('Noor', 'member', true), old = w.person('Olive', 'member', false, on);
 let now = '2026-12-06 15:00', broken = false;
 const row = (r, date, time, name, lead, who) => ({ row: r, date, time, name, lead, who });
 const tabs = [
@@ -70,6 +71,24 @@ now = '2026-12-06 15:00';
 broken = true;
 ok('if the sheet does not open, a clear message comes back and nothing breaks', view(ash).ok === false && view(ash).code === 'error' && set(ash, '2026-12-07 16:30|Lead One', true).code === 'error');
 broken = false;
+
+// The on and off switch
+ok('an apprentice who has not been switched on sees nothing and cannot claim', view(newbie).code === 'forbidden' && set(newbie, '2026-12-07 16:30|Lead One', true).code === 'forbidden' && w.call(newbie, { action: 'boot', quiet: true }).me.coteach === false);
+ok('the switch means nothing for someone outside the Apprentices group', view(old).code === 'forbidden' && w.call(old, { action: 'boot', quiet: true }).me.coteach === false);
+ok('an apprentice who is switched on is told so at sign-in', w.call(ash, { action: 'boot', quiet: true }).me.coteach === true);
+r = w.call(adam, { action: 'savePerson', person: { id: newbie.PersonId, name: 'Noor Test', email: 'noor@example.com', role: 'member', apprentice: true, coteach: true } });
+ok('an admin can switch it on for one apprentice', r.ok && view(newbie).ok && view(newbie).canClaim === true && r.team.find(x => x.id === newbie.PersonId).coteach === true);
+r = w.call(adam, { action: 'savePerson', person: { id: newbie.PersonId, name: 'Noor Test', email: 'noor@example.com', role: 'member', apprentice: true } });
+ok('saving from an app that does not send the switch leaves it as it was', r.ok && view(newbie).ok);
+r = w.call(adam, { action: 'savePerson', person: { id: newbie.PersonId, name: 'Noor Test', email: 'noor@example.com', role: 'member', apprentice: true, coteach: false } });
+ok('and switch it off again', r.ok && view(newbie).code === 'forbidden');
+r = w.call(adam, { action: 'savePerson', person: { id: ash.PersonId, name: 'Aubrey Test', email: 'aubrey@example.com', role: 'member', apprentice: false, coteach: true } });
+ok('leaving the Apprentices group switches it off', r.ok && view(ash).code === 'forbidden' && w.tables.Team.find(x => x.PersonId === ash.PersonId).CoTeach === false);
+r = w.call(adam, { action: 'savePerson', person: { name: 'Fresh Start', email: 'fresh@example.com', role: 'member', apprentice: true } });
+ok('a new apprentice starts with it off', r.ok && w.tables.Team.find(x => x.PersonId === r.personId).CoTeach === false);
+w.tables.Team.push({ PersonId: 'p_legacy1', Name: 'Legacy One', FirstName: 'Legacy', Email: 'l1@example.com', Role: 'member', Apprentice: true, Token: 'legacy1'.padEnd(32, 'k'), Deactivated: false, IsTest: false, EditTools: false, CoTeach: '' }, { PersonId: 'p_legacy2', Name: 'Legacy Two', FirstName: 'Other', Email: 'l2@example.com', Role: 'member', Apprentice: false, Token: 'legacy2'.padEnd(32, 'k'), Deactivated: false, IsTest: false, EditTools: false, CoTeach: '' });
+w.ctx.seedV11_();
+ok('the first run switches it on for people already in the Apprentices group, and nobody else', w.tables.Team.find(x => x.PersonId === 'p_legacy1').CoTeach === true && w.tables.Team.find(x => x.PersonId === 'p_legacy2').CoTeach === false && w.tables.Team.find(x => x.PersonId === newbie.PersonId).CoTeach === false);
 
 // The real time reader
 const t = w.ctx.coteachTime_;

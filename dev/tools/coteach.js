@@ -19,13 +19,17 @@ const MONTHS = () => [
   await new Promise(r => server.listen(8779, r));
   const browser = await chromium.launch(); { const nc = browser.newContext.bind(browser); browser.newContext = async o => { const c = await nc(o); await c.clock.setFixedTime(new Date('2026-11-25T18:44:00Z')); return c; }; } const base = 'http://localhost:8779/';
   async function session(role, apprentice, opts) {
-    opts = opts || {}; const months = MONTHS(); const sent = []; const mode = { fail: '', down: false, hold: null };
+    opts = opts || {}; const months = MONTHS(); const people = [{ id: 'p0', name: 'Molly Hartman', firstName: 'Molly', email: 'molly@example.com', role: 'admin', apprentice: false, coteach: false, token: 'a'.repeat(32), tools: true }, { id: 'p1', name: 'Aubrey Test', firstName: 'Aubrey', email: 'aubrey@example.com', role: 'member', apprentice: true, coteach: false, token: 'b'.repeat(32), tools: false }, { id: 'p2', name: 'Cole Test', firstName: 'Cole', email: 'cole@example.com', role: 'member', apprentice: false, coteach: false, token: 'c'.repeat(32), tools: false }]; const sent = []; const mode = { fail: '', down: false, hold: null };
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }); if (opts.edit) await ctx.addInitScript(() => { try { localStorage.setItem('vwp.edit', '1'); } catch (e) {} });
     const page = await ctx.newPage(); const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
     await page.route('**/script.google.com/**', async route => {
       const req = JSON.parse(route.request().postData() || '{}'); let out = { ok: true };
-      if (req.action === 'boot') out = { ok: true, me: { id: 'p0', name: 'Molly Hartman', firstName: 'Molly', role, apprentice, tools: role === 'admin' }, settings: { beta: true }, categories: [], posts: [], canPost: role !== 'member', people: [], resources: [], contacts: [] };
+      if (req.action === 'boot') out = { ok: true, me: { id: 'p0', name: 'Molly Hartman', firstName: 'Molly', role, apprentice: apprentice || !!opts.off, coteach: apprentice, tools: role === 'admin' }, settings: { beta: true }, categories: [], posts: [], canPost: role !== 'member', people: [], resources: [], contacts: [] };
+      else if (req.action === 'team' || req.action === 'savePerson') {
+        if (req.action === 'savePerson') { sent.push(req); Object.assign(people.find(x => x.id === req.person.id), { apprentice: req.person.apprentice, coteach: req.person.coteach }); }
+        out = { ok: true, team: people, settings: { beta: true, emailMode: 'off' }, categories: [], emailOn: false, emailMode: 'off', testEmail: '', emailsLeftToday: 100 };
+      }
       else if (req.action === 'coteach') { sent.push(req); out = mode.down ? { ok: false, code: 'error', message: 'The sign-up sheet did not open. Try again in a minute.' } : { ok: true, canClaim: apprentice, months }; }
       else if (req.action === 'coteachSet') {
         sent.push(req); if (mode.hold) await mode.hold;
@@ -47,6 +51,11 @@ const MONTHS = () => [
   check('a team member who is not an apprentice sees no co-teaching row on Home', !(await pg.$('[data-coteach]')));
   await pg.evaluate(() => { location.hash = '#/coteach'; }); await pg.waitForTimeout(200);
   check('and typing the address does not open it', !(await pg.$('.co-row')) && !(await pg.textContent('#app')).includes('Co-teaching') && s.sent.length === 0);
+  await s.ctx.close();
+
+  // An apprentice who has not been switched on yet
+  s = await session('member', false, { off: true }); pg = s.page;
+  check('an apprentice who is not switched on yet sees no co-teaching row', !(await pg.$('[data-coteach]')));
   await s.ctx.close();
 
   // An apprentice
@@ -98,6 +107,22 @@ const MONTHS = () => [
   await pg.click('[data-coteach]'); await pg.waitForSelector('.co-row');
   check('an admin in Edit mode can look but has no Claim buttons', !(await pg.$('.co-btn')) && (await pg.$$eval('.co-state', e => e.map(x => x.textContent))).join() === 'Open,Taken,Taken,Open,Open' && !(await pg.$('.co-tally')), (await pg.$$eval('.co-state', e => e.map(x => x.textContent))).join());
   await shot(pg, '03-coteach-admin');
+  // Switching it on for one apprentice from the Team screen
+  await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-person-open="p1"]');
+  await pg.click('[data-person-open="p1"]'); await pg.click('[data-sheet="editperson"]'); await pg.waitForSelector('[data-pco]');
+  check('an apprentice has a Co-teaching sign-up switch, off to start', (await pg.$eval('[data-pco]', e => !e.hidden && e.getAttribute('aria-checked') === 'false' && e.textContent.includes('Co-teaching sign-up'))));
+  await pg.click('[data-pco]'); await pg.click('[data-sheet="saveperson"]'); await pg.waitForFunction(() => document.querySelector('#app').textContent.includes('Co-teaching') || document.querySelector('.sheet-wrap'));
+  await pg.waitForTimeout(400);
+  check('switching it on is sent to the server', s.sent.filter(x => x.action === 'savePerson').length === 1 && s.sent.filter(x => x.action === 'savePerson')[0].person.coteach === true && s.sent.filter(x => x.action === 'savePerson')[0].person.apprentice === true);
+  await pg.evaluate(() => { const w = document.querySelector('.sheet-wrap'); if (w) w.remove(); }); await pg.waitForTimeout(200);
+  check('the Team list tags who has it on', await pg.$$eval('[data-person-open="p1"] .badge', e => e.map(x => x.textContent).join()) === 'Apprentice,Co-teaching', await pg.$$eval('[data-person-open="p1"] .badge', e => e.map(x => x.textContent).join()));
+  await pg.click('[data-person-open="p2"]'); await pg.click('[data-sheet="editperson"]'); await pg.waitForSelector('[data-papp]');
+  check('someone outside the Apprentices group has no such switch', await pg.$eval('[data-pco]', e => e.hidden));
+  await pg.click('[data-papp]');
+  check('it appears once they are put in the Apprentices group, still off', await pg.$eval('[data-pco]', e => !e.hidden && e.getAttribute('aria-checked') === 'false'));
+  await pg.click('[data-pco]'); await pg.click('[data-papp]');
+  check('and goes away, switched off, if they are taken back out', await pg.$eval('[data-pco]', e => e.hidden && e.getAttribute('aria-checked') === 'false'));
+  await shot(pg, '04-person-switch');
   check('no script errors for the admin', s.errors.length === 0, s.errors.join(' ; '));
   await s.ctx.close();
 
