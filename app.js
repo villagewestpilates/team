@@ -28,7 +28,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '',
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -313,7 +313,10 @@
         '<div class="calm-sub">Nothing new to read right now.</div></div></section>';
     }
 
-    if (canCoteach()) html += '<h2 class="section-label">Apprentices</h2><button class="co-link" data-coteach="1">' + icon('clipboard-list') +
+    if (canCoteach() || canProgress()) html += '<h2 class="section-label">Apprentices</h2>';
+    if (canProgress()) html += '<button class="co-link" data-progress="1">' + icon('list') +
+      '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
+    if (canCoteach()) html += '<button class="co-link" data-coteach="1">' + icon('clipboard-list') +
       '<span class="co-link-text"><span class="co-link-title">Co-teaching sign-up</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
 
     var waiting = pendingPosts().length;
@@ -565,6 +568,69 @@
     return html + '</div>';
   }
 
+  // Apprentice progress: hours, meetings and co-teaching, read by the server from the studio's progress workbook.
+  // The server says at sign-in whether this person may see it, and only ever sends an apprentice their own numbers.
+  function canProgress() { return !!state.me && !!state.me.progress; }
+  function prRedraw() { if (state.view === 'progress') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function loadProgress() {
+    state.prError = '';
+    api('progress').then(function (res) {
+      if (res && res.ok) state.progress = res; else state.prError = (res && res.message) || 'Your progress didn\'t load. Try again.';
+      prRedraw();
+    }).catch(function () { state.prError = 'Your progress didn\'t load. Check your connection and try again.'; prRedraw(); });
+  }
+  function openProgress() {
+    state.view = 'progress'; state.tab = 'home'; state.flow = null;
+    if (location.hash !== '#/progress') pushRoute('#/progress');
+    loadProgress();
+    render('fade');
+    window.scrollTo(0, 0);
+  }
+  function prHours(n) { return (Math.round(n * 10) / 10).toString(); }
+  function prRow(label, value) { return '<div class="pr-row"><span>' + label + '</span><b>' + value + '</b></div>'; }
+  /** One apprentice's card. Anything the server left off is simply not shown. */
+  function prCard(p, named) {
+    var html = '<section class="pr-card">';
+    if (named) html += '<div class="pr-name">' + esc(p.name) + '</div>';
+    if (p.hasLog) {
+      html += '<div class="pr-top"><span class="pr-pct">' + p.pct + '%</span><span class="pr-top-text">' + (p.level ? '<b>Level ' + p.level + ' of 3</b>' : '') + '<span>of the program done</span></span></div>' +
+        '<div class="pr-bar" aria-hidden="true"><span style="width:' + p.pct + '%"></span></div>' +
+        '<p class="pr-line">' + (p.hoursToGo > 0 ? prHours(p.hoursToGo) + ' hours to go.' : 'All hours are in.') +
+        (p.hoursToGo > 0 && p.finish ? ' ' + (/^[A-Z][a-z]{2} \d{4}$/.test(p.finish) ? 'On pace to finish ' + esc(p.finish) : esc(p.finish)) + '.' : '') + '</p>';
+      if (p.left && p.left.length) {
+        html += '<div class="pr-sub">Hours left' + (p.level ? ' in Level ' + p.level : '') + '</div>' + p.left.map(function (x) {
+          return prRow(esc(x.label), x.hours > 0 ? prHours(x.hours) : '<span class="pr-done">Done</span>');
+        }).join('');
+      }
+    } else {
+      html += '<p class="pr-line">' + (named ? 'Hours log not shared yet.' : 'Your hours log isn\'t connected yet. Your hours will show here once it is.') + '</p>';
+    }
+    var more = '';
+    if (p.coteach) more += prRow('Co-teaching this month', p.coteach.claimed + ' of ' + p.coteach.target);
+    if (p.lead) more += prRow('LEAD meetings', p.lead.done + ' of ' + p.lead.total + ' done');
+    if (p.studio) more += prRow('Studio meetings', p.studio.attended + ' attended' + (p.studio.missed ? ', ' + p.studio.missed + ' missed' : ''));
+    if (more) html += '<div class="pr-sub">Meetings and co-teaching</div>' + more;
+    if (p.hasLog && p.lastLogged) html += '<p class="fine pr-foot">' + (named ? 'Last log entry ' : 'Hours come from your LEAD log. Last entry ') + esc(p.lastLogged) + '.</p>';
+    return html + '</section>';
+  }
+  function renderProgress() {
+    var c = state.progress, own = !!state.me.apprentice;
+    var html = '<div class="screen"><h1 class="page-title">' + (own ? 'Your progress' : 'Apprentice progress') + '</h1>';
+    if (!c) {
+      return html + (state.prError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.prError) + '</div><button class="btn btn-outline sm" data-progress="1">Try again</button></div></section>'
+        : '<p class="fine" id="pr-loading">Loading your progress.</p>') + '</div>';
+    }
+    if (c.me) html += prCard(c.me, false);
+    else if (own) html += '<section class="calm"><div class="bubble sm">' + icon('list') + '</div><div><div class="calm-title">Your progress isn\'t set up yet</div><div class="calm-sub">Text the studio and we\'ll add you.</div></div></section>';
+    if (c.people) {
+      var others = c.people.filter(function (p) { return !c.me || p.name !== c.me.name; });
+      if (others.length) html += (own ? '<h2 class="section-label">Everyone else</h2>' : '') + others.map(function (p) { return prCard(p, true); }).join('');
+      else if (!own) html += '<p class="fine">No apprentices on the progress sheet yet.</p>';
+    }
+    return html + '</div>';
+  }
+
   /* ---------- Rendering and navigation ---------- */
 
   function render(anim) {
@@ -581,6 +647,8 @@
       html = renderDone();
     } else if (state.view === 'coteach') {
       html = renderCoteach();
+    } else if (state.view === 'progress') {
+      html = renderProgress();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && editing() && (state.tab === 'home' || state.tab === 'bulletins')) {
@@ -1755,7 +1823,7 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],#markread');
+    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],#markread');
     if (!t) return composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
@@ -1764,6 +1832,7 @@
     if (t.hasAttribute('data-back')) return goBack();
     if (t.hasAttribute('data-home')) return goTab('home');
     if (t.hasAttribute('data-coteach')) return openCoteach();
+    if (t.hasAttribute('data-progress')) return openProgress();
     if (t.hasAttribute('data-co-set')) return setCoteach(t.getAttribute('data-co-set'), t.hasAttribute('data-co-claim'));
     if (t.hasAttribute('data-filter')) { state.filter = t.getAttribute('data-filter'); return refreshBulletins(); }
     if (t.hasAttribute('data-clear')) {
@@ -1803,6 +1872,9 @@
     } else if (h === '#/coteach' && canCoteach()) {
       state.view = 'coteach'; state.tab = 'home'; state.flow = null;
       if (!state.coteach) loadCoteach();
+    } else if (h === '#/progress' && canProgress()) {
+      state.view = 'progress'; state.tab = 'home'; state.flow = null;
+      if (!state.progress) loadProgress();
     } else {
       var tab = (/^#\/(home|bulletins|resources|contact|team)$/.exec(h) || [])[1] || 'home';
       state.view = 'tab'; state.tab = tab; state.flow = null;
