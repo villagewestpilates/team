@@ -602,3 +602,26 @@ body { background: var(--bg); }
 .pr-row b { font-weight: 600; text-align: right; }
 .pr-done { color: var(--green); }
 .pr-foot { margin: 10px 0 4px; }
+
+/* Apprentice watch list */
+.w-tabs { display: flex; gap: 8px; overflow-x: auto; margin: 0 -24px; padding: 2px 24px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.w-tabs::-webkit-scrollbar { display: none; }
+.w-tab { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 15px; font-weight: 500; color: var(--text); white-space: nowrap; }
+.w-tab.on { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+.w-list { margin-top: 14px; }
+.w-row { display: flex; gap: 14px; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 14px 12px; background: #fff; }
+.w-row + .w-row { margin-top: 8px; }
+.w-box { flex: none; width: 44px; height: 44px; border-radius: 12px; border: 2px solid #B9B9B5; background: #fff; display: flex; align-items: center; justify-content: center; color: #fff; }
+.w-box.on { background: var(--green); border-color: var(--green); }
+.w-box.locked { background: var(--green-soft); border-color: var(--green-soft); color: var(--green); }
+.w-box[disabled] { opacity: .55; }
+.w-box svg.ic { width: 22px; height: 22px; }
+.w-main { flex: 1; min-width: 0; padding-top: 2px; }
+.w-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.w-top b { font-size: 16px; font-weight: 600; }
+.w-top span { font-size: 14px; color: var(--muted); }
+.w-top .w-tag { font-size: 13px; font-weight: 600; color: var(--green); background: var(--green-soft); border-radius: 999px; padding: 1px 10px; }
+.w-note { font-size: 15px; line-height: 1.45; color: #444; margin: 6px 0 0; overflow-wrap: anywhere; }
+.w-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--green); text-decoration: none; }
+.w-link svg.ic { width: 18px; height: 18px; }
+
