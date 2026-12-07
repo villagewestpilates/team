@@ -624,4 +624,4 @@ body { background: var(--bg); }
 .w-note { font-size: 15px; line-height: 1.45; color: #444; margin: 6px 0 0; overflow-wrap: anywhere; }
 .w-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--green); text-decoration: none; }
 .w-link svg.ic { width: 18px; height: 18px; }
-
+.w-none { font-size: 14px; color: var(--muted); margin: 6px 0 0; }

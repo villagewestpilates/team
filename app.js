@@ -674,7 +674,7 @@
     return '<div class="w-row' + (done ? ' w-done' : '') + '">' + box + '<div class="w-main"><div class="w-top"><b>' + esc(when) + '</b>' + (it.mins ? '<span>' + it.mins + ' min</span>' : '') +
       (it.state === 'log' ? '<span class="w-tag">In your log</span>' : '') + '</div>' +
       (it.note ? '<p class="w-note">' + esc(it.note) + '</p>' : '') +
-      (it.url ? '<a class="w-link" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + icon('circle-play') + 'Watch the recording</a>' : '') + '</div></div>';
+      (it.url ? '<a class="w-link" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + icon('circle-play') + 'Watch the recording</a>' : '<p class="w-none">No recording posted yet</p>') + '</div></div>';
   }
   function renderWatch() {
     var c = state.watch, html = '<div class="screen"><h1 class="page-title">Watch list</h1>';
