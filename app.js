@@ -28,7 +28,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '',
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -313,11 +313,13 @@
         '<div class="calm-sub">Nothing new to read right now.</div></div></section>';
     }
 
-    if (canCoteach() || canProgress()) html += '<h2 class="section-label">Apprentices</h2>';
+    if (canCoteach() || canProgress() || canWatch()) html += '<h2 class="section-label">Apprentices</h2>';
     if (canProgress()) html += '<button class="co-link" data-progress="1">' + icon('list') +
       '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
     if (canCoteach()) html += '<button class="co-link" data-coteach="1">' + icon('clipboard-list') +
       '<span class="co-link-text"><span class="co-link-title">Co-teaching sign-up</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+    if (canWatch()) html += '<button class="co-link" data-watch="1">' + icon('circle-play') +
+      '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
 
     var waiting = pendingPosts().length;
     if (waiting) html += '<button class="link-btn pending-link" data-tab="bulletins">' + icon('pencil') + waiting + (waiting === 1 ? ' draft or scheduled post' : ' drafts and scheduled posts') + icon('chevron-right') + '</button>';
@@ -631,6 +633,74 @@
     return html + '</div>';
   }
 
+  // Apprentice watch list: LEAD meetings and live workouts to work through. The list comes from the studio's tracker through the server.
+  // A box only shows as checked once the server has saved it.
+  function canWatch() { return !!state.me && !!state.me.watch; }
+  function wRedraw() { if (state.view === 'watch') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function loadWatch() {
+    state.wError = '';
+    api('watch').then(function (res) {
+      if (res && res.ok) state.watch = res; else state.wError = (res && res.message) || 'The watch list didn\'t load. Try again.';
+      wRedraw();
+    }).catch(function () { state.wError = 'The watch list didn\'t load. Check your connection and try again.'; wRedraw(); });
+  }
+  function openWatch() {
+    state.view = 'watch'; state.tab = 'home'; state.flow = null;
+    if (location.hash !== '#/watch') pushRoute('#/watch');
+    loadWatch();
+    render('fade');
+    window.scrollTo(0, 0);
+  }
+  function setWatch(id, done) {
+    if (state.wBusy) return;
+    state.wBusy = id; wRedraw();
+    api('watchSet', { item: id, done: done }).then(function (res) {
+      state.wBusy = '';
+      if (res && res.groups) state.watch = { ok: true, canCheck: res.canCheck !== false, groups: res.groups, people: res.people };
+      if (!res || !res.ok) toast((res && res.message) || 'That didn\'t save. Try again.');
+      wRedraw();
+    }).catch(function () { state.wBusy = ''; toast('That didn\'t save. Check your connection and try again.'); wRedraw(); });
+  }
+  function wShort(title) { return title.replace(' workouts', '').replace('LEAD meetings', 'Meetings'); }
+  function wItem(c, it) {
+    var done = it.state === 'done' || it.state === 'log', busy = state.wBusy === it.id;
+    var when = fmt(it.date + 'T17:00:00Z', { month: 'short', day: 'numeric', year: 'numeric' });
+    var box = '';
+    if (c.canCheck) {
+      box = it.state === 'log'
+        ? '<span class="w-box on locked" role="img" aria-label="Already in your LEAD log">' + icon('check') + '</span>'
+        : '<button class="w-box' + (done ? ' on' : '') + '" role="checkbox" aria-checked="' + done + '" aria-label="' + (done ? 'Watched. Tap to uncheck' : 'Mark as watched') + ', ' + esc(when) + '" data-w-set="' + esc(it.id) + '"' + (done ? '' : ' data-w-done="1"') + (state.wBusy ? ' disabled' : '') + '>' + (busy ? '' : done ? icon('check') : '') + '</button>';
+    }
+    return '<div class="w-row' + (done ? ' w-done' : '') + '">' + box + '<div class="w-main"><div class="w-top"><b>' + esc(when) + '</b>' + (it.mins ? '<span>' + it.mins + ' min</span>' : '') +
+      (it.state === 'log' ? '<span class="w-tag">In your log</span>' : '') + '</div>' +
+      (it.note ? '<p class="w-note">' + esc(it.note) + '</p>' : '') +
+      (it.url ? '<a class="w-link" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + icon('circle-play') + 'Watch the recording</a>' : '') + '</div></div>';
+  }
+  function renderWatch() {
+    var c = state.watch, html = '<div class="screen"><h1 class="page-title">Watch list</h1>';
+    if (!c) {
+      return html + (state.wError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.wError) + '</div><button class="btn btn-outline sm" data-watch="1">Try again</button></div></section>'
+        : '<p class="fine" id="w-loading">Loading the watch list.</p>') + '</div>';
+    }
+    if (!c.groups.length) return html + '<section class="calm"><div class="bubble sm">' + icon('circle-play') + '</div><div><div class="calm-title">Nothing on the list yet</div><div class="calm-sub">Meetings and workouts show up here once they\'re on the studio\'s tracker.</div></div></section></div>';
+    var g = c.groups.filter(function (x) { return x.key === state.wTab; })[0] || c.groups[0];
+    html += '<div class="w-tabs" role="tablist">' + c.groups.map(function (x) {
+      return '<button class="w-tab' + (x === g ? ' on' : '') + '" role="tab" aria-selected="' + (x === g) + '" data-w-tab="' + esc(x.key) + '">' + esc(wShort(x.title)) + '</button>';
+    }).join('') + '</div>';
+    html += '<h2 class="section-label">' + esc(g.title) + '</h2>';
+    if (c.canCheck) html += '<div class="co-tally"><b>' + g.done + ' of ' + g.total + ' done</b></div>';
+    if (c.people && c.people.length) {
+      html += '<div class="co-over"><div class="co-over-title">Who\'s watched</div>' + c.people.map(function (p) {
+        var n = p.counts.filter(function (k) { return k.key === g.key; })[0] || { done: 0, total: g.total };
+        return '<div class="co-person"><div class="co-person-top"><b>' + esc(p.name) + '</b><span class="co-count' + (n.total && n.done >= n.total ? ' met' : '') + '">' + n.done + ' of ' + n.total + '</span></div></div>';
+      }).join('') + '</div>';
+    }
+    html += '<div class="w-list">' + g.items.map(function (it) { return wItem(c, it); }).join('') + '</div>';
+    html += '<p class="fine co-foot">Notes are from LEAD.' + (c.canCheck ? ' LEAD meetings already in your LEAD log are checked for you. Checking a box here does not add hours to your log.' : '') + '</p>';
+    return html + '</div>';
+  }
+
   /* ---------- Rendering and navigation ---------- */
 
   function render(anim) {
@@ -649,6 +719,8 @@
       html = renderCoteach();
     } else if (state.view === 'progress') {
       html = renderProgress();
+    } else if (state.view === 'watch') {
+      html = renderWatch();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && editing() && (state.tab === 'home' || state.tab === 'bulletins')) {
@@ -1823,7 +1895,7 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],#markread');
+    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-w-set],[data-w-tab],#markread');
     if (!t) return composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
@@ -1833,6 +1905,9 @@
     if (t.hasAttribute('data-home')) return goTab('home');
     if (t.hasAttribute('data-coteach')) return openCoteach();
     if (t.hasAttribute('data-progress')) return openProgress();
+    if (t.hasAttribute('data-watch')) return openWatch();
+    if (t.hasAttribute('data-w-set')) return setWatch(t.getAttribute('data-w-set'), t.hasAttribute('data-w-done'));
+    if (t.hasAttribute('data-w-tab')) { state.wTab = t.getAttribute('data-w-tab'); render(); window.scrollTo(0, 0); return; }
     if (t.hasAttribute('data-co-set')) return setCoteach(t.getAttribute('data-co-set'), t.hasAttribute('data-co-claim'));
     if (t.hasAttribute('data-filter')) { state.filter = t.getAttribute('data-filter'); return refreshBulletins(); }
     if (t.hasAttribute('data-clear')) {
@@ -1875,6 +1950,9 @@
     } else if (h === '#/progress' && canProgress()) {
       state.view = 'progress'; state.tab = 'home'; state.flow = null;
       if (!state.progress) loadProgress();
+    } else if (h === '#/watch' && canWatch()) {
+      state.view = 'watch'; state.tab = 'home'; state.flow = null;
+      if (!state.watch) loadWatch();
     } else {
       var tab = (/^#\/(home|bulletins|resources|contact|team)$/.exec(h) || [])[1] || 'home';
       state.view = 'tab'; state.tab = tab; state.flow = null;
