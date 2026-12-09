@@ -11,7 +11,11 @@
   /** Makes everything in the app bigger for this phone only. */
   function applySize() {
     var z = SIZES[lsGet(SIZE_KEY)] || 1;
-    document.documentElement.style.zoom = z === 1 ? '' : String(z);
+    var root = document.documentElement;
+    root.style.zoom = z === 1 ? '' : String(z);
+    // Sizes based on the screen do not grow with the text, so the styles divide them by this to keep pop-ups on screen.
+    root.style.setProperty('--z', String(z));
+    root.setAttribute('data-z', z === 1 ? 'standard' : z < 1.2 ? 'large' : 'largest');
   }
   var TZ = 'America/New_York';
 
