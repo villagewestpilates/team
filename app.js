@@ -217,7 +217,7 @@
   function stampTime() { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date()); }
   function header() {
     var me = state.me, t = timeOfDay();
-    return '<header class="top">' +
+    return '<header class="top"><h1 class="sr-only">Home</h1>' +
       '<div class="top-brand">' + (state.settings.beta ? '<span class="beta">Beta</span>' : '') +
       '<img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13"></div>' +
       '<div class="hello"><span class="tod ' + t.cls + '" aria-hidden="true">' + icon(t.icon) + '</span>' +
@@ -257,7 +257,7 @@
 
   /** Big card for a post that still needs to be read. */
   function unreadCard(p) {
-    return '<article class="card post-card" data-open="' + esc(p.id) + '" role="button" tabindex="0" onclick="">' +
+    return '<article class="card post-card" data-open="' + esc(p.id) + '" onclick="">' +
       '<div class="card-top">' + catTag(p) + statusPill(p) + '</div>' +
       '<div class="card-main"><div class="card-main-text"><h3 class="card-title">' + esc(p.title) + '</h3>' +
       extras(p) +
@@ -301,7 +301,7 @@
 
     if (unread.length) {
       var due = unread[0].readBy;
-      if (unread.length > 1) html += '<section class="todo" data-start="1" role="button" tabindex="0" onclick="">' +
+      if (unread.length > 1) html += '<section class="todo" data-start="1" onclick="">' +
         '<div class="todo-text"><div class="todo-count">' + unread.length + (unread.length === 1 ? ' post to read' : ' posts to read') + '</div>' +
         '<div class="todo-sub">' + (due ? 'Earliest due ' + fullDate(due) : 'Takes about a minute each') + '</div></div>' +
         '<button class="btn-start" data-start="1">Start</button>' +
@@ -705,6 +705,46 @@
     return html + '</div>';
   }
 
+  /* ---------- Screen readers: where focus goes ---------- */
+
+  var shownScreen = null, modalOpener = null, CAN_FOCUS = 'button, a[href]';
+  function modalOpen() { return !!document.querySelector('.sheet-wrap,.viewer'); }
+  function quietFocus(el) { if (el) try { el.focus({ preventScroll: true }); } catch (e) {} }
+  /** A new screen starts at its heading, so a screen reader says where you are. */
+  function focusHeading() {
+    var h = app.querySelector('h1') || app.querySelector('h2');
+    if (h) { h.setAttribute('tabindex', '-1'); quietFocus(h); }
+  }
+  /** Redrawing the same screen puts focus back on the button that was just used. Typing fields are left alone. */
+  function focusMark() {
+    var a = document.activeElement;
+    if (!a || !app.contains(a) || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return null;
+    return { i: [].indexOf.call(app.querySelectorAll(CAN_FOCUS), a), tag: a.tagName };
+  }
+  function focusBack(m) {
+    var el = m.i < 0 ? null : app.querySelectorAll(CAN_FOCUS)[m.i];
+    if (el && el.tagName === m.tag) quietFocus(el);
+  }
+  /** While a pop-up is open, the screen behind it is out of reach. Closing it returns to where you were. */
+  function modalOn(label) {
+    if (!modalOpener) modalOpener = document.activeElement;
+    app.inert = true; tabbar.inert = true;
+    quietFocus(label);
+  }
+  function modalOff() {
+    if (modalOpen() || !app.inert) return;
+    app.inert = false; tabbar.inert = false;
+    var o = modalOpener; modalOpener = null;
+    if (o && o !== document.body && document.contains(o)) quietFocus(o); else focusHeading();
+  }
+  // Safety net: however a pop-up goes away, the screen behind it never stays locked.
+  if (window.MutationObserver) new MutationObserver(modalOff).observe(document.body, { childList: true });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var v = document.querySelector('.viewer');
+    if (v) { v.remove(); modalOff(); } else if (document.querySelector('.sheet-wrap')) closeSheet();
+  });
+
   /* ---------- Rendering and navigation ---------- */
 
   function render(anim) {
@@ -731,7 +771,12 @@
         html += '<button class="fab" data-compose="new">' + icon('plus') + 'New post</button>';
       }
     }
+    var key = state.view + '|' + (state.view === 'tab' ? state.tab : '') + '|' + (state.view === 'post' ? state.postId : '');
+    var mark = key === shownScreen ? focusMark() : null;
     app.innerHTML = html;
+    if (key === shownScreen) { if (mark) focusBack(mark); }
+    else if (shownScreen !== null && !modalOpen()) focusHeading();
+    shownScreen = key;
     // A soft white veil fades away over the new screen. The text itself never animates,
     // so it cannot shift or change size as it settles.
     if (anim) { veil.classList.remove('go'); void veil.offsetWidth; veil.classList.add('go'); }
@@ -749,7 +794,7 @@
     tabbar.innerHTML = '<div class="tabbar-in">' + tabs.map(function (t) {
       var on = state.tab === t[0];
       var badge = t[0] === 'bulletins' && n > 0 ? '<span class="count" aria-label="' + n + ' to read">' + n + '</span>' : '';
-      return '<button class="tab' + (on ? ' on' : '') + '" data-tab="' + t[0] + '"' + (on ? ' aria-current="page"' : '') + '>' +
+      return '<button class="tab' + (on ? ' on' : '') + '" data-tab="' + t[0] + '"' + (on ? ' aria-current="page"' : '') + (badge ? ' aria-label="' + t[1] + ', ' + n + ' to read"' : '') + '>' +
         '<span class="ic-wrap">' + icon(TAB_ICONS[t[0]]) + badge + '</span><span>' + t[1] + '</span></button>';
     }).join('') + '</div>';
   }
@@ -865,10 +910,11 @@
 
   function showPhotoFull(src) {
     var v = document.createElement('div');
-    v.className = 'viewer';
+    v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Photo');
     v.innerHTML = '<button class="viewer-close" aria-label="Close photo">' + icon('x') + '</button><img src="' + src + '" alt="Photo for this post">';
-    v.addEventListener('click', function (e) { if (e.target.tagName !== 'IMG') v.remove(); });
+    v.addEventListener('click', function (e) { if (e.target.tagName !== 'IMG') { v.remove(); modalOff(); } });
     document.body.appendChild(v);
+    modalOn(v.querySelector('button'));
   }
 
   /** Shrinks a chosen photo in the browser so posts stay quick to load. */
@@ -1154,14 +1200,18 @@
 
   /* A small sheet that slides up from the bottom for confirmations. */
   function sheet(html) {
-    closeSheet();
+    closeSheet(true);
     toastEl.classList.remove('show');
     var w = document.createElement('div');
     w.className = 'sheet-wrap';
     w.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>';
     document.body.appendChild(w);
+    var h = w.querySelector('h2'), box = w.firstChild;
+    if (h) { h.id = 'sheet-h'; h.setAttribute('tabindex', '-1'); box.setAttribute('aria-labelledby', 'sheet-h'); }
+    else { box.setAttribute('aria-label', 'Working'); box.setAttribute('tabindex', '-1'); }
+    modalOn(h || box);
   }
-  function closeSheet() { var w = document.querySelector('.sheet-wrap'); if (w) w.remove(); }
+  function closeSheet(swap) { var w = document.querySelector('.sheet-wrap'); if (w) { w.remove(); if (swap !== true) modalOff(); } }
   function sheetAction(what, arg) {
     if (what === 'close') return closeSheet();
     if (teamSheetAction(what, arg)) return;
@@ -1247,7 +1297,7 @@
     if (asDraft) sheet('<div class="sheet-busy"></div>');
     sending = true;
     var box = document.querySelector('.sheet');
-    if (box) box.innerHTML = '<div class="sheet-busy"><div class="sk" style="width:48px;height:48px;border-radius:50%"></div><p>' + (asDraft ? 'Saving your draft' : later ? 'Scheduling' : d.id && !d.wasStatus ? 'Saving' : 'Posting') + (d.photo ? ' and sending the photo' : '') + '</p></div>';
+    if (box) box.innerHTML = '<div class="sheet-busy" role="status"><div class="sk" style="width:48px;height:48px;border-radius:50%"></div><p>' + (asDraft ? 'Saving your draft' : later ? 'Scheduling' : d.id && !d.wasStatus ? 'Saving' : 'Posting') + (d.photo ? ' and sending the photo' : '') + '</p></div>';
     api('savePost', {
       change: change || '', removePhoto: !!d.removePhoto, photo: d.photo ? { data: d.photo.data, w: d.photo.w, h: d.photo.h } : null, thumb: d.photo ? d.photo.thumb : '',
       post: { id: d.id, status: asDraft ? 'draft' : '', publishAt: later ? studioToIso(d.publishLocal) : '', authorId: d.authorId, title: d.title, body: d.body, categoryId: d.categoryId, pinned: d.pinned, needsRead: d.needsRead,
@@ -1490,7 +1540,7 @@
     var isAdmin = state.me.role === 'admin' && hasTools();
     if (!isAdmin) state.setTab = 'me';
     var head = '<div class="screen"><h1 class="page-title">Settings</h1>';
-    if (isAdmin) head += '<div class="seg-group set-tabs"><button class="seg-btn' + (state.setTab !== 'team' ? ' on' : '') + '" data-settab="me">My settings</button><button class="seg-btn' + (state.setTab === 'team' ? ' on' : '') + '" data-settab="team">Team</button></div>';
+    if (isAdmin) head += '<div class="seg-group set-tabs"><button class="seg-btn' + (state.setTab !== 'team' ? ' on' : '') + '" data-settab="me" aria-pressed="' + (state.setTab !== 'team') + '">My settings</button><button class="seg-btn' + (state.setTab === 'team' ? ' on' : '') + '" data-settab="team" aria-pressed="' + (state.setTab === 'team') + '">Team</button></div>';
     if (state.setTab !== 'team') {
       if (hasTools()) head += '<h2 class="section-label"' + (isAdmin ? '' : ' style="margin-top:4px"') + '>Edit mode</h2><div class="group" style="margin-top:0">' +
         toggle('edit', editing(), 'Show editing tools', 'Turns on New post, pencils, drafts, and read counts. Off shows the app the way the team sees it.').replace('data-toggle="edit"', 'data-editmode="1"') + '</div>';
@@ -1565,7 +1615,7 @@
       '<label class="lbl" for="pf-name" style="margin-top:6px">Name</label><input class="input" id="pf-name" autocomplete="off" placeholder="First and last name" value="' + esc(x ? x.name : '') + '">' +
       '<label class="lbl" for="pf-email">Email</label><input class="input" id="pf-email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="name@example.com" value="' + esc(x ? x.email : '') + '">' +
       '<div class="lbl">Role</div><div class="seg-group" id="pf-role">' + ['member', 'poster', 'admin'].map(function (r) {
-        return '<button class="seg-btn' + (f.role === r ? ' on' : '') + '" data-prole="' + r + '">' + ROLE_WORDS[r] + '</button>'; }).join('') + '</div>' +
+        return '<button class="seg-btn' + (f.role === r ? ' on' : '') + '" data-prole="' + r + '" aria-pressed="' + (f.role === r) + '">' + ROLE_WORDS[r] + '</button>'; }).join('') + '</div>' +
       '<p class="fine" id="pf-rolehint" style="margin-top:8px">' + roleHint(f.role) + '</p>' +
       '<div class="group" style="margin-top:14px"><button class="switch-row" role="switch" aria-checked="' + f.apprentice + '" data-papp="1"><span class="switch-text"><span class="switch-label">In the Apprentices group</span></span><span class="switch' + (f.apprentice ? ' on' : '') + '"><span></span></span></button>' +
       '<button class="switch-row" role="switch" aria-checked="' + (f.apprentice && f.coteach) + '" data-pco="1"' + (f.apprentice ? '' : ' hidden') + '><span class="switch-text"><span class="switch-label">Co-teaching sign-up</span><span class="switch-hint">Switch on when this apprentice is ready to co-teach. They get the sign-up on their Home screen.</span></span><span class="switch' + (f.apprentice && f.coteach ? ' on' : '') + '"><span></span></span></button>' +
@@ -1707,7 +1757,7 @@
     }
     if (t.hasAttribute('data-raud')) {
       state.resForm.audience = t.getAttribute('data-raud');
-      [].forEach.call(document.querySelectorAll('#rf-aud .seg-btn'), function (b) { b.classList.toggle('on', b === t); });
+      [].forEach.call(document.querySelectorAll('#rf-aud .seg-btn'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
       return true;
     }
     if (t.hasAttribute('data-readers')) { if (t.hasAttribute('data-reload')) { loadReaders(state.postId); render(); } else openReaders(t.getAttribute('data-readers')); }
@@ -1722,7 +1772,7 @@
     }
     else if (t.hasAttribute('data-prole')) {
       state.personForm.role = t.getAttribute('data-prole');
-      [].forEach.call(document.querySelectorAll('#pf-role .seg-btn'), function (b) { b.classList.toggle('on', b === t); });
+      [].forEach.call(document.querySelectorAll('#pf-role .seg-btn'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
       document.getElementById('pf-rolehint').textContent = roleHint(state.personForm.role);
     }
     else if (t.hasAttribute('data-papp')) {
@@ -1804,7 +1854,7 @@
       '<p class="fine" style="margin-top:6px">Other words people might type when looking for this. The team doesn\'t see them.</p>' +
       '<div class="lbl">Section</div><div class="chips wrap" id="rf-secs">' + secs.map(function (x) { return '<button class="chip' + (f.section === x ? ' on' : '') + '" data-rsec="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
       '<input class="input" id="rf-newsec" maxlength="40" autocomplete="off" placeholder="Or type a new section" style="margin-top:8px">' +
-      '<div class="lbl">Who sees it</div><div class="seg-group" id="rf-aud">' + ['everyone', 'apprentices', 'admins'].map(function (a) { return '<button class="seg-btn' + (f.audience === a ? ' on' : '') + '" data-raud="' + a + '">' + AUD_WORDS[a] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Who sees it</div><div class="seg-group" id="rf-aud">' + ['everyone', 'apprentices', 'admins'].map(function (a) { return '<button class="seg-btn' + (f.audience === a ? ' on' : '') + '" data-raud="' + a + '" aria-pressed="' + (f.audience === a) + '">' + AUD_WORDS[a] + '</button>'; }).join('') + '</div>' +
       '<button class="btn btn-primary" data-sheet="saveres" style="margin-top:14px">Save</button>' +
       (r ? '<div class="sheet-links"><button class="red" data-sheet="removeres">Remove this resource</button></div>' : '') +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
