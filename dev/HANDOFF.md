@@ -95,9 +95,9 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-11-30, 397 checks pass.
+As of 2026-12-09, 406 checks pass.
 
-- **Browser checks, 266:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. The phone's notification system is faked.
+- **Browser checks, 275:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
 - **Live checks:** scripts named `live*.js` that hit the real deployment as the Test Person. Run by hand, and several are stale.
 
@@ -143,3 +143,7 @@ The tracker is the full list. The ones that shape how to work:
 - Connected services include Asana (the tracker), Google Drive, Gmail, Calendar, the studio's booking system, and Canva.
 - Claude Code Projects is available on the owner's account and has not been adopted yet.
 - A Mac can be attached but has not been needed. The owner's iPhone is the real-device test.
+
+## Text size and zoom (2026-12-09)
+
+Text size uses CSS `zoom` on the page. Sizes based on the screen (`vh`, `vw`) do not grow with zoom, which used to push pop-ups off the top of the screen at Largest. `applySize()` in `app.js` now also sets `--z` (the zoom number) and `data-z` (`standard`, `large`, `largest`) on the page, and the styles divide screen-based sizes by `--z`. Any new rule that uses `vh` or `vw` must do the same. Inputs, the search box and the off switch carry a mid-grey edge (`--edge`) so they can be seen without relying on their fill. Checked in Chromium only: Safari on a real iPhone has not been checked by Claude, and following the iPhone's own text size setting is not built.
