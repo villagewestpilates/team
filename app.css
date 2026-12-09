@@ -643,3 +643,7 @@ html[data-z="largest"] .sheet { padding-left: 16px; padding-right: 16px; }
   html[data-z="largest"] .post-row, html[data-z="largest"] .person-row { padding-left: 12px; padding-right: 6px; gap: 8px; }
   html[data-z="largest"] .card { padding: 16px 14px; }
 }
+
+/* For screen readers */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+[tabindex="-1"]:focus { outline: none; }
