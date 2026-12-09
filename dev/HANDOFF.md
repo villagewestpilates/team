@@ -95,9 +95,9 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-09, 406 checks pass.
+As of 2026-12-09, 579 checks pass (browser 371, server 208). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
-- **Browser checks, 275:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
+- **Browser checks, 371:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
 - **Live checks:** scripts named `live*.js` that hit the real deployment as the Test Person. Run by hand, and several are stale.
 

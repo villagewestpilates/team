@@ -32,7 +32,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null,
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -317,6 +317,14 @@
         '<div class="calm-sub">Nothing new to read right now.</div></div></section>';
     }
 
+    if (canCoteach() || canProgress() || canWatch()) html += '<h2 class="section-label">Apprentices</h2>';
+    if (canProgress()) html += '<button class="co-link" data-progress="1">' + icon('list') +
+      '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
+    if (canCoteach()) html += '<button class="co-link" data-coteach="1">' + icon('clipboard-list') +
+      '<span class="co-link-text"><span class="co-link-title">Co-teaching sign-up</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+    if (canWatch()) html += '<button class="co-link" data-watch="1">' + icon('circle-play') +
+      '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
+
     var waiting = pendingPosts().length;
     if (waiting) html += '<button class="link-btn pending-link" data-tab="bulletins">' + icon('pencil') + waiting + (waiting === 1 ? ' draft or scheduled post' : ' drafts and scheduled posts') + icon('chevron-right') + '</button>';
     if (fyi.length) {
@@ -491,6 +499,212 @@
       '<h1>' + names[state.tab] + '</h1><p>This screen is coming in a later stage.</p></div>';
   }
 
+  /* ---------- Co-teaching sign-up (Apprentices group) ---------- */
+
+  // Apprentices claim the classes they will co-teach. The list comes from the studio's sign-up sheet through the server,
+  // and a claim only shows as theirs once the server has saved it.
+  function canCoteach() { var me = state.me; return !!me && (!!me.coteach || me.role === 'admin'); }
+  function coTime(t) { var h = Number(t.slice(0, 2)); return ((h % 12) || 12) + ':' + t.slice(3, 5) + (h < 12 ? ' AM' : ' PM'); }
+  function coRedraw() { if (state.view === 'coteach') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function loadCoteach() {
+    state.coError = '';
+    api('coteach').then(function (res) {
+      if (res && res.ok) state.coteach = res; else state.coError = (res && res.message) || 'The sign-up list didn\'t load. Try again.';
+      coRedraw();
+    }).catch(function () { state.coError = 'The sign-up list didn\'t load. Check your connection and try again.'; coRedraw(); });
+  }
+  function openCoteach() {
+    state.view = 'coteach'; state.tab = 'home'; state.flow = null;
+    if (location.hash !== '#/coteach') pushRoute('#/coteach');
+    loadCoteach();
+    render('fade');
+    window.scrollTo(0, 0);
+  }
+  function setCoteach(id, claim) {
+    if (state.coBusy) return;
+    state.coBusy = id; coRedraw();
+    api('coteachSet', { slot: id, claim: claim }).then(function (res) {
+      state.coBusy = '';
+      if (res && res.months) state.coteach = { ok: true, canClaim: res.canClaim !== false, months: res.months };
+      toast(res && res.ok ? (claim ? 'Claimed. It\'s yours.' : 'Given back.') : (res && res.message) || 'That didn\'t save. Try again.');
+      coRedraw();
+    }).catch(function () { state.coBusy = ''; toast('That didn\'t save. Check your connection and try again.'); coRedraw(); });
+  }
+  function coAction(c, s) {
+    if (!c.canClaim) return '<span class="co-state ' + (s.state === 'open' ? 'open' : 'taken') + '">' + (s.state === 'open' ? 'Open' : esc(s.who || 'Taken')) + '</span>';
+    if (s.state === 'taken') return '<span class="co-state taken">Taken</span>';
+    var busy = state.coBusy === s.id, off = state.coBusy ? ' disabled' : '';
+    if (s.state === 'mine') return '<button class="co-btn mine" data-co-set="' + esc(s.id) + '" aria-label="Yours. Tap to give it back"' + off + '>' + (busy ? 'Saving' : 'Yours') + '</button>';
+    return '<button class="co-btn" data-co-set="' + esc(s.id) + '" data-co-claim="1"' + off + '>' + (busy ? 'Saving' : 'Claim') + '</button>';
+  }
+  /** For admins: each apprentice's month at a glance. */
+  function coOverview(m) {
+    if (!m.people.length) return '';
+    return '<div class="co-over"><div class="co-over-title">Who\'s booked</div>' + m.people.map(function (p) {
+      var met = p.claimed >= p.target;
+      var list = p.classes.length ? p.classes.map(function (k) {
+        return '<li' + (k.done ? ' class="done"' : '') + '>' + fullDate(k.date + 'T17:00:00Z') + ', ' + coTime(k.time) + ' ' + esc(k.name) + ' with ' + esc(k.lead) + (k.done ? ' (taught)' : '') + '</li>';
+      }).join('') : '<li class="none">Nothing claimed yet</li>';
+      return '<div class="co-person"><div class="co-person-top"><b>' + esc(p.name) + '</b><span class="co-count' + (met ? ' met' : '') + '">' + p.claimed + ' of ' + p.target + '</span></div><ul>' + list + '</ul></div>';
+    }).join('') + '</div>';
+  }
+  function renderCoteach() {
+    var c = state.coteach, html = '<div class="screen"><h1 class="page-title">Co-teaching</h1>';
+    if (!c) {
+      return html + (state.coError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.coError) + '</div><button class="btn btn-outline sm" data-coteach="1">Try again</button></div></section>'
+        : '<p class="fine" id="co-loading">Loading the sign-up list.</p>') + '</div>';
+    }
+
+    if (!c.months.length) html += '<section class="calm"><div class="bubble sm">' + icon('clipboard-list') + '</div><div><div class="calm-title">No sign-up list yet</div><div class="calm-sub">Classes show up here once the schedule is set.</div></div></section>';
+    c.months.forEach(function (m) {
+      html += '<h2 class="section-label">' + esc(m.label) + '</h2>';
+      if (c.canClaim) html += '<div class="co-tally"><b>' + m.claimed + ' of ' + m.target + ' claimed</b><span>Sign up for at least ' + m.target + ' classes each month.</span></div>';
+      if (m.people) html += coOverview(m);
+      if (c.canClaim && !m.onList) html += '<p class="fine">Your name isn\'t on this month\'s sheet yet, so claiming won\'t work. Text the studio.</p>';
+      if (!m.slots.length) html += '<p class="fine">No classes left to claim this month.</p>';
+      var day = '';
+      m.slots.forEach(function (s) {
+        if (s.date !== day) { day = s.date; html += '<h3 class="co-day">' + fullDate(s.date + 'T17:00:00Z') + '</h3>'; }
+        html += '<div class="co-row"><span class="co-when">' + coTime(s.time) + '</span>' +
+          '<span class="co-what"><b>' + esc(s.name) + '</b><span>with ' + esc(s.lead) + '</span></span>' + coAction(c, s) + '</div>';
+      });
+    });
+    if (c.canClaim && c.months.length) html += '<p class="fine co-foot">After you claim a class, text that instructor so they know you\'re coming and you can plan what you\'ll teach together. Tap Yours to give one back.</p>';
+    return html + '</div>';
+  }
+
+  // Apprentice progress: hours, meetings and co-teaching, read by the server from the studio's progress workbook.
+  // The server says at sign-in whether this person may see it, and only ever sends an apprentice their own numbers.
+  function canProgress() { return !!state.me && !!state.me.progress; }
+  function prRedraw() { if (state.view === 'progress') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function loadProgress() {
+    state.prError = '';
+    api('progress').then(function (res) {
+      if (res && res.ok) state.progress = res; else state.prError = (res && res.message) || 'Your progress didn\'t load. Try again.';
+      prRedraw();
+    }).catch(function () { state.prError = 'Your progress didn\'t load. Check your connection and try again.'; prRedraw(); });
+  }
+  function openProgress() {
+    state.view = 'progress'; state.tab = 'home'; state.flow = null;
+    if (location.hash !== '#/progress') pushRoute('#/progress');
+    loadProgress();
+    render('fade');
+    window.scrollTo(0, 0);
+  }
+  function prHours(n) { return (Math.round(n * 10) / 10).toString(); }
+  function prRow(label, value) { return '<div class="pr-row"><span>' + label + '</span><b>' + value + '</b></div>'; }
+  /** One apprentice's card. Anything the server left off is simply not shown. */
+  function prCard(p, named) {
+    var html = '<section class="pr-card">';
+    if (named) html += '<div class="pr-name">' + esc(p.name) + '</div>';
+    if (p.hasLog) {
+      html += '<div class="pr-top"><span class="pr-pct">' + p.pct + '%</span><span class="pr-top-text">' + (p.level ? '<b>Level ' + p.level + ' of 3</b>' : '') + '<span>of the program done</span></span></div>' +
+        '<div class="pr-bar" aria-hidden="true"><span style="width:' + p.pct + '%"></span></div>' +
+        '<p class="pr-line">' + (p.hoursToGo > 0 ? prHours(p.hoursToGo) + ' hours to go.' : 'All hours are in.') +
+        (p.hoursToGo > 0 && p.finish ? ' ' + (/^[A-Z][a-z]{2} \d{4}$/.test(p.finish) ? 'On pace to finish ' + esc(p.finish) : esc(p.finish)) + '.' : '') + '</p>';
+      if (p.left && p.left.length) {
+        html += '<div class="pr-sub">Hours left' + (p.level ? ' in Level ' + p.level : '') + '</div>' + p.left.map(function (x) {
+          return prRow(esc(x.label), x.hours > 0 ? prHours(x.hours) : '<span class="pr-done">Done</span>');
+        }).join('');
+      }
+    } else {
+      html += '<p class="pr-line">' + (named ? 'Hours log not shared yet.' : 'Your hours log isn\'t connected yet. Your hours will show here once it is.') + '</p>';
+    }
+    var more = '';
+    if (p.coteach) more += prRow('Co-teaching this month', p.coteach.claimed + ' of ' + p.coteach.target);
+    if (p.lead) more += prRow('LEAD meetings', p.lead.done + ' of ' + p.lead.total + ' done');
+    if (p.studio) more += prRow('Studio meetings', p.studio.attended + ' attended' + (p.studio.missed ? ', ' + p.studio.missed + ' missed' : ''));
+    if (more) html += '<div class="pr-sub">Meetings and co-teaching</div>' + more;
+    if (p.hasLog && p.lastLogged) html += '<p class="fine pr-foot">' + (named ? 'Last log entry ' : 'Hours come from your LEAD log. Last entry ') + esc(p.lastLogged) + '.</p>';
+    return html + '</section>';
+  }
+  function renderProgress() {
+    var c = state.progress, own = !!state.me.apprentice;
+    var html = '<div class="screen"><h1 class="page-title">' + (own ? 'Your progress' : 'Apprentice progress') + '</h1>';
+    if (!c) {
+      return html + (state.prError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.prError) + '</div><button class="btn btn-outline sm" data-progress="1">Try again</button></div></section>'
+        : '<p class="fine" id="pr-loading">Loading your progress.</p>') + '</div>';
+    }
+    if (c.me) html += prCard(c.me, false);
+    else if (own) html += '<section class="calm"><div class="bubble sm">' + icon('list') + '</div><div><div class="calm-title">Your progress isn\'t set up yet</div><div class="calm-sub">Text the studio and we\'ll add you.</div></div></section>';
+    if (c.people) {
+      var others = c.people.filter(function (p) { return !c.me || p.name !== c.me.name; });
+      if (others.length) html += (own ? '<h2 class="section-label">Everyone else</h2>' : '') + others.map(function (p) { return prCard(p, true); }).join('');
+      else if (!own) html += '<p class="fine">No apprentices on the progress sheet yet.</p>';
+    }
+    return html + '</div>';
+  }
+
+  // Apprentice watch list: LEAD meetings and live workouts to work through. The list comes from the studio's tracker through the server.
+  // A box only shows as checked once the server has saved it.
+  function canWatch() { return !!state.me && !!state.me.watch; }
+  function wRedraw() { if (state.view === 'watch') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function loadWatch() {
+    state.wError = '';
+    api('watch').then(function (res) {
+      if (res && res.ok) state.watch = res; else state.wError = (res && res.message) || 'The watch list didn\'t load. Try again.';
+      wRedraw();
+    }).catch(function () { state.wError = 'The watch list didn\'t load. Check your connection and try again.'; wRedraw(); });
+  }
+  function openWatch() {
+    state.view = 'watch'; state.tab = 'home'; state.flow = null;
+    if (location.hash !== '#/watch') pushRoute('#/watch');
+    loadWatch();
+    render('fade');
+    window.scrollTo(0, 0);
+  }
+  function setWatch(id, done) {
+    if (state.wBusy) return;
+    state.wBusy = id; wRedraw();
+    api('watchSet', { item: id, done: done }).then(function (res) {
+      state.wBusy = '';
+      if (res && res.groups) state.watch = { ok: true, canCheck: res.canCheck !== false, groups: res.groups, people: res.people };
+      if (!res || !res.ok) toast((res && res.message) || 'That didn\'t save. Try again.');
+      wRedraw();
+    }).catch(function () { state.wBusy = ''; toast('That didn\'t save. Check your connection and try again.'); wRedraw(); });
+  }
+  function wShort(title) { return title.replace(' workouts', '').replace('LEAD meetings', 'Meetings'); }
+  function wItem(c, it) {
+    var done = it.state === 'done' || it.state === 'log', busy = state.wBusy === it.id;
+    var when = fmt(it.date + 'T17:00:00Z', { month: 'short', day: 'numeric', year: 'numeric' });
+    var box = '';
+    if (c.canCheck) {
+      box = it.state === 'log'
+        ? '<span class="w-box on locked" role="img" aria-label="Already in your LEAD log">' + icon('check') + '</span>'
+        : '<button class="w-box' + (done ? ' on' : '') + '" role="checkbox" aria-checked="' + done + '" aria-label="' + (done ? 'Watched. Tap to uncheck' : 'Mark as watched') + ', ' + esc(when) + '" data-w-set="' + esc(it.id) + '"' + (done ? '' : ' data-w-done="1"') + (state.wBusy ? ' disabled' : '') + '>' + (busy ? '' : done ? icon('check') : '') + '</button>';
+    }
+    return '<div class="w-row' + (done ? ' w-done' : '') + '">' + box + '<div class="w-main"><div class="w-top"><b>' + esc(when) + '</b>' + (it.mins ? '<span>' + it.mins + ' min</span>' : '') +
+      (it.state === 'log' ? '<span class="w-tag">In your log</span>' : '') + '</div>' +
+      (it.note ? '<p class="w-note">' + esc(it.note) + '</p>' : '') +
+      (it.url ? '<a class="w-link" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + icon('circle-play') + 'Watch the recording</a>' : '<p class="w-none">No recording posted yet</p>') + '</div></div>';
+  }
+  function renderWatch() {
+    var c = state.watch, html = '<div class="screen"><h1 class="page-title">Watch list</h1>';
+    if (!c) {
+      return html + (state.wError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.wError) + '</div><button class="btn btn-outline sm" data-watch="1">Try again</button></div></section>'
+        : '<p class="fine" id="w-loading">Loading the watch list.</p>') + '</div>';
+    }
+    if (!c.groups.length) return html + '<section class="calm"><div class="bubble sm">' + icon('circle-play') + '</div><div><div class="calm-title">Nothing on the list yet</div><div class="calm-sub">Meetings and workouts show up here once they\'re on the studio\'s tracker.</div></div></section></div>';
+    var g = c.groups.filter(function (x) { return x.key === state.wTab; })[0] || c.groups[0];
+    html += '<div class="w-tabs" role="tablist">' + c.groups.map(function (x) {
+      return '<button class="w-tab' + (x === g ? ' on' : '') + '" role="tab" aria-selected="' + (x === g) + '" data-w-tab="' + esc(x.key) + '">' + esc(wShort(x.title)) + '</button>';
+    }).join('') + '</div>';
+    html += '<h2 class="section-label">' + esc(g.title) + '</h2>';
+    if (c.canCheck) html += '<div class="co-tally"><b>' + g.done + ' of ' + g.total + ' done</b></div>';
+    if (c.people && c.people.length) {
+      html += '<div class="co-over"><div class="co-over-title">Who\'s watched</div>' + c.people.map(function (p) {
+        var n = p.counts.filter(function (k) { return k.key === g.key; })[0] || { done: 0, total: g.total };
+        return '<div class="co-person"><div class="co-person-top"><b>' + esc(p.name) + '</b><span class="co-count' + (n.total && n.done >= n.total ? ' met' : '') + '">' + n.done + ' of ' + n.total + '</span></div></div>';
+      }).join('') + '</div>';
+    }
+    html += '<div class="w-list">' + g.items.map(function (it) { return wItem(c, it); }).join('') + '</div>';
+    html += '<p class="fine co-foot">Notes are from LEAD.' + (c.canCheck ? ' LEAD meetings already in your LEAD log are checked for you. Checking a box here does not add hours to your log.' : '') + '</p>';
+    return html + '</div>';
+  }
+
   /* ---------- Rendering and navigation ---------- */
 
   function render(anim) {
@@ -505,6 +719,12 @@
       html = renderReaders();
     } else if (state.view === 'done') {
       html = renderDone();
+    } else if (state.view === 'coteach') {
+      html = renderCoteach();
+    } else if (state.view === 'progress') {
+      html = renderProgress();
+    } else if (state.view === 'watch') {
+      html = renderWatch();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && editing() && (state.tab === 'home' || state.tab === 'bulletins')) {
@@ -1280,7 +1500,7 @@
     if (t.error) return head + '<div class="empty"><div class="bubble sm coral">' + icon('wifi-off') + '</div><div class="calm-title">' + esc(t.error) + '</div><button class="btn btn-outline sm" data-teamreload="1">Try again</button></div></div>';
     head += '<div style="height:22px"></div>';
     function row(x) {
-      var tags = (x.role !== 'member' ? '<span class="badge">' + ROLE_WORDS[x.role] + '</span>' : '') + (x.apprentice ? '<span class="badge soft">Apprentice</span>' : '') + (x.tools ? '<span class="badge soft">Can edit</span>' : '');
+      var tags = (x.role !== 'member' ? '<span class="badge">' + ROLE_WORDS[x.role] + '</span>' : '') + (x.apprentice ? '<span class="badge soft">Apprentice</span>' : '') + (x.coteach ? '<span class="badge soft">Co-teaching</span>' : '') + (x.tools ? '<span class="badge soft">Can edit</span>' : '');
       return '<button class="person-row tap" data-person-open="' + esc(x.id) + '"><span class="person-row-text"><span class="person-name">' + esc(x.name) + tags + '</span>' +
         '<span class="person-sub">' + (x.deactivated ? 'Deactivated. Link is off.' : x.lastVisit ? 'Last in the app ' + esc(whenText(x.lastVisit)) : 'Hasn\'t opened the app yet') + '</span></span>' + icon('chevron-right') + '</button>';
     }
@@ -1339,7 +1559,7 @@
 
   function personForm(id) {
     var x = id ? person(id) : null;
-    state.personForm = { id: id || '', role: x ? x.role : 'member', apprentice: x ? x.apprentice : false, tools: x ? !!x.tools : false };
+    state.personForm = { id: id || '', role: x ? x.role : 'member', apprentice: x ? x.apprentice : false, coteach: x ? !!x.coteach : false, tools: x ? !!x.tools : false };
     var f = state.personForm;
     sheet('<h2>' + (x ? 'Edit details' : 'Add team member') + '</h2>' +
       '<label class="lbl" for="pf-name" style="margin-top:6px">Name</label><input class="input" id="pf-name" autocomplete="off" placeholder="First and last name" value="' + esc(x ? x.name : '') + '">' +
@@ -1348,6 +1568,7 @@
         return '<button class="seg-btn' + (f.role === r ? ' on' : '') + '" data-prole="' + r + '">' + ROLE_WORDS[r] + '</button>'; }).join('') + '</div>' +
       '<p class="fine" id="pf-rolehint" style="margin-top:8px">' + roleHint(f.role) + '</p>' +
       '<div class="group" style="margin-top:14px"><button class="switch-row" role="switch" aria-checked="' + f.apprentice + '" data-papp="1"><span class="switch-text"><span class="switch-label">In the Apprentices group</span></span><span class="switch' + (f.apprentice ? ' on' : '') + '"><span></span></span></button>' +
+      '<button class="switch-row" role="switch" aria-checked="' + (f.apprentice && f.coteach) + '" data-pco="1"' + (f.apprentice ? '' : ' hidden') + '><span class="switch-text"><span class="switch-label">Co-teaching sign-up</span><span class="switch-hint">Switch on when this apprentice is ready to co-teach. They get the sign-up on their Home screen.</span></span><span class="switch' + (f.apprentice && f.coteach ? ' on' : '') + '"><span></span></span></button>' +
       '<button class="switch-row" role="switch" aria-checked="' + f.tools + '" data-ptools="1"><span class="switch-text"><span class="switch-label">Editing tools</span><span class="switch-hint">Lets an Admin or Poster post and edit. Without it they only read.</span></span><span class="switch' + (f.tools ? ' on' : '') + '"><span></span></span></button></div>' +
       '<button class="btn btn-primary" data-sheet="saveperson" style="margin-top:14px">' + (x ? 'Save' : 'Add and create their link') + '</button><button class="btn btn-ghost" data-sheet="' + (x ? 'backtoperson' : 'close') + '" data-arg="' + esc(id || '') + '">Cancel</button>');
   }
@@ -1425,7 +1646,7 @@
       var f = state.personForm, name = document.getElementById('pf-name').value, email = document.getElementById('pf-email').value;
       if (name.trim().length < 2) { toast('Add their name'); return true; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { toast('That email doesn\'t look right'); return true; }
-      teamCall('savePerson', { person: { id: f.id, name: name, email: email, role: f.role, apprentice: f.apprentice, tools: f.tools } }, function (res) {
+      teamCall('savePerson', { person: { id: f.id, name: name, email: email, role: f.role, apprentice: f.apprentice, coteach: f.apprentice && f.coteach, tools: f.tools } }, function (res) {
         personSheet(res.personId, res.added ? 'Added. Copy their link and send it to them.' : 'Saved.');
       });
       return true;
@@ -1445,7 +1666,7 @@
   }
 
   function stage4Click(e) {
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -1507,6 +1728,12 @@
     else if (t.hasAttribute('data-papp')) {
       state.personForm.apprentice = !state.personForm.apprentice;
       t.setAttribute('aria-checked', state.personForm.apprentice); t.querySelector('.switch').classList.toggle('on', state.personForm.apprentice);
+      var co = document.querySelector('[data-pco]');
+      if (co) { co.hidden = !state.personForm.apprentice; if (!state.personForm.apprentice) { state.personForm.coteach = false; co.setAttribute('aria-checked', false); co.querySelector('.switch').classList.remove('on'); } }
+    }
+    else if (t.hasAttribute('data-pco')) {
+      state.personForm.coteach = !state.personForm.coteach;
+      t.setAttribute('aria-checked', state.personForm.coteach); t.querySelector('.switch').classList.toggle('on', state.personForm.coteach);
     }
     else if (t.hasAttribute('data-swatch')) {
       state.catForm.color = t.getAttribute('data-swatch');
@@ -1672,7 +1899,7 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],#markread');
+    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-w-set],[data-w-tab],#markread');
     if (!t) return composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
@@ -1680,6 +1907,12 @@
     if (t.hasAttribute('data-start')) { var q = unreadQueue(); if (q[0]) openPost(q[0].id); return; }
     if (t.hasAttribute('data-back')) return goBack();
     if (t.hasAttribute('data-home')) return goTab('home');
+    if (t.hasAttribute('data-coteach')) return openCoteach();
+    if (t.hasAttribute('data-progress')) return openProgress();
+    if (t.hasAttribute('data-watch')) return openWatch();
+    if (t.hasAttribute('data-w-set')) return setWatch(t.getAttribute('data-w-set'), t.hasAttribute('data-w-done'));
+    if (t.hasAttribute('data-w-tab')) { state.wTab = t.getAttribute('data-w-tab'); render(); window.scrollTo(0, 0); return; }
+    if (t.hasAttribute('data-co-set')) return setCoteach(t.getAttribute('data-co-set'), t.hasAttribute('data-co-claim'));
     if (t.hasAttribute('data-filter')) { state.filter = t.getAttribute('data-filter'); return refreshBulletins(); }
     if (t.hasAttribute('data-clear')) {
       state.filter = 'all'; state.search = '';
@@ -1715,6 +1948,15 @@
       if (!state.readers || state.readers.postId !== state.postId) loadReaders(state.postId);
     } else if (h === '#/compose' && state.draft && state.canPost) {
       state.view = 'compose';
+    } else if (h === '#/coteach' && canCoteach()) {
+      state.view = 'coteach'; state.tab = 'home'; state.flow = null;
+      if (!state.coteach) loadCoteach();
+    } else if (h === '#/progress' && canProgress()) {
+      state.view = 'progress'; state.tab = 'home'; state.flow = null;
+      if (!state.progress) loadProgress();
+    } else if (h === '#/watch' && canWatch()) {
+      state.view = 'watch'; state.tab = 'home'; state.flow = null;
+      if (!state.watch) loadWatch();
     } else {
       var tab = (/^#\/(home|bulletins|resources|contact|team)$/.exec(h) || [])[1] || 'home';
       state.view = 'tab'; state.tab = tab; state.flow = null;
