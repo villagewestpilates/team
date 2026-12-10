@@ -112,10 +112,21 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 .tab svg { height: 30px; padding: 4px 0; box-sizing: border-box; }
 .tab .count { top: 4px; left: calc(50% + 8px); }
 .wrap { padding-bottom: calc(150px + var(--safe-b)); }
+
+/* Heading font trial: Newsreader, free under the SIL Open Font License */
+@font-face { font-family: "Newsreader"; font-weight: 200 800; font-display: swap; src: url("newsreader-latin-wght-normal.woff2") format("woff2-variations"); }
+.serif .title { font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 35px; line-height: 1.12; letter-spacing: -.015em; }
+.serif .lead p { font-family: "Newsreader", Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.35; }
+.serif .callout b { font-family: "Newsreader", Georgia, serif; font-weight: 500; font-size: 20px; }
+.pick { display: flex; justify-content: center; gap: 6px; padding: 8px 16px; background: var(--fill); border-top: 1px solid var(--line); }
+.pick button { font-size: 13px; color: var(--muted); min-height: 36px; padding: 0 14px; border-radius: 999px; }
+.pick button[aria-pressed="true"] { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
 </style>
 </head>
-<body>
+<body class="serif">
 <div class="note">Design preview. Made-up names, posts and phone number. Nothing here is real or saved.</div>
+
+<div class="pick" role="group" aria-label="Heading font"><button data-font="serif" aria-pressed="true">Serif headings</button><button data-font="sans" aria-pressed="false">Plain headings</button></div>
 
 <div class="wrap">
   <!-- Home -->
@@ -222,6 +233,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
     cur = name; window.scrollTo(0, 0);
   }
   document.addEventListener('click', function (e) {
+    var f = e.target.closest('[data-font]');
+    if (f) { var on = f.getAttribute('data-font') === 'serif'; document.body.classList.toggle('serif', on); [].forEach.call(document.querySelectorAll('[data-font]'), function (b) { b.setAttribute('aria-pressed', String(b === f)); }); return; }
     var t = e.target.closest('[data-go],[data-tab]'); if (!t) return;
     var go = t.getAttribute('data-go'), tab = t.getAttribute('data-tab');
     if (tab) return show(tab);
