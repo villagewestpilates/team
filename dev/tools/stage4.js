@@ -122,7 +122,7 @@ function world() {
   await pg.fill('#pf-name', 'Jordan Rivers'); await pg.fill('#pf-email', 'not-an-email'); await pg.click('[data-sheet="saveperson"]'); await pg.waitForTimeout(200);
   check('add: bad email caught', (await toast(pg)) === 'That email doesn\'t look right');
   await pg.fill('#pf-email', 'jordan@example.com'); await pg.click('[data-prole="poster"]'); await pg.click('[data-papp]');
-  check('choosing Poster switches Can post on', (await pg.getAttribute('[data-ptools]', 'aria-checked')) === 'true');
+  check('the form has no separate posting switch: the role decides', !(await pg.$('[data-ptools]')));
   check('typed text survives picking a role', (await pg.inputValue('#pf-name')) === 'Jordan Rivers');
   await pg.click('[data-sheet="saveperson"]'); await pg.waitForSelector('.note'); await pg.waitForTimeout(250);
   const added = s.sent.filter(r => r.action === 'savePerson').pop().person;
@@ -161,7 +161,7 @@ function world() {
     const w2 = world(); const s2 = await session(0, w2); const p2 = s2.page;
     await p2.setViewportSize({ width: 375, height: 560 });
     await p2.waitForSelector('.tabbar-in'); await p2.click('[data-tab="team"]'); await p2.click('[data-settab="team"]'); await p2.waitForSelector('.person-row'); await p2.click('.person-row'); await p2.waitForSelector('[data-sheet="editperson"]'); await p2.click('[data-sheet="editperson"]'); await p2.waitForSelector('#pf-name'); await p2.waitForTimeout(300);
-    const m = await p2.evaluate(() => { const sh = document.querySelector('.sheet'); const squashed = [...sh.children].filter(c => c.scrollHeight > c.clientHeight + 1 && getComputedStyle(c).overflowY !== 'visible').map(c => c.className || c.tagName); const before = sh.scrollTop; sh.scrollTop = 99999; const save = sh.querySelector('[data-sheet="saveperson"]').getBoundingClientRect(); const tools = sh.querySelector('[data-ptools]').getBoundingClientRect(); return { scrolls: sh.scrollHeight > sh.clientHeight + 1, moved: sh.scrollTop > before, squashed, saveSeen: save.bottom <= window.innerHeight + 1 && save.height >= 44, toolsH: tools.height }; });
+    const m = await p2.evaluate(() => { const sh = document.querySelector('.sheet'); const squashed = [...sh.children].filter(c => c.scrollHeight > c.clientHeight + 1 && getComputedStyle(c).overflowY !== 'visible').map(c => c.className || c.tagName); const before = sh.scrollTop; sh.scrollTop = 99999; const save = sh.querySelector('[data-sheet="saveperson"]').getBoundingClientRect(); const tools = sh.querySelector('[data-papp]').getBoundingClientRect(); return { scrolls: sh.scrollHeight > sh.clientHeight + 1, moved: sh.scrollTop > before, squashed, saveSeen: save.bottom <= window.innerHeight + 1 && save.height >= 44, toolsH: tools.height }; });
     check('short phone: Edit details scrolls, nothing is squashed, Save can be reached', m.scrolls && m.moved && !m.squashed.length && m.saveSeen && m.toolsH >= 44, JSON.stringify(m));
     await shot(p2, '20-edit-details-short-phone'); await s2.ctx.close();
   }
