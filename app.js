@@ -384,7 +384,7 @@
   }
 
   function pendingPosts() {
-    return !editing() ? [] : state.posts.filter(function (p) { return p.status && p.canEdit; }).sort(function (a, b) { return (a.savedAt || '') < (b.savedAt || '') ? 1 : -1; });
+    return !state.canPost ? [] : state.posts.filter(function (p) { return p.status && p.canEdit; }).sort(function (a, b) { return (a.savedAt || '') < (b.savedAt || '') ? 1 : -1; });
   }
   function whenFull(iso) { return fullDate(iso) + ' at ' + fmt(iso, { hour: 'numeric', minute: '2-digit' }); }
   function pendingSection() {
@@ -448,8 +448,8 @@
     }
 
     return '<div class="screen post-screen' + (foot ? ' has-bar' : '') + '">' +
-      (progress || (p.canEdit && editing()) ? '<div class="post-top"><span class="back-spacer"></span>' + progress +
-        (p.canEdit && editing() ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' : '<div class="post-top-gap"></div>') +
+      (progress || p.canEdit ? '<div class="post-top"><span class="back-spacer"></span>' + progress +
+        (p.canEdit ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' : '<div class="post-top-gap"></div>') +
       (p.status ? '<div class="sched-note">' + icon(p.status === 'draft' ? 'pencil' : 'clock') + (p.status === 'draft' ? 'Draft. Only you and admins can see it.' : 'Goes out ' + esc(whenFull(p.publishAt)) + '. Only you and admins can see it until then.') + '</div>' : '') +
       '<h1 class="post-title">' + esc(p.title) + '</h1>' +
       '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
@@ -780,7 +780,7 @@
       html = renderWatch();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
-      if (state.canPost && editing() && (state.tab === 'home' || state.tab === 'bulletins')) {
+      if (state.canPost && (state.tab === 'home' || state.tab === 'bulletins')) {
         html += '<button class="fab" data-compose="new">' + icon('plus') + 'New post</button>';
         if (state.tab === 'home') html += textStudio('textus-fab above-fab');
       } else if (state.tab === 'home') html += textStudio('textus-fab');
@@ -1558,7 +1558,7 @@
     if (isAdmin) head += '<div class="seg-group set-tabs"><button class="seg-btn' + (state.setTab !== 'team' ? ' on' : '') + '" data-settab="me" aria-pressed="' + (state.setTab !== 'team') + '">My settings</button><button class="seg-btn' + (state.setTab === 'team' ? ' on' : '') + '" data-settab="team" aria-pressed="' + (state.setTab === 'team') + '">Team</button></div>';
     if (state.setTab !== 'team') {
       if (hasTools()) head += '<h2 class="section-label"' + (isAdmin ? '' : ' style="margin-top:4px"') + '>Edit mode</h2><div class="group" style="margin-top:0">' +
-        toggle('edit', editing(), 'Show editing tools', 'Turns on New post, pencils, drafts, and read counts. Off shows the app the way the team sees it.').replace('data-toggle="edit"', 'data-editmode="1"') + '</div>';
+        toggle('edit', editing(), 'Show editing tools', 'Turns on the pencils for Resources and Contact, and read counts. Posting works either way.').replace('data-toggle="edit"', 'data-editmode="1"') + '</div>';
       return head + mySettings() + '</div>';
     }
     if (!t) { loadTeam(); return head + '<div class="sk" style="height:56px;border-radius:16px;margin-top:22px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:26px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:10px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:10px"></div></div>'; }

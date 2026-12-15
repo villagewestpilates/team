@@ -32,13 +32,13 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   const flip = async pg => { await pg.click('[data-tab="team"]'); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.click('.switch-row[data-editmode]'); await pg.waitForTimeout(300); };
   let s = await open('admin'); let pg = s.page;
   check('no floating switch anywhere', !(await pg.$('.editchip')));
-  check('off by default: no New post button, no drafts link on Home', !(await pg.$('.fab')) && !(await pg.$('.pending-link')));
+  check('off by default: New post is still there, because posting is not editing the app', !!(await pg.$('.fab')));
   await pg.click('.post-row'); await pg.waitForSelector('.post-title');
-  check('off: an open post has no pencil and no read count', !(await pg.$('[data-edit]')) && !(await pg.$('.stats')));
+  check('off: your own post keeps its pencil, read counts stay hidden', !!(await pg.$('[data-edit]')) && !(await pg.$('.stats')));
   await pg.click('.bar-back'); await pg.waitForSelector('.calm');
   await pg.click('[data-tab="resources"]'); await pg.waitForSelector('#res-list .res-row'); await pg.waitForTimeout(300);
   check('off: Resources has no pencils, no Add button, no unfinished rows', !(await pg.$('.res-edit')) && !(await pg.$('[data-res-add]')) && !(await pg.$('.todo-link')) && !(await pg.textContent('#res-list')).includes('Incident Report'));
-  check('off: nothing floats over the list', !(await pg.$('.fab')) && !(await pg.$('.editchip')));
+  check('off: no Edit mode chip floats over the list', !(await pg.$('.editchip')));
   await shot(pg, '01-resources-edit-off');
   await pg.click('[data-tab="team"]'); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.waitForTimeout(300);
   const first = await pg.evaluate(() => document.querySelector('.screen .section-label').textContent.trim());
@@ -53,10 +53,10 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   await pg.click('.post-row'); await pg.waitForSelector('.post-title'); check('on: pencil and read count are back on the post', !!(await pg.$('[data-edit]')) && !!(await pg.$('.stats')));
   await pg.click('.bar-back'); await pg.reload(); await pg.waitForSelector('.fab'); check('the choice is remembered', true);
   await flip(pg); await pg.click('[data-tab="home"]'); await pg.waitForSelector('.calm'); await pg.waitForTimeout(300);
-  check('switching it off hides the tools again', !(await pg.$('.fab')) && !(await pg.$('.pending-link')));
+  check('switching it off keeps New post', !!(await pg.$('.fab')));
   check('no script errors (admin)', s.errors.length === 0, s.errors.join(' | ')); await s.ctx.close();
 
-  s = await open('poster'); check('poster: off to start', !(await s.page.$('.fab')));
+  s = await open('poster'); check('poster: New post shows without Edit mode', !!(await s.page.$('.fab')));
   await flip(s.page); await s.page.click('[data-tab="home"]'); await s.page.waitForSelector('.fab'); check('poster: on shows New post', true);
   await s.page.click('[data-tab="resources"]'); await s.page.waitForSelector('#res-list .res-row'); check('poster: still no resource pencils, those are admin only', !(await s.page.$('.res-edit')));
   await s.ctx.close();
