@@ -160,7 +160,7 @@ const log = [];
   s = await session(fullSet().slice(1, 2), { delay: 1200 });
   await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.post-card');
   await s.page.click('[data-open]'); await s.page.waitForSelector('#markread');
-  check('reading note uses the agreed wording', (await s.page.textContent('#readnote')).startsWith('This tells the studio you\'ve read it.') && !/confirm/i.test(await s.page.textContent('.readbar')));
+  check('reading note uses the agreed wording and says it stays unread until tapped', (await s.page.textContent('#readnote')).startsWith('This tells the studio you\'ve read it.') && (await s.page.textContent('#readnote')).endsWith('Not ready? It stays on your To read list.') && !/confirm/i.test(await s.page.textContent('.readbar')));
   await s.page.waitForTimeout(1400); await s.page.click('#markread'); await s.page.waitForTimeout(500);
   check('slow save: still on the post and saving, not shown as read', !!(await s.page.$('#markread[disabled]')) && (await s.page.textContent('#readnote')) === 'Saving\u2026' && !(await s.page.$('.done')));
   await s.page.evaluate(() => { const b = document.getElementById('markread'); b.disabled = false; b.click(); b.click(); });
