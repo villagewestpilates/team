@@ -213,24 +213,16 @@
     if (h >= 17 && h < 21) return { word: 'Good evening', icon: 'sunset', cls: 'tod-evening' };
     return { word: 'Good evening', icon: 'moon', cls: 'tod-night' };
   }
-  function stampDay() { return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date()); }
-  function stampTime() { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(new Date()); }
+  function stampDay() { return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()) + ' \u00b7 ' + new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(new Date()); }
   function header() {
     var me = state.me, t = timeOfDay();
     return '<header class="top"><h1 class="sr-only">Home</h1>' +
       '<div class="top-brand">' + (state.settings.beta ? '<span class="beta">Beta</span>' : '') +
       '<img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13"></div>' +
-      '<div class="hello"><span class="tod ' + t.cls + '" aria-hidden="true">' + icon(t.icon) + '</span>' +
-      '<div class="hello-text"><div class="hello-small">' + t.word + '</div>' +
-      '<div class="hello-name">' + esc(me.firstName) + '</div></div>' +
-      '<div class="stamp"><div class="stamp-day">' + stampDay() + '</div><div class="stamp-time" id="stamp-time">' + stampTime() + '</div></div></div>' +
+      '<p class="stamp-day">' + stampDay() + '</p>' +
+      '<p class="hello"><span class="hello-small">' + t.word + ',</span> <em class="hello-name">' + esc(me.firstName) + '</em></p>' +
     '</header>';
   }
-  // Keep the clock on Home current without redrawing the screen.
-  setInterval(function () {
-    var el = document.getElementById('stamp-time');
-    if (el) { var now = stampTime(); if (el.textContent !== now) el.textContent = now; }
-  }, 15000);
 
   function catTag(p) {
     var c = cat(p.categoryId);
