@@ -647,3 +647,64 @@ html[data-z="largest"] .sheet { padding-left: 16px; padding-right: 16px; }
 /* For screen readers */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 [tabindex="-1"]:focus { outline: none; }
+
+/* ---------- The stationery look (2026-12-15): paper, ivory cards, serif titles ---------- */
+/* Newsreader is free under the SIL Open Font License; the license sits beside the files. */
+@font-face { font-family: "Newsreader"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("fonts/newsreader-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Newsreader"; font-style: italic; font-weight: 200 800; font-display: swap; src: url("fonts/newsreader-latin-wght-italic.woff2") format("woff2-variations"); }
+:root {
+  --bg: #F7F2E8; --card: #FFFDF9; --text: #26302C; --muted: #66625A; --line: #E2DACA; --soft: #FBF8F1; --rule-soft: #EDE7DA;
+  --green-soft: #DDE7DF; --coral-line: #D9A892; --coral-bg: #F3E3DA; --coral-text: #94412C; --badge: #A8442E; --edge: #857F73;
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+}
+html { background: var(--bg); }
+.card, .chip, .seg-btn, .back, .sheet, .co-link, .co-row, .co-over, .pr-card, .w-row, .w-tab, .w-box, .res-edit, .btn-outline, .editchip, .contact-main, .todo { background: var(--card); }
+.chip.on, .seg-btn.on, .w-tab.on, .w-box.on { background: var(--green); }
+.w-box.locked { background: var(--green-soft); }
+.input:focus, .search:focus-within, .search:focus-within, .input:focus { background: var(--card); }
+.post-row:active, .person-row.tap:active, .res-row:active, .co-link:active, .todo:active { background: #F3EEE2; }
+.sk { background: #E9E2D3; }
+.tabbar { background: rgba(247, 242, 232, .95); }
+.sheet .note { background: var(--green-soft); }
+
+/* Type */
+.hello-name, .page-title, .post-title, .card-title, .post-row-title, .center h1, .sheet h2, .todo-count, .calm-title, .contact-main-title, .pr-name { font-family: var(--serif); letter-spacing: -.01em; }
+.page-title { font-size: 34px; font-weight: 400; line-height: 1.1; margin-bottom: 18px; }
+.post-title { font-size: 32px; font-weight: 400; line-height: 1.12; }
+.hello-name { font-size: 30px; font-weight: 400; font-style: italic; line-height: 1.15; }
+.hello-small { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; }
+.card-title { font-size: 22px; font-weight: 600; line-height: 1.2; }
+.post-row-title { font-size: 18.500px; line-height: 1.25; }
+.center h1 { font-size: 32px; font-weight: 400; line-height: 1.12; }
+.sheet h2 { font-size: 26px; font-weight: 500; line-height: 1.15; }
+.todo-count { font-size: 24px; font-weight: 500; line-height: 1.15; }
+.todo-sub { font-family: var(--serif); font-style: italic; font-size: 16.500px; }
+.calm-title, .contact-main-title { font-size: 22px; font-weight: 500; }
+.stamp-day { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+
+/* Section names: small capitals with a hairline running out */
+.section-label { display: flex; align-items: center; gap: 10px; font-size: 11.500px; letter-spacing: .2em; margin: 34px 0 14px; }
+.section-label::after { content: ""; flex: 1; height: 1px; background: var(--line); min-width: 12px; }
+.section-label .n { letter-spacing: .04em; }
+
+/* Note cards: ivory stock with a fine inset border */
+.card, .todo, .contact-main, .pr-card, .co-over { border-radius: 6px; border-color: var(--line); box-shadow: inset 0 0 0 5px var(--card), inset 0 0 0 6px var(--rule-soft), 0 1px 2px rgba(60, 50, 30, .04), 0 12px 28px -16px rgba(60, 50, 30, .22); }
+.card, .post-card { padding: 24px 22px; }
+.todo { border-width: 1px; padding: 22px 18px 22px 22px; }
+.pin-group .post-card, .pin-group .post-row { border-color: #BFCFC6; }
+.post-row, .person-row, .res-row, .co-link, .co-row, .w-row, .res-edit, .calm, .group, .search, .input, .seg-btn { border-radius: 10px; }
+.post-row, .person-row, .res-row, .calm { background: var(--soft); }
+.sheet { border-radius: 18px 18px 0 0; }
+
+/* Buttons */
+.btn { border-radius: 999px; }
+.btn-primary, .btn-start { background: var(--green); color: #FBF8F1; font-size: 13.500px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+.btn-start { padding: 0 20px; }
+.btn-primary svg.ic { width: 18px; height: 18px; }
+
+/* Bottom bar: the chosen tab sits on a soft sage pill */
+.tab { color: #5C574C; gap: 2px; }
+.tab .ic-wrap { padding: 3px 16px; border-radius: 999px; }
+.tab.on .ic-wrap { background: var(--green-soft); }
+.tab .count { right: -4px; top: -7px; box-shadow: 0 0 0 2px var(--bg); }
+.ver { text-align: center; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
