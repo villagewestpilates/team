@@ -708,3 +708,17 @@ html { background: var(--bg); }
 .tab.on .ic-wrap { background: var(--green-soft); }
 .tab .count { right: -4px; top: -7px; box-shadow: 0 0 0 2px var(--bg); }
 .ver { text-align: center; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+
+/* The look, step two: post lists are open rows on the paper, divided by hairlines */
+.post-row:not(.pending-row) { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 16px 2px 16px 4px; min-height: 60px; align-items: flex-start; }
+.rows-list { gap: 0; }
+.post-row:not(.pending-row) + .post-row:not(.pending-row), .pin-group > .post-row + .post-row { margin-top: 0; }
+.rows-list > .post-row:first-child, .section-label + .post-row, .pin-group > .post-row:first-child { border-top: 0; padding-top: 6px; }
+.post-row:not(.pending-row):active { background: rgba(22, 61, 56, .05); }
+.post-row:not(.pending-row) > svg.ic { width: 16px; height: 16px; margin-top: 6px; color: #A39C8C; }
+.post-row-title { font-size: 20px; font-weight: 400; line-height: 1.22; }
+.post-row.is-unread .post-row-title { font-weight: 650; }
+.post-row-sub { gap: 6px 12px; margin-top: 3px; font-size: 13.500px; }
+.post-row-sub .pill { padding: 3px 10px; font-size: 13px; }
+.post-row-sub .row-read { color: var(--muted); font-weight: 500; }
+.row-kind { display: inline-flex; align-items: center; gap: 5px; }

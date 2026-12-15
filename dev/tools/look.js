@@ -26,7 +26,7 @@ const posts = () => [
 
   await page.goto(base + '?k=' + 'k'.repeat(30)); await page.waitForSelector('.post-card'); await page.waitForTimeout(400);
   const bg = await page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.post-card')).backgroundColor, getComputedStyle(document.querySelector('.post-row')).backgroundColor]);
-  check('page is warm paper, cards are ivory, rows are a shade between', bg[0] === 'rgb(247, 242, 232)' && bg[1] === 'rgb(255, 253, 249)' && bg[2] === 'rgb(251, 248, 241)', bg.join(' / '));
+  check('page is warm paper, cards are ivory, post rows sit open on the paper', bg[0] === 'rgb(247, 242, 232)' && bg[1] === 'rgb(255, 253, 249)' && bg[2] === 'rgba(0, 0, 0, 0)', bg.join(' / '));
   await shot('01-home');
   await page.click('[data-open="a"]'); await page.waitForSelector('.post-title'); await page.waitForTimeout(300); await shot('02-post');
   await page.click('.bar-back'); await page.waitForSelector('.post-card');

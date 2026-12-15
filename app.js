@@ -271,15 +271,14 @@
   /** Compact row for a post that is read, or that does not need marking. */
   function compactRow(p, when) {
     var c = cat(p.categoryId);
-    var sub = 'By ' + esc(p.author) + '<span class="sep">·</span>' + fullDate(p.createdAt);
-    // 8. An unread post shows its coral tag here too, so Bulletins can be one scannable list.
+    // One quiet line under the title: what kind of post it is and when it went out. Weight does the rest: bold is unread.
+    var sub = '<span class="row-kind">' + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '</span>';
     var status = isUnread(p) ? statusPill(p) : p.readAt ? '<span class="row-read">' + icon('check') + 'Read</span>' : '';
     return '<button class="post-row' + (isUnread(p) ? ' is-unread' : '') + '" data-open="' + esc(p.id) + '">' +
-      '<span class="dot" style="background:' + esc(c.color) + '"></span>' +
       '<span class="post-row-text">' + (p.pinned ? '<span class="row-pinline"><span class="mini mini-pin">' + icon('pin') + 'Pinned</span></span>' : '') +
       '<span class="post-row-title">' + esc(p.title) + '</span>' +
-      '<span class="post-row-sub">' + sub + '</span></span>' +
-      status + icon('chevron-right') +
+      '<span class="post-row-sub">' + sub + status + '</span></span>' +
+      icon('chevron-right') +
     '</button>';
   }
 
