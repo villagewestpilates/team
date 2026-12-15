@@ -745,3 +745,15 @@ html { background: var(--bg); }
 .hello-small { font-size: inherit; font-weight: inherit; letter-spacing: inherit; text-transform: none; color: inherit; }
 .hello-name { font-size: inherit; line-height: inherit; font-style: italic; white-space: normal; overflow: visible; }
 @media (max-width: 359px) { .hello { font-size: 32px; } }
+
+/* ---------- Step five: the Text the studio button (2026-12-15) ---------- */
+.textus { width: 48px; height: 48px; flex: none; border-radius: 50%; background: var(--green-soft); color: var(--green); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1px #C9D8CD; }
+.textus svg.ic { width: 22px; height: 22px; stroke-width: 1.75; }
+.textus:active { background: #C9D8CD; }
+.textus-fab { position: fixed; right: max(18px, calc(50vw / var(--z, 1) - 197px)); bottom: calc(var(--tab-h) + var(--safe-b) + 16px); z-index: 18; width: 54px; height: 54px; box-shadow: 0 0 0 1px #C9D8CD, 0 0 0 4px var(--bg), 0 0 0 5px #C9D8CD, 0 10px 22px -8px rgba(22, 61, 56, .35); }
+.textus-fab.above-fab { bottom: calc(var(--tab-h) + var(--safe-b) + 86px); }
+.screen:has(+ .textus-fab) { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 96px); }
+.screen:has(+ .fab + .textus-fab) { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 166px); }
+.ask-text { display: flex; align-items: center; gap: 14px; }
+.ask-text > .para, .ask-text > .post-lead { flex: 1; min-width: 0; }
+.ask-text.ask-end { justify-content: flex-end; margin-top: 14px; }

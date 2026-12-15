@@ -23,6 +23,7 @@ run progress progress.js pr
 run watch-list watch.js wa
 run reading reading.js reading
 run screen-reader voiceover.js vo
+run text-the-studio textus.js tx
 node tools/tap.js 2>&1 | tail -2
 node tools/server_test.js | tail -1
 node tools/server_test_email.js | tail -1

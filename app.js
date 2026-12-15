@@ -157,6 +157,24 @@
     flushText(); flushList();
     return out;
   }
+  /** The round Text the studio button. The number comes from the Contact list, never from this file. */
+  var ASKS_TEXT = /\btext (?:the studio|us)\b/i;
+  function textStudio(cls) {
+    var c = state.contacts.filter(function (x) { return x.primary; })[0] || state.contacts[0];
+    if (!c || !c.phone) return '';
+    return '<a class="textus ' + cls + '" href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener" aria-label="Text the studio">' + icon('message-circle') + '</a>';
+  }
+  /** Puts the button beside the first paragraph that asks for a text. */
+  function withTextStudio(html) {
+    var btn = textStudio('textus-inline'), done = false;
+    if (!btn) return html;
+    var out = html.replace(/<(div class="para"|p class="post-lead")>([\s\S]*?)<\/(div|p)>/g, function (all, open, inner, close) {
+      if (done || !ASKS_TEXT.test(inner.replace(/<[^>]+>/g, ''))) return all;
+      done = true;
+      return '<div class="ask-text"><' + open + '>' + inner + '</' + close + '>' + btn + '</div>';
+    });
+    return done ? out : html + '<div class="ask-text ask-end">' + btn + '</div>';
+  }
   function safeUrl(u) { return /^(https?:|sms:|tel:|mailto:)/i.test(u) ? u : '#'; }
 
   /* ---------- Talking to the server ---------- */
@@ -411,6 +429,7 @@
     // A short opening paragraph is set larger, so the one thing to do is the first thing read.
     var lead = /^\s*([^\n]{1,200})\n\s*\n([\s\S]*\S[\s\S]*)$/.exec(String(p.body || ''));
     if (lead && /^\s*[-•*]\s/.test(lead[1])) lead = null;
+    var bodyHtml = lead ? '<p class="post-lead">' + inline(lead[1]) + '</p><div class="orn" aria-hidden="true"><i></i></div>' + renderBody(lead[2]) : renderBody(p.body);
     var hold = unread && state.holdFor === p.id;
     state.holdFor = '';
     // A Back button sits in the bottom bar, in easy reach of a thumb. The top arrow still works too.
@@ -437,7 +456,7 @@
       (unread || p.readAt ? '<div class="post-status">' + statusPill(p) + '</div>' : '') + extras(p) +
       (p.stats && p.needsRead && editing() ? '<button class="stats" data-readers="' + esc(p.id) + '">' + icon('users') + p.stats.read + ' of ' + p.stats.total + ' read' + icon('chevron-right') + '</button>' : '') +
       (p.photo ? '<button class="photo" data-photo="' + esc(p.id) + '" aria-label="See the photo full size" style="aspect-ratio:' + p.photo.w + '/' + p.photo.h + '"><span class="sk"></span></button>' : '') +
-      '<div class="post-body">' + (lead ? '<p class="post-lead">' + inline(lead[1]) + '</p><div class="orn" aria-hidden="true"><i></i></div>' + renderBody(lead[2]) : renderBody(p.body)) + '</div>' +
+      '<div class="post-body">' + (ASKS_TEXT.test(p.title + '\n' + p.body) ? withTextStudio(bodyHtml) : bodyHtml) + '</div>' +
       (links ? '<div class="links">' + links + '</div>' : '') +
     '</div>' + foot;
   }
@@ -763,7 +782,8 @@
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && editing() && (state.tab === 'home' || state.tab === 'bulletins')) {
         html += '<button class="fab" data-compose="new">' + icon('plus') + 'New post</button>';
-      }
+        if (state.tab === 'home') html += textStudio('textus-fab above-fab');
+      } else if (state.tab === 'home') html += textStudio('textus-fab');
     }
     var key = state.view + '|' + (state.view === 'tab' ? state.tab : '') + '|' + (state.view === 'post' ? state.postId : '');
     var mark = key === shownScreen ? focusMark() : null;
