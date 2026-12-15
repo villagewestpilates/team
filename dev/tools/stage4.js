@@ -122,11 +122,11 @@ function world() {
   await pg.fill('#pf-name', 'Jordan Rivers'); await pg.fill('#pf-email', 'not-an-email'); await pg.click('[data-sheet="saveperson"]'); await pg.waitForTimeout(200);
   check('add: bad email caught', (await toast(pg)) === 'That email doesn\'t look right');
   await pg.fill('#pf-email', 'jordan@example.com'); await pg.click('[data-prole="poster"]'); await pg.click('[data-papp]');
-  await pg.click('[data-ptools]');
+  check('choosing Poster switches Can post on', (await pg.getAttribute('[data-ptools]', 'aria-checked')) === 'true');
   check('typed text survives picking a role', (await pg.inputValue('#pf-name')) === 'Jordan Rivers');
   await pg.click('[data-sheet="saveperson"]'); await pg.waitForSelector('.note'); await pg.waitForTimeout(250);
   const added = s.sent.filter(r => r.action === 'savePerson').pop().person;
-  check('add: sent with role, group, and editing tools', added.role === 'poster' && added.apprentice === true && added.tools === true && !added.id);
+  check('add: sent with role, group, and can post', added.role === 'poster' && added.apprentice === true && added.tools === true && !added.id);
   check('add: shows the new link to copy', (await pg.textContent('.linkbox')).includes('new') && (await pg.textContent('.note')).startsWith('Added'));
   await shot(pg, '08-added'); await pg.click('[data-sheet="close"]');
   check('new person is on the list', (await pg.$$('[data-person-open]')).length === 6);
@@ -156,5 +156,14 @@ function world() {
   await s.page.click('[data-back]'); await s.page.click('.fab'); await s.page.waitForSelector('#f-body'); await s.page.click('[data-more]'); await s.page.waitForTimeout(150);
   check('poster: no Post as', !(await s.page.$('[data-author]')));
   await s.ctx.close();
+  // A short phone: the Edit details pop-up has more than fits, so it has to scroll and nothing may be squashed.
+  {
+    const w2 = world(); const s2 = await session(0, w2); const p2 = s2.page;
+    await p2.setViewportSize({ width: 375, height: 560 });
+    await p2.waitForSelector('.tabbar-in'); await p2.click('[data-tab="team"]'); await p2.click('[data-settab="team"]'); await p2.waitForSelector('.person-row'); await p2.click('.person-row'); await p2.waitForSelector('[data-sheet="editperson"]'); await p2.click('[data-sheet="editperson"]'); await p2.waitForSelector('#pf-name'); await p2.waitForTimeout(300);
+    const m = await p2.evaluate(() => { const sh = document.querySelector('.sheet'); const squashed = [...sh.children].filter(c => c.scrollHeight > c.clientHeight + 1 && getComputedStyle(c).overflowY !== 'visible').map(c => c.className || c.tagName); const before = sh.scrollTop; sh.scrollTop = 99999; const save = sh.querySelector('[data-sheet="saveperson"]').getBoundingClientRect(); const tools = sh.querySelector('[data-ptools]').getBoundingClientRect(); return { scrolls: sh.scrollHeight > sh.clientHeight + 1, moved: sh.scrollTop > before, squashed, saveSeen: save.bottom <= window.innerHeight + 1 && save.height >= 44, toolsH: tools.height }; });
+    check('short phone: Edit details scrolls, nothing is squashed, Save can be reached', m.scrolls && m.moved && !m.squashed.length && m.saveSeen && m.toolsH >= 44, JSON.stringify(m));
+    await shot(p2, '20-edit-details-short-phone'); await s2.ctx.close();
+  }
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch(e => { console.log(log.join('\n')); console.error(e); process.exit(1); });
