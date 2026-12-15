@@ -302,9 +302,9 @@
     if (unread.length) {
       var due = unread[0].readBy;
       if (unread.length > 1) html += '<section class="todo" data-start="1" onclick="">' +
-        '<div class="todo-text"><div class="todo-count">' + unread.length + (unread.length === 1 ? ' post to read' : ' posts to read') + '</div>' +
-        '<div class="todo-sub">' + (due ? 'Earliest due ' + fullDate(due) : 'Takes about a minute each') + '</div></div>' +
-        '<button class="btn-start" data-start="1">Start</button>' +
+        '<div class="todo-text"><div class="todo-count">' + unread.length + (unread.length === 1 ? ' unread update' : ' unread updates') + '</div>' +
+        '<div class="todo-sub">' + (due ? 'First one due ' + fullDate(due) : 'Takes about a minute each') + '</div></div>' +
+        '<button class="btn-start" data-start="1">Read updates</button>' +
       '</section>';
       html += '<h2 class="section-label">To read</h2>' + unread.map(unreadCard).join('');
     } else if (!state.posts.length) {
@@ -1532,7 +1532,8 @@
       '<h2 class="section-label">You</h2><div class="card"><div class="rows" style="margin-top:0">' +
         '<div class="row"><span class="muted">Signed in as</span><b>' + esc(me.name) + '</b></div>' +
         '<div class="row"><span class="muted">Role</span><b>' + esc(ROLE_WORDS[me.role] || 'Team member') + (me.apprentice ? ', Apprentice' : '') + '</b></div></div></div>' +
-      '<button class="link-btn" data-tab="contact">' + icon('message-circle') + 'Something not working? Text the studio' + icon('chevron-right') + '</button>';
+      '<button class="link-btn" data-tab="contact">' + icon('message-circle') + 'Something not working? Text the studio' + icon('chevron-right') + '</button>' +
+      (lsGet('vwp.v') ? '<p class="fine ver">Version ' + esc(lsGet('vwp.v')) + '</p>' : '');
   }
 
   function renderTeam() {

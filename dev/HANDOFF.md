@@ -17,7 +17,8 @@ The owner is not technical and manages everything from an iPhone. See `CLAUDE.md
 - **Live and working:** everything in section 5. The owner is the only real user so far. Nothing has been sent to the team.
 - **Email and notifications are in Test mode.** Emails go only to the owner's own address, and a sample notification goes only to the phone of whoever is posting. Only the owner switches it to Live. Never switch it for them.
 - **Not written yet, on purpose:** the admin guide, the team guide, and the message that sends the team their links. The owner will say when.
-- **Design is parked.** An independent audit was done on 2026-11-25 and three visual directions were mocked up. The owner chose to settle functionality first. The mock-ups and the audit findings are in the tracker.
+- **Design is no longer parked (2026-12-15).** The owner chose a stationery feel: warm paper, ivory cards with a fine inset border, serif titles (Newsreader, free license, in `fonts/`), small tracked capitals for labels. Step one is the block at the end of `app.css` headed "The stationery look". It changes colours and type everywhere and the Home banner wording; list layouts, the Text the studio shortcut, and the task and update wording come in later steps. The preview at `/lab/look/` shows the target. Brand fonts Aestetico and Bradford are not used: no license. Older note follows. 
+- **Design was parked.** An independent audit was done on 2026-11-25 and three visual directions were mocked up. The owner chose to settle functionality first. The mock-ups and the audit findings are in the tracker.
 
 ## 3. Architecture
 
