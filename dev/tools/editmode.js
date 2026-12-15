@@ -61,7 +61,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   await s.page.click('[data-tab="resources"]'); await s.page.waitForSelector('#res-list .res-row'); check('poster: still no resource pencils, those are admin only', !(await s.page.$('.res-edit')));
   await s.ctx.close();
   s = await open('member'); await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('.textsize');
-  check('team member has no Edit mode switch', !(await s.page.$('[data-editmode]')) && (await s.page.evaluate(() => document.querySelector('.screen .section-label').textContent.trim())) === 'Text size on this phone');
+  check('team member has no Edit mode switch', !(await s.page.$('[data-editmode]')) && (await s.page.evaluate(() => document.querySelector('.screen .section-label').textContent.trim())) === 'Notifications');
   await s.ctx.close();
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch(e => { console.log(log.join('\n')); console.error(e); process.exit(1); });
