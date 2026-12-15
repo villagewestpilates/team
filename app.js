@@ -1491,11 +1491,11 @@
       checkPush();
       var busy = push.busy, shown = busy ? busy === 'on' : push.on;   // the knob moves the moment it's tapped, and pulses until it's really done
       body = '<div class="group" style="margin-top:0"><button class="switch-row' + (busy ? ' working' : '') + '" role="switch" aria-checked="' + !!push.on + '"' + (busy ? ' aria-busy="true"' : '') + ' data-pushtoggle="1">' +
-        '<span class="switch-text"><span class="switch-label">Tell me when there\'s something new</span><span class="switch-hint" aria-live="polite">' +
-        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : 'A notification on this phone when a post needs your read. Email stays as the backup.') + '</span></span>' +
+        '<span class="switch-text"><span class="switch-label">' + (push.on ? 'Notifications are on' : 'Turn on notifications') + '</span><span class="switch-hint" aria-live="polite">' +
+        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : push.on ? 'This phone gets an alert when the studio posts something for you.' : 'Get an alert on this phone when the studio posts something for you. Until then, you get an email.') + '</span></span>' +
         '<span class="switch' + (shown ? ' on' : '') + '"><span></span></span></button></div>';
     }
-    return '<h2 class="section-label">Notifications on this phone</h2>' + body;
+    return '<h2 class="section-label"' + (hasTools() ? '' : ' style="margin-top:4px"') + '>Notifications</h2>' + body;
   }
   function pushReg() { return navigator.serviceWorker.getRegistration('./'); }
   function redrawSettings() { if (state.view === 'tab' && state.tab === 'team') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
@@ -1538,9 +1538,9 @@
 
   function mySettings() {
     var me = state.me;
-    return '<h2 class="section-label"' + (hasTools() ? '' : ' style="margin-top:4px"') + '>Text size on this phone</h2>' + textSizeControl() +
+    return pushSection() +
+      '<h2 class="section-label">Text size on this phone</h2>' + textSizeControl() +
       '<p class="fine" style="margin-top:10px">Makes everything in the app bigger. It only changes this phone.</p>' +
-      pushSection() +
       '<h2 class="section-label">Keep the app handy</h2><div class="card"><p><b>iPhone:</b> open your link in Safari, tap the Share button, then "Add to Home Screen."</p>' +
       '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the three dots, then "Add to Home screen."</p></div>' +
       '<h2 class="section-label">You</h2><div class="card"><div class="rows" style="margin-top:0">' +
