@@ -416,6 +416,9 @@
         icon(/^sms:/i.test(l.url) ? 'message-circle' : 'external-link') + '<span>' + esc(l.label) + '</span>' + icon('chevron-right') + '</a>';
     }).join('');
 
+    // A short opening paragraph is set larger, so the one thing to do is the first thing read.
+    var lead = /^\s*([^\n]{1,200})\n\s*\n([\s\S]*\S[\s\S]*)$/.exec(String(p.body || ''));
+    if (lead && /^\s*[-•*]\s/.test(lead[1])) lead = null;
     var hold = unread && state.holdFor === p.id;
     state.holdFor = '';
     // A Back button sits in the bottom bar, in easy reach of a thumb. The top arrow still works too.
@@ -436,13 +439,13 @@
     return '<div class="screen post-screen' + (foot ? ' has-bar' : '') + '">' +
       (progress || (p.canEdit && editing()) ? '<div class="post-top"><span class="back-spacer"></span>' + progress +
         (p.canEdit && editing() ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' : '<div class="post-top-gap"></div>') +
-      '<div class="card-top">' + catTag(p) + (unread || p.readAt ? statusPill(p) : '') + '</div>' +
       (p.status ? '<div class="sched-note">' + icon(p.status === 'draft' ? 'pencil' : 'clock') + (p.status === 'draft' ? 'Draft. Only you and admins can see it.' : 'Goes out ' + esc(whenFull(p.publishAt)) + '. Only you and admins can see it until then.') + '</div>' : '') +
       '<h1 class="post-title">' + esc(p.title) + '</h1>' +
-      '<div class="meta">' + metaLine(p) + '</div>' + extras(p) +
+      '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
+      (unread || p.readAt ? '<div class="post-status">' + statusPill(p) + '</div>' : '') + extras(p) +
       (p.stats && p.needsRead && editing() ? '<button class="stats" data-readers="' + esc(p.id) + '">' + icon('users') + p.stats.read + ' of ' + p.stats.total + ' read' + icon('chevron-right') + '</button>' : '') +
       (p.photo ? '<button class="photo" data-photo="' + esc(p.id) + '" aria-label="See the photo full size" style="aspect-ratio:' + p.photo.w + '/' + p.photo.h + '"><span class="sk"></span></button>' : '') +
-      '<div class="post-body">' + renderBody(p.body) + '</div>' +
+      '<div class="post-body">' + (lead ? '<p class="post-lead">' + inline(lead[1]) + '</p><div class="orn" aria-hidden="true"><i></i></div>' + renderBody(lead[2]) : renderBody(p.body)) + '</div>' +
       (links ? '<div class="links">' + links + '</div>' : '') +
     '</div>' + foot;
   }

@@ -722,3 +722,17 @@ html { background: var(--bg); }
 .post-row-sub .pill { padding: 3px 10px; font-size: 13px; }
 .post-row-sub .row-read { color: var(--muted); font-weight: 500; }
 .row-kind { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The look, step three: inside a post */
+.post-screen .byline { font-size: 11.500px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 2px 7px; }
+.post-status { margin-top: 14px; display: flex; }
+.post-lead { font-family: var(--serif); font-size: 22px; line-height: 1.34; margin: 0; }
+.orn { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 24px 0 22px; }
+.orn::before, .orn::after { content: ""; width: 56px; height: 1px; background: var(--line); }
+.orn i { width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid #A39C8C; }
+.post-body { margin-top: 24px; }
+.link-row { border-radius: 10px; background: var(--card); }
+.readbar { background: rgba(247, 242, 232, .96); }
+.readbar.quiet { background: rgba(247, 242, 232, .96); }
+.done h1 { font-family: var(--serif); font-size: 32px; font-weight: 400; line-height: 1.12; }
+.stats { background: var(--card); }
