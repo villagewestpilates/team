@@ -757,3 +757,7 @@ html { background: var(--bg); }
 .ask-text { display: flex; align-items: center; gap: 14px; }
 .ask-text > .para, .ask-text > .post-lead { flex: 1; min-width: 0; }
 .ask-text.ask-end { justify-content: flex-end; margin-top: 14px; }
+
+/* ---------- Pop-ups scroll instead of squashing what's inside (2026-12-15) ---------- */
+.sheet > * { flex-shrink: 0; }
+.sheet { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }

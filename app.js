@@ -1608,7 +1608,7 @@
     var me = x.id === state.me.id, link = linkFor(x);
     sheet('<h2>' + esc(x.name) + '</h2><p>' + esc(x.email) + '</p>' +
       '<div class="sum"><span>Role</span><b>' + ROLE_WORDS[x.role] + (x.apprentice ? ', Apprentice' : '') + '</b></div>' +
-      (x.role !== 'member' ? '<div class="sum"><span>Editing tools</span><b>' + (x.tools ? 'On' : 'Off') + '</b></div>' : '') +
+      (x.role !== 'member' ? '<div class="sum"><span>Can post</span><b>' + (x.tools ? 'On' : 'Off') + '</b></div>' : '') +
       '<div class="sum"><span>Last in the app</span><b>' + (x.lastVisit ? esc(whenText(x.lastVisit)) : 'Not yet') + '</b></div>' +
       '<div class="sum"><span>Link emailed</span><b>' + (x.linkSentAt ? esc(whenText(x.linkSentAt)) : 'Not yet') + '</b></div>' +
       (x.deactivated
@@ -1634,7 +1634,7 @@
       '<p class="fine" id="pf-rolehint" style="margin-top:8px">' + roleHint(f.role) + '</p>' +
       '<div class="group" style="margin-top:14px"><button class="switch-row" role="switch" aria-checked="' + f.apprentice + '" data-papp="1"><span class="switch-text"><span class="switch-label">In the Apprentices group</span></span><span class="switch' + (f.apprentice ? ' on' : '') + '"><span></span></span></button>' +
       '<button class="switch-row" role="switch" aria-checked="' + (f.apprentice && f.coteach) + '" data-pco="1"' + (f.apprentice ? '' : ' hidden') + '><span class="switch-text"><span class="switch-label">Co-teaching sign-up</span><span class="switch-hint">Switch on when this apprentice is ready to co-teach. They get the sign-up on their Home screen.</span></span><span class="switch' + (f.apprentice && f.coteach ? ' on' : '') + '"><span></span></span></button>' +
-      '<button class="switch-row" role="switch" aria-checked="' + f.tools + '" data-ptools="1"><span class="switch-text"><span class="switch-label">Editing tools</span><span class="switch-hint">Lets an Admin or Poster post and edit. Without it they only read.</span></span><span class="switch' + (f.tools ? ' on' : '') + '"><span></span></span></button></div>' +
+      '<button class="switch-row" role="switch" aria-checked="' + f.tools + '" data-ptools="1"><span class="switch-text"><span class="switch-label">Can post</span><span class="switch-hint">For an Admin or Poster. Switched off, they only read.</span></span><span class="switch' + (f.tools ? ' on' : '') + '"><span></span></span></button></div>' +
       '<button class="btn btn-primary" data-sheet="saveperson" style="margin-top:14px">' + (x ? 'Save' : 'Add and create their link') + '</button><button class="btn btn-ghost" data-sheet="' + (x ? 'backtoperson' : 'close') + '" data-arg="' + esc(id || '') + '">Cancel</button>');
   }
   function roleHint(r) {
@@ -1789,6 +1789,9 @@
       state.personForm.role = t.getAttribute('data-prole');
       [].forEach.call(document.querySelectorAll('#pf-role .seg-btn'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
       document.getElementById('pf-rolehint').textContent = roleHint(state.personForm.role);
+      // Choosing Admin or Poster switches posting on, since that is what the role is for. It can still be switched off below.
+      var pt = document.querySelector('.sheet [data-ptools]'), want = state.personForm.role !== 'member';
+      if (pt && want && !state.personForm.tools) { state.personForm.tools = true; pt.setAttribute('aria-checked', 'true'); pt.querySelector('.switch').classList.add('on'); }
     }
     else if (t.hasAttribute('data-papp')) {
       state.personForm.apprentice = !state.personForm.apprentice;
