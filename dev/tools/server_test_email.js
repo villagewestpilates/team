@@ -23,7 +23,7 @@ ok('email off: nudge and link email refuse politely', w.call(adam, { action: 'nu
 setMode('test'); reset();
 r = w.call(chris, { action: 'savePost', post: Object.assign({ title: 'Open house' }, base) }); const p1 = r.postId;
 ok('test mode: exactly one email, to the test address only', mails.length === 1 && mails[0].to === 'owner@example.com' && r.email.sent === 1 && r.email.would === 3, to() + ' would=' + r.email.would);
-ok('test mode: clearly marked, and says who it would go to', mails[0].subject === '[Test] New from Village West: Open house' && /Test email\. Nobody on the team got this/.test(mails[0].htmlBody) && /Adam Test, plus 2 more/.test(mails[0].htmlBody), mails[0].subject);
+ok('test mode: clearly marked, and says who it would go to', mails[0].subject === '[Test] New from Charlotte: Open house' && /Test email\. Nobody on the team got this/.test(mails[0].htmlBody) && /Adam Test, plus 2 more/.test(mails[0].htmlBody), mails[0].subject);
 ok('sender name and reply-to are the studio', mails[0].name === 'Village West Pilates' && mails[0].replyTo === 'hello@villagewestpilates.com');
 ok('button opens that person\'s link at that post', mails[0].htmlBody.includes('https://team.villagewestpilates.com/?k=' + adam.Token + '&amp;p=' + p1) && mails[0].body.includes('?k=' + adam.Token + '&p=' + p1));
 ok('preview is plain text, no ** or dashes', /Doors open at 10\. Bring a friend\. One Two/.test(mails[0].htmlBody) && !/\*\*/.test(mails[0].htmlBody));
@@ -38,7 +38,9 @@ setMode('live'); reset();
 r = w.call(chris, { action: 'savePost', post: Object.assign({ title: 'Live one', readBy: '2026-11-27' }, base) }); const p2 = r.postId;
 ok('live: goes to the audience, not the author, not deactivated, test, or no-email people', to() === 'adam@example.com,aubrey@example.com,molly@example.com' && r.email.sent === 3, to());
 ok('live: each person gets their own link', mails.every(m => { const t = { 'adam@example.com': adam, 'molly@example.com': molly, 'aubrey@example.com': ash }[m.to]; return m.htmlBody.includes('?k=' + t.Token + '&amp;p=' + p2) && m.htmlBody.includes('Hi ' + t.FirstName + ','); }));
-ok('live: subject, read-by date, no test note', mails[0].subject === 'New from Village West: Live one' && /Please read it by Fri, Nov 27\./.test(mails[0].htmlBody) && !/Test email/.test(mails[0].htmlBody));
+ok('live: the date leads the subject, plain ask, no test note', mails[0].subject === 'Read by Fri, Nov 27: Live one' && /Charlotte posted this for the team\. Please read it by Friday, Nov 27\./.test(mails[0].htmlBody) && !/Test email/.test(mails[0].htmlBody), mails[0].subject);
+ok('live: the post sits in its own box under the author\'s name, after the studio\'s words', (function (h) { var a = h.indexOf('posted this for the team'), b = h.indexOf('From Charlotte'), c = h.indexOf('Live one', b), d = h.indexOf('Open and read'); return a > 0 && b > a && c > b && d > c; })(mails[0].htmlBody));
+ok('live: says how to mark it read and to keep the email private; old wording is gone', /Once you&#39;ve read it, tap Mark as read\./.test(mails[0].htmlBody) && /This button opens the app as you, so please keep this email to yourself\. Questions\? Text the studio\./.test(mails[0].htmlBody) && !/This link is yours|There&#39;s a new post/.test(mails[0].htmlBody) && /From Charlotte\nLive one/.test(mails[0].body));
 reset(); r = w.call(adam, { action: 'savePost', post: Object.assign({}, base, { title: 'Apprentices', audience: 'apprentices' }) }); const pA = r.postId;
 ok('live: apprentice post only emails apprentices', to() === 'aubrey@example.com', to());
 reset(); w.call(chris, { action: 'savePost', post: Object.assign({ title: 'Quiet', skipEmail: true }, base) }); w.call(chris, { action: 'savePost', post: Object.assign({ title: 'FYI' }, base, { needsRead: false }) });
@@ -46,7 +48,7 @@ ok('skip-email posts and posts that don\'t need reading send nothing', mails.len
 r = w.call(chris, { action: 'savePost', post: { title: 'A draft', body: 'x', status: 'draft', audience: 'everyone', needsRead: true, links: [] } }); const d1 = r.postId;
 ok('saving a draft sends nothing', mails.length === 0 && r.email === null);
 r = w.call(chris, { action: 'savePost', post: Object.assign({ id: d1, title: 'A draft, now posted' }, base) });
-ok('posting the draft emails the team', to() === 'adam@example.com,aubrey@example.com,molly@example.com' && mails[0].subject === 'New from Village West: A draft, now posted', to());
+ok('posting the draft emails the team', to() === 'adam@example.com,aubrey@example.com,molly@example.com' && mails[0].subject === 'New from Charlotte: A draft, now posted' && /No deadline on this one\./.test(mails[0].htmlBody) && !/tap Mark as read/.test(mails[0].htmlBody), to());
 reset(); w.call(molly, { action: 'markRead', postId: p2 });
 r = w.call(chris, { action: 'savePost', change: 'small', post: Object.assign({ id: p2, title: 'Live one.' }, base) });
 ok('small fix sends nothing', mails.length === 0);
