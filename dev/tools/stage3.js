@@ -76,11 +76,12 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   check('selected people needs at least one', (await toastText(s.page)) === 'Pick at least one person');
   await s.page.click('[data-person="p1"]'); await s.page.click('[data-person="p5"]');
   await s.page.fill('#f-readby', '2026-11-20'); await s.page.click('[data-submit]'); await s.page.waitForTimeout(200);
-  check('a read-by date that has passed is caught before the review step', (await toastText(s.page)) === 'The read-by date has already passed. Pick a new date or clear it.' && !(await s.page.$('.sheet')));
+  check('a read-by date that has passed is caught before the review step', (await toastText(s.page)) === 'The read-by date has already passed. Pick a new date.' && !(await s.page.$('.sheet')));
   await s.page.waitForTimeout(2600);
   await s.page.fill('#f-readby', '2026-11-27');
   await s.page.screenshot({ path: path.join(OUT, '03-compose-filled-full.png'), fullPage: true });
-  await s.page.click('[data-more]'); await s.page.waitForSelector('#f-btn');
+  await s.page.click('[data-more]'); await s.page.waitForSelector('[data-f="link0label"]');
+  check('no needs-read switch and no button wording box: every post is marked read', !(await s.page.$('[data-toggle="needsRead"]')) && !(await s.page.$('#f-btn')));
   await s.page.fill('[data-f="link0label"]', 'Sign up for a shift');
   await s.page.click('[data-submit]'); await s.page.waitForTimeout(200);
   check('link label without a link is caught', (await toastText(s.page)).includes('Add the link for'));
@@ -89,17 +90,16 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   check('link without https is caught', (await toastText(s.page)) === 'Links need to start with https://');
   await s.page.fill('[data-f="link0url"]', 'https://villagewestpilates.com/openhouse');
   await s.page.click('[data-toggle="pinned"]');
-  await s.page.fill('#f-btn', 'Got it');
   check('no side scroll on the form', await s.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await s.page.screenshot({ path: path.join(OUT, '04-compose-more-full.png'), fullPage: true });
   await s.page.click('[data-submit]'); await s.page.waitForSelector('.sheet'); await s.page.waitForTimeout(250);
   const sheetText = await s.page.textContent('.sheet');
-  check('review sheet names the audience and date', sheetText.includes('Bethany, Molly') && sheetText.includes('Yes, by Fri, Nov 27'), sheetText.slice(0, 160));
+  check('review sheet names the audience and date', sheetText.includes('Bethany, Molly') && sheetText.includes('By Fri, Nov 27'), sheetText.slice(0, 160));
   await shot(s.page, '05-review-sheet');
   check('nothing sent before Post now', s.sent.length === 0);
   await s.page.click('[data-sheet="post"]'); await s.page.waitForSelector('.post-title'); await s.page.waitForSelector('.photo img'); await s.page.waitForTimeout(400);
   const sent = s.sent[0];
-  check('post sent once with the right fields', s.sent.length === 1 && sent.post.categoryId === 'cat_promos' && sent.post.audience === 'people' && sent.post.audienceIds.join() === 'p1,p5' && sent.post.readBy === '2026-11-27' && sent.post.eventDate === '2026-12-05' && sent.post.pinned === true && sent.post.buttonText === 'Got it' && sent.post.links[0].url.startsWith('https://'), JSON.stringify(sent.post).slice(0, 200));
+  check('post sent once with the right fields', s.sent.length === 1 && sent.post.categoryId === 'cat_promos' && sent.post.audience === 'people' && sent.post.audienceIds.join() === 'p1,p5' && sent.post.readBy === '2026-11-27' && sent.post.eventDate === '2026-12-05' && sent.post.pinned === true && sent.post.needsRead === true && sent.post.links[0].url.startsWith('https://'), JSON.stringify(sent.post).slice(0, 200));
   check('photo was shrunk to a JPEG', /^data:image\/jpeg;base64,/.test(sent.photo.data) && sent.photo.w === 512, sent.photo.w + 'x' + sent.photo.h + ' ' + Math.round(sent.photo.data.length / 1024) + 'KB');
   check('lands on the new post with read count', (await s.page.textContent('.stats')).includes('1 of 8 read'));
   check('pasted link is tappable', !!(await s.page.$('.post-body a[target="_blank"]')));
@@ -110,7 +110,7 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
 
   // Edit it: small fix or real change.
   await s.page.click('[data-edit]'); await s.page.waitForSelector('#f-title');
-  check('edit form is filled in', (await s.page.inputValue('#f-title')).startsWith('Holiday open house') && (await s.page.inputValue('#f-btn')) === 'Got it');
+  check('edit form is filled in', (await s.page.inputValue('#f-title')).startsWith('Holiday open house') && (await s.page.inputValue('#f-readby')) === '2026-11-27');
   await s.page.fill('#f-title', 'Holiday open house on Saturday, December 12');
   await s.page.click('[data-back]'); await s.page.waitForSelector('.sheet');
   check('leaving an edit asks first', (await s.page.textContent('.sheet h2')) === 'Leave without saving?');

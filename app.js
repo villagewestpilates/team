@@ -964,7 +964,7 @@
   var DRAFT_KEY = 'vwp.draft';
   function blankDraft() {
     return { id: '', title: '', body: '', categoryId: state.defaultCategory || (state.categories[0] || {}).id || '',
-      pinned: false, needsRead: true, readBy: '', audience: 'everyone', audienceIds: [], buttonText: '',
+      pinned: false, needsRead: true, readBy: dayKey(new Date(Date.now() + 3 * 86400000)), audience: 'everyone', audienceIds: [], buttonText: '',
       links: [{ label: '', url: '' }, { label: '', url: '' }], eventDate: '', skipEmail: false,
       photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
   }
@@ -983,12 +983,13 @@
       var p = byId(id);
       if (!p || !p.canEdit) return;
       Object.assign(d, { id: p.id, title: p.title, body: p.body, categoryId: p.categoryId, pinned: p.pinned,
-        needsRead: p.needsRead, readBy: p.readBy, audience: p.audience || 'everyone', audienceIds: (p.audienceIds || []).slice(),
+        needsRead: true, readBy: p.readBy, audience: p.audience || 'everyone', audienceIds: (p.audienceIds || []).slice(),
         buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
       (p.links || []).forEach(function (l, i) { if (i < 2) d.links[i] = { label: l.label, url: l.url }; });
       d.wasStatus = p.status || '';
       if (p.status === 'scheduled') { d.when = 'later'; d.publishLocal = localInput(p.publishAt); }
-      d.more = !!(d.buttonText || d.links[0].url || d.pinned || d.skipEmail || d.authorId !== state.me.id);
+      if (p.status && !d.readBy) d.readBy = dayKey(new Date(Date.now() + 3 * 86400000));
+      d.more = !!(d.links[0].url || d.pinned || d.skipEmail || d.authorId !== state.me.id);
     } else {
       try { var saved = JSON.parse(lsGet(DRAFT_KEY) || 'null'); if (saved && (saved.title || saved.body)) { d = Object.assign(d, saved); d.restored = true; } } catch (e) {}
     }
@@ -1114,18 +1115,20 @@
       '<div class="lbl">Photo <span class="opt">optional</span></div><div id="photo-field">' + photoField(d) + '</div>' +
       '<input type="file" id="photo-input" accept="image/*" hidden>' +
 
-      (notOutYet(d) && d.when === 'later' ? '<div class="sched-box"><label class="lbl" for="f-when" style="margin-top:0">' + icon('clock') + 'Scheduled for</label>' +
+      (notOutYet(d) ? '<div class="lbl">When it goes out</div><div class="seg-group">' +
+        '<button class="seg-btn' + (d.when !== 'later' ? ' on' : '') + '" data-when="now" aria-pressed="' + (d.when !== 'later') + '">Right away</button>' +
+        '<button class="seg-btn' + (d.when === 'later' ? ' on' : '') + '" data-when="later" aria-pressed="' + (d.when === 'later') + '">' + icon('clock') + 'Schedule it</button></div>' : '') +
+      (notOutYet(d) && d.when === 'later' ? '<div class="sched-box"><label class="lbl" for="f-when" style="margin-top:0">Date and time</label>' +
         '<input class="input" type="datetime-local" id="f-when" data-f="publishLocal" min="' + localInput(new Date().toISOString()) + '" value="' + esc(d.publishLocal) + '" aria-label="Date and time to post">' +
-        '<p class="fine" style="margin-top:6px">Studio time (Eastern).</p><button class="link-btn" data-when="now" style="justify-content:flex-start;margin-top:0">Post it right away instead</button></div>' : '') +
+        '<p class="fine" style="margin-top:6px">Studio time (Eastern).</p></div>' : '') +
 
-      '<div class="group">' + toggle('needsRead', d.needsRead, 'Needs to be marked read', 'People tap "Mark as read" and you can see who has.') + '</div>' +
-      (d.needsRead ? '<label class="lbl" for="f-readby">Read by <span class="opt">optional</span></label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' : '') +
+      '<label class="lbl" for="f-readby">Read by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
+      '<p class="fine" style="margin-top:6px">Everyone taps Mark as read, and you can see who has.</p>' +
 
       '<button class="more-btn" data-more="1" aria-expanded="' + !!d.more + '">' + (d.more ? 'Fewer options' : 'More options') + icon(d.more ? 'chevron-left' : 'chevron-right') + '</button>' +
       (d.more ? '<div class="more">' +
         '<div class="group">' + toggle('pinned', d.pinned, 'Pin to the top', 'Stays first in Bulletins until you unpin it.') +
           toggle('skipEmail', d.skipEmail, 'Don\'t notify people about this post', 'No email and no phone notification. People will only see it when they open the app.') + '</div>' +
-        (d.needsRead ? '<label class="lbl" for="f-btn">Wording for the Mark as read button <span class="opt">optional</span></label><input class="input" id="f-btn" data-f="buttonText" maxlength="40" placeholder="Mark as read" value="' + esc(d.buttonText) + '">' : '') +
         '<div class="lbl">Link buttons <span class="opt">up to two</span></div>' + linkRows + postAs(d) +
         (editing ? '<button class="danger-link" data-archive="1">Remove this post</button>' : '') +
       '</div>' : '') +
@@ -1233,14 +1236,6 @@
     if (what === 'savecontact' || what === 'removecontact') return saveContact(what === 'removecontact');
     if (what === 'leave') { closeSheet(); return closeCompose(); }
     if (what === 'post') return sendPost('');
-    if (what === 'picklater') {
-      var dd = state.draft; closeSheet();
-      if (!dd) return;
-      dd.when = 'later'; if (!dd.publishLocal) dd.publishLocal = localInput('');
-      saveDraft(); rerenderCompose();
-      var box = document.getElementById('f-when'); if (box) { box.scrollIntoView({ block: 'center' }); box.focus(); }
-      return toast('Pick the date and time, then tap Review and schedule');
-    }
     if (what === 'small' || what === 'real') return sendPost(what);
     if (what === 'archive') return archivePost();
   }
@@ -1251,7 +1246,9 @@
     var d = state.draft;
     if (!d.title.trim()) { toast('Add a title'); return focusField('f-title'); }
     if (!d.body.trim()) { toast('Add the post text'); return focusField('f-body'); }
-    if (d.needsRead && d.readBy && d.readBy < dayKey(new Date())) { toast('The read-by date has already passed. Pick a new date or clear it.'); return focusField('f-readby'); }
+    var was = byId(d.id), fresh = notOutYet(d) || !was || was.readBy !== d.readBy;
+    if (notOutYet(d) && !d.readBy) { toast('Pick a read-by date'); return focusField('f-readby'); }
+    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The read-by date has already passed. Pick a new date.'); return focusField('f-readby'); }
     if (d.audience === 'people' && !d.audienceIds.length) return toast('Pick at least one person');
     for (var i = 0; i < 2; i++) {
       var l = d.links[i];
@@ -1261,19 +1258,20 @@
     var later = notOutYet(d) && d.when === 'later';
     var whenIso = later ? studioToIso(d.publishLocal) : '';
     if (later && (!whenIso || new Date(whenIso).getTime() < Date.now() + 120000)) { toast('Pick a date and time in the future'); return focusField('f-when'); }
+    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The read-by date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
     var who = audienceWords(d);
     if (notOutYet(d)) {
       var lines = '<div class="sum"><span>Goes out</span><b>' + (later ? esc(whenFull(whenIso)) : 'Now') + '</b></div>' +
         '<div class="sum"><span>Category</span><b>' + esc(cat(d.categoryId).name) + '</b></div>' +
         '<div class="sum"><span>Goes to</span><b>' + esc(who) + '</b></div>' +
-        '<div class="sum"><span>Mark as read</span><b>' + (d.needsRead ? (d.readBy ? 'Yes, by ' + fullDate(d.readBy) : 'Yes') : 'Not needed') + '</b></div>' +
-        (d.needsRead ? '<div class="sum"><span>Notify</span><b>' + esc(emailLine(d, later)) + '</b></div>' : '');
+        '<div class="sum"><span>Mark as read</span><b>' + (d.readBy ? 'By ' + fullDate(d.readBy) : 'Yes') + '</b></div>' +
+        '<div class="sum"><span>Notify</span><b>' + esc(emailLine(d, later)) + '</b></div>';
       return sheet('<h2>' + (later ? 'Ready to schedule?' : 'Ready to post?') + '</h2><p class="sheet-title">' + esc(d.title.trim()) + '</p>' + lines +
         '<button class="btn btn-primary" data-sheet="post">' + (later ? 'Schedule it' : 'Post now') + '</button>' +
-        (later ? '' : '<button class="btn btn-outline" data-sheet="picklater">' + icon('clock') + 'Schedule for later</button>') + '<button class="btn btn-ghost" data-sheet="close">Keep editing</button>');
+        '<button class="btn btn-ghost" data-sheet="close">Keep editing</button>');
     }
     var p = byId(d.id);
-    if (!d.needsRead || !(p && p.needsRead)) return sendPost('small');
+    if (!(p && p.needsRead)) return sendPost('small');
     sheet('<h2>Small fix or real change?</h2>' +
       '<button class="choice" data-sheet="small"><b>Small fix</b><span>A typo or a tidy-up. Nobody is asked to read it again.</span></button>' +
       '<button class="choice" data-sheet="real"><b>Real change</b><span>The meaning changed. Everyone reads it again and it gets an Updated tag.</span></button>' +
@@ -1314,7 +1312,7 @@
     if (box) box.innerHTML = '<div class="sheet-busy" role="status"><div class="sk" style="width:48px;height:48px;border-radius:50%"></div><p>' + (asDraft ? 'Saving your draft' : later ? 'Scheduling' : d.id && !d.wasStatus ? 'Saving' : 'Posting') + (d.photo ? ' and sending the photo' : '') + '</p></div>';
     api('savePost', {
       change: change || '', removePhoto: !!d.removePhoto, photo: d.photo ? { data: d.photo.data, w: d.photo.w, h: d.photo.h } : null, thumb: d.photo ? d.photo.thumb : '',
-      post: { id: d.id, status: asDraft ? 'draft' : '', publishAt: later ? studioToIso(d.publishLocal) : '', authorId: d.authorId, title: d.title, body: d.body, categoryId: d.categoryId, pinned: d.pinned, needsRead: d.needsRead,
+      post: { id: d.id, status: asDraft ? 'draft' : '', publishAt: later ? studioToIso(d.publishLocal) : '', authorId: d.authorId, title: d.title, body: d.body, categoryId: d.categoryId, pinned: d.pinned, needsRead: true,
         readBy: d.readBy, audience: d.audience, audienceIds: d.audienceIds, buttonText: d.buttonText,
         links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail }
     }, 75000).then(function (res) {

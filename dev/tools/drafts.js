@@ -76,12 +76,15 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   check('tapping a draft opens it for editing', (await page.inputValue('#f-title')) === 'Winter schedule changes' && !!(await page.$('[data-savedraft]')));
   // --- Schedule it ---
   await page.fill('#f-body', 'New hours start in January.');
-  check('the form has no scheduling section until you ask for it', !(await page.$('#f-when')) && !(await page.$('[data-when]')));
-  await page.tap('[data-submit]'); await page.waitForSelector('.sheet'); await page.tap('[data-sheet="picklater"]'); await page.waitForSelector('#f-when');
-  check('choosing Schedule for later shows a date and time, and keeps the text', (await page.inputValue('#f-body')).startsWith('New hours') && (await page.textContent('[data-submit]')) === 'Review and schedule');
+  const whenBtns = await page.$$eval('[data-when]', (b) => b.map((x) => x.textContent.trim() + ':' + x.getAttribute('aria-pressed')).join('|'));
+  check('the form itself offers Right away or Schedule it, with no date box yet', !(await page.$('#f-when')) && whenBtns === 'Right away:true|Schedule it:false', whenBtns);
+  await page.tap('[data-when="later"]'); await page.waitForSelector('#f-when');
+  check('choosing Schedule it shows a date and time, and keeps the text', (await page.inputValue('#f-body')).startsWith('New hours') && (await page.textContent('[data-submit]')) === 'Review and schedule');
   await page.fill('#f-when', '2020-01-01T09:00'); await page.tap('[data-submit]'); await page.waitForTimeout(250);
   check('a past time is caught', (await toast()) === 'Pick a date and time in the future');
-  await page.fill('#f-when', '2027-01-04T06:00'); await shot('03-schedule-form');
+  await page.tap('[data-submit]'); await page.waitForTimeout(250);
+  check('a read-by date before the post goes out is caught', (await page.fill('#f-when', '2027-01-04T06:00'), await page.tap('[data-submit]'), await page.waitForTimeout(250), (await toast()).startsWith('The read-by date is before the post goes out')));
+  await page.fill('#f-readby', '2027-01-08'); await shot('03-schedule-form');
   await page.tap('[data-submit]'); await page.waitForSelector('.sheet'); await page.waitForTimeout(200);
   const st = await page.textContent('.sheet');
   check('review shows when it goes out', st.includes('Ready to schedule?') && st.includes('Mon, Jan 4 at 6:00 AM') && st.includes('Schedule it'), st.slice(0, 120));
@@ -97,10 +100,10 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   await page.tap('.fab'); await page.waitForSelector('#f-title');
   await page.fill('#f-title', 'From review'); await page.fill('#f-body', 'Body');
   await page.tap('[data-submit]'); await page.waitForSelector('.sheet');
-  check('review shows the category and offers Schedule for later', (await page.textContent('.sheet')).includes('CategoryAnnouncements') && !!(await page.$('[data-sheet=\"picklater\"]')));
+  check('review shows the category and a read-by date, with no second scheduling button', (await page.textContent('.sheet')).includes('CategoryAnnouncements') && /Mark as readBy /.test(await page.textContent('.sheet')) && !(await page.$('[data-sheet=\"picklater\"]')));
   await page.screenshot({ path: require('path').join(OUT, '06-review-with-schedule.png') });
-  await page.tap('[data-sheet=\"picklater\"]'); await page.waitForSelector('#f-when'); await page.waitForTimeout(300);
-  check('Schedule for later jumps to the date and time, text kept', (await page.inputValue('#f-title')) === 'From review' && !!(await page.$('#f-when')) && (await page.textContent('[data-submit]')) === 'Review and schedule');
+  await page.tap('[data-sheet=\"close\"]'); await page.tap('[data-when=\"later\"]'); await page.waitForSelector('#f-when'); await page.waitForTimeout(300);
+  check('Schedule it shows the date and time, text kept', (await page.inputValue('#f-title')) === 'From review' && !!(await page.$('#f-when')) && (await page.textContent('[data-submit]')) === 'Review and schedule');
   await page.tap('[data-back]'); await page.waitForSelector('.todo, .calm, #search'); await page.evaluate(() => localStorage.removeItem('vwp.draft'));
   await page.tap('[data-tab=\"bulletins\"]'); await page.waitForSelector('.pending-row');
   // --- Post a scheduled one now ---
