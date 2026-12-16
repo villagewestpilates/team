@@ -439,7 +439,7 @@
       var more = f && f.done + 1 < f.total;
       foot = '<div class="readbar"><div class="readbar-in"><div class="readbar-row">' + backBtn +
         '<button class="btn btn-primary' + (hold ? ' holding' : '') + '" id="markread"' + (hold ? ' disabled data-hold="1"' : '') + '>' + icon('check') + esc(p.buttonText || 'Mark as read') + '</button></div>' +
-        '<p class="readbar-note" id="readnote">This tells the studio you\'ve read it.' + (more ? ' Then you\'ll go to the next one.' : '') + ' Not ready? It stays on your To read list.</p>' +
+        '<p class="readbar-note" id="readnote">This tells the studio you\'ve read it.' + (more ? ' Then you\'ll go to the next one.' : '') + ' Still reading? It\'ll stay on your list.</p>' +
       '</div></div>';
     } else {
       foot = '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row">' + backBtn +

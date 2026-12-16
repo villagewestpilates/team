@@ -13,7 +13,7 @@ function makeWorld() {
       base64EncodeWebSafe: bytes => Buffer.from(bytes.map(b => b & 255)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       base64DecodeWebSafe: str => [...Buffer.from(str, 'base64url')].map(b => b > 127 ? b - 256 : b),
       newBlob: str => ({ getBytes: () => [...Buffer.from(String(str))].map(b => b > 127 ? b - 256 : b) }),
-      getUuid: () => require("crypto").randomUUID(), formatDate: (d, tz, f) => f === 'EEE, MMM d' ? new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' }).format(d) : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d) },
+      getUuid: () => require("crypto").randomUUID(), formatDate: (d, tz, f) => f === 'EEEE, MMM d' ? new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' }).format(d) : f === 'EEE, MMM d' ? new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' }).format(d) : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d) },
     PropertiesService: (() => { const store = { SEED_VERSION: '99', SHEET_ID: 'x' }; return { getScriptProperties: () => ({ getProperty: k => store[k] || null, setProperty: (k, v) => { store[k] = String(v); } }) }; })(),
     UrlFetchApp: { fetchAll: reqs => reqs.map(() => ({ getResponseCode: () => 201 })) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
