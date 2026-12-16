@@ -761,3 +761,7 @@ html { background: var(--bg); }
 /* ---------- Pop-ups scroll instead of squashing what's inside (2026-12-15) ---------- */
 .sheet > * { flex-shrink: 0; }
 .sheet { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+
+/* New post: the Right away / Schedule it choice sits on the form itself. */
+.compose .seg-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.compose .seg-btn svg { width: 18px; height: 18px; }

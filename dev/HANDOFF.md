@@ -96,7 +96,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-16, 618 checks pass (browser 407, server 211). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-16, 619 checks pass (browser 408, server 211). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -156,3 +156,7 @@ Text size uses CSS `zoom` on the page. Sizes based on the screen (`vh`, `vw`) do
 - Pop-ups and the photo viewer go through `modalOn()` and `modalOff()`: focus moves inside, the screen behind is marked `inert`, Escape closes, and focus returns to what opened it. A `MutationObserver` unlocks the screen if a pop-up is ever removed another way. Any new pop-up must use `sheet()` or call these two.
 - Post cards and the to-read banner are plain containers with a real button inside. Do not put `role="button"` on a container that holds a button.
 - `voiceover.js` checks all of this in Chromium. None of it has been heard through VoiceOver on a real iPhone.
+
+## New post form (owner decision, 2026-12-16)
+
+Every post is marked read: the app always sends `needsRead: true` and the form has no switch for it. Read by shows on every post, is filled in three days out, and is required for a post that is not out yet. The per-post button wording box is gone (the server field stays, unused by the form). Scheduling is a Right away / Schedule it choice on the form, not a button on the review step. The server still accepts `needsRead: false`; nothing in the app sends it.
