@@ -96,7 +96,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-16, 619 checks pass (browser 408, server 211). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-17, 650 checks pass (browser 430, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -160,3 +160,13 @@ Text size uses CSS `zoom` on the page. Sizes based on the screen (`vh`, `vw`) do
 ## New post form (owner decision, 2026-12-16)
 
 Every post is marked read: the app always sends `needsRead: true` and the form has no switch for it. Read by shows on every post, is filled in three days out, and is required for a post that is not out yet. The per-post button wording box is gone (the server field stays, unused by the form). Scheduling is a Right away / Schedule it choice on the form, not a button on the review step. The server still accepts `needsRead: false`; nothing in the app sends it.
+
+## Studio Today inside the app (owner decision, 2026-12-17)
+
+Studio Today (the week's schedule, both rooms) used to be its own Google page, a separate Apps Script project in the owner's account. Google will not open such a page on a phone signed in to more than one Google account, which the first beta tester hit. The owner asked for it to live inside the app.
+
+- **App:** a `today` screen (`#/today`), opened from Resources. The server marks the Resources entry that pointed at the old page with `screen: 'today'`, and the app draws a button for it instead of a link. The screen is built with DOM calls, never HTML strings, because the schedule file holds free text.
+- **Server:** a `today` request, open to every active person, reads the newest `studio-today-*.json` from the "Studio Today Data" Drive folder. It searches by day, newest first, up to a week back, and never lists the whole folder. Two-minute cache. Read only: it never trashes or writes.
+- **Permission:** this is the server's only use of Drive, with read-only access (`drive.readonly`). A check fails if any other Drive permission or any Drive write appears.
+- **The schedule shows client first names on private sessions.** It was behind a shared passcode before; it is now behind each person's own link.
+- **Left alone:** the old Studio Today project and whatever writes the schedule files. The old page trimmed old files each time it was opened. If nobody opens it any more, files pile up in that folder (about eight a day). Tracked.

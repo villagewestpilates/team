@@ -37,7 +37,8 @@ ok('the next request then makes it', run(T1 + 9 * DAY + 1000) === true && copies
 const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'Code.js'), 'utf8');
 const post = src.slice(src.indexOf('function doPost'), src.indexOf('function route_'));
 ok('the copy is made only after the person\'s answer is ready', post.indexOf('out = route_(req);') > -1 && post.indexOf('backupIfDue_();') > post.indexOf('out = route_(req);'));
-ok('no new Google permission is asked for', !/auth\/drive/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'appsscript.json'), 'utf8')) && !/DriveApp/.test(src));
+// Studio Today (2026-12-17) reads one Drive folder, so the server now holds read-only Drive access. Nothing may write to or delete from Drive.
+ok('the only Drive permission is read-only, and only Studio Today uses Drive', (fs.readFileSync(path.join(__dirname, '..', 'src', 'appsscript.json'), 'utf8').match(/auth\/drive[^"]*/g) || []).join() === 'auth/drive.readonly' && (src.match(/DriveApp/g) || []).length === 1 && !/setTrashed|createFile|removeFile|setContent/.test(src));
 
 console.log(out.join('\n'));
 const fails = out.filter(l => l.startsWith('FAIL')).length;

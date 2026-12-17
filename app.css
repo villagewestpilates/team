@@ -765,3 +765,44 @@ html { background: var(--bg); }
 /* New post: the Right away / Schedule it choice sits on the form itself. */
 .compose .seg-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .compose .seg-btn svg { width: 18px; height: 18px; }
+
+/* Studio Today: the week's schedule. Time down the left, then the two rooms side by side. The room colours are the schedule's own key. */
+.st { --st-line: #CFC6B4; --st-soft: #584C3E; --st-now: #B24A22; --st-alert: #8A2F22; }
+.st-upd { font-size: 13px; color: var(--st-soft); margin: -8px 0 14px; }
+.st-tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 18px; }
+.st-tab { position: relative; min-height: 52px; color: var(--text); background: transparent; border: 1px solid var(--st-line); border-radius: 10px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.st-tab .st-d { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--st-soft); }
+.st-tab .st-n { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-tab[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+.st-tab[aria-pressed="true"] .st-d { color: #fff; }
+.st-day { font-family: var(--serif); font-weight: 400; font-size: 26px; line-height: 1.15; margin: 0 0 6px; }
+.st-hol { display: inline-block; vertical-align: middle; margin-left: 10px; font-family: var(--sans, inherit); font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; background: #191919; color: #FBF8F2; border-radius: 999px; padding: 3px 10px; }
+.st-sum { color: var(--st-soft); font-size: 15px; margin: 0 0 6px; }
+.st-shift { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.st-status { background: #fff; border: 1px solid var(--st-line); border-radius: 12px; padding: 10px 12px; font-size: 15px; display: flex; flex-direction: column; gap: 2px; margin: 12px 0 0; }
+.st-sn { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--st-now); }
+.st-grid { display: grid; grid-template-columns: 58px repeat(12, minmax(0, 1fr)); gap: 6px; margin-top: 16px; }
+.st-head { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--st-soft); padding: 0 2px 2px; }
+.st-tm { font-size: 13px; color: var(--st-soft); text-align: right; padding-top: 9px; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-height: 44px; }
+.st-tm.st-now { color: var(--st-now); font-weight: 600; }
+.st-nowline { position: relative; pointer-events: none; z-index: 2; }
+.st-nowline i { position: absolute; left: 0; right: 0; top: -5px; height: 3px; background: var(--st-now); border-radius: 3px; }
+.st-pill { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; background: var(--st-now); color: #fff; border-radius: 999px; padding: 1px 7px; }
+.st-full { font-size: 11px; font-weight: 600; color: var(--st-alert); line-height: 1.2; }
+.st-cell { border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.st-cell.st-free { border: 1px dashed var(--st-line); color: var(--st-soft); font-size: 13px; justify-content: center; }
+.st-g { background: #465A50; color: #F3EFE6; }
+.st-p { background: #BDAB85; color: #2A2318; }
+.st-v { background: #93A9B8; color: #0C2132; }
+.st-a { background: #564C3E; color: #F3EFE6; }
+.st-m { background: #0C2132; color: #F3EFE6; }
+.st-d.st-cell, .st-sw.st-d { background: #CBCBBF; color: #191919; }
+.st-past { opacity: .5; }
+.st-zero { align-self: flex-start; max-width: 100%; margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; background: #FBF8F2; color: var(--st-alert); border-radius: 999px; padding: 1px 8px; }
+.st-t1 { font-weight: 600; font-size: 13px; letter-spacing: .04em; margin: 0; overflow-wrap: anywhere; }
+.st-t2 { font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+.st-key { border-top: 1px solid var(--st-line); margin-top: 18px; padding-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--st-soft); }
+.st-sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.st-none { background: #fff; border: 1px solid var(--st-line); border-radius: 12px; padding: 16px; margin: 12px 0 0; }
+.st-note { background: #fff; border: 1px solid var(--st-line); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 16px 0 0; }
+.st-note a { color: var(--green); font-weight: 600; }
