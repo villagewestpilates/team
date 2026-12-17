@@ -1,0 +1,75 @@
+// Studio Today screen checks. A pretend server hands over a made-up week; nothing real is read.
+const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..', 'site'), OUT = process.argv[2] || '.';
+const log = []; const check = (n, ok, x) => log.push((ok ? 'PASS ' : 'FAIL ') + n + (x ? '  [' + x + ']' : ''));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const day = (off) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + off * 86400000));
+const label = (ds) => { const d = new Date(ds + 'T17:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] + ' ' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); };
+const week = () => ({ updated: label(day(0)) + ' 9:58a', days: [0, 1, 2, 3, 4, 5, 6].map((o) => ({ date: day(o), label: label(day(o)), shifts: o === 0 ? [{ who: 'Robin', start: '09:00', end: '13:00' }] : [],
+  sessions: o === 1 ? [] : [
+    { kind: 'group', name: 'Reformer Flow', start: '00:05', dur: 50, instructor: 'Pat', cap: 8, booked: 6, wait: 1 },
+    { kind: 'apparatus', name: 'Tower', start: '00:10', dur: 50, instructor: 'Lee', cap: 4, booked: 0 },
+    { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', client: 'Sam <b>T</b>' },
+    { kind: 'group', name: 'Evening Mat', start: '23:00', dur: 55, instructor: 'Lee', cap: 8, booked: 3 }] })) });
+let fail = false, calls = 0;
+const boot = { ok: true, me: { id: 'p1', name: 'Molly Test', firstName: 'Molly', role: 'member' }, settings: {}, categories: [{ id: 'c', name: 'Announcements', color: '#3F5FC0' }], posts: [], canPost: false, people: [], defaultCategory: 'c',
+  resources: [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Forms and tools', audience: 'everyone', about: 'Who is in the studio this week', words: '', screen: 'today' },
+    { id: 'r2', title: 'Handbook', url: 'https://example.com/handbook', section: 'Forms and tools', audience: 'everyone', about: '', words: '' }],
+  contacts: [{ name: 'The studio', label: 'Text the studio', phone: '+15555550100', primary: true }], serverTime: new Date().toISOString() };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+  const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+});
+const fake = (page) => page.route('**/script.google.com/**', (route) => {
+  const q = JSON.parse(route.request().postData() || '{}'); let out = { ok: true };
+  if (q.action === 'boot') out = boot;
+  else if (q.action === 'today') { calls++; out = fail ? { ok: false, code: 'error', message: 'No schedule yet. Try again in a few minutes.' } : { ok: true, week: week() }; }
+  route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) });
+});
+(async () => {
+  await new Promise((r) => server.listen(8791, r)); const port = 8791;
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await fake(page);
+  await page.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await page.waitForSelector('#tabbar:not([hidden])');
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row');
+  check('Studio Today is a button inside the app, not a link out', !!(await page.$('button.res-row[data-today]')) && !(await page.$('a.res-row[href*="example.com/old"]')));
+  check('other resources still open as links', !!(await page.$('a.res-row[href="https://example.com/handbook"]')));
+  fail = true; await page.tap('[data-today]'); await page.waitForSelector('.st .calm-title');
+  check('a schedule that will not load says so, with Try again', (await page.textContent('.st .calm-title')).startsWith('No schedule yet') && !!(await page.$('.st [data-today]')));
+  fail = false; await page.tap('.st [data-today]'); await page.waitForSelector('.st-grid');
+  check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')).startsWith(label(day(0))));
+  check('the summary counts classes and privates', /^3 classes, 1 private\. Last class end/.test(await page.textContent('.st-sum')), await page.textContent('.st-sum'));
+  check('who is in shows', (await page.textContent('.st-shift')) === 'Robin in 9:00a to 1:00p');
+  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
+  check('an empty class is flagged', (await page.textContent('.st-zero')) === '0 booked');
+  check('group and apparatus at once is flagged', (await page.textContent('.st-grid')).includes('Both in use'));
+  check('text from the schedule is never read as HTML', (await page.textContent('.st-grid')).includes('Pat with Sam <b>T</b>') && !(await page.$('.st-grid b')));
+  check('right now line shows for today', !!(await page.$('.st-status')) && !!(await page.$('.st-pill')));
+  check('the key lists only what is on the day', (await page.$$eval('.st-key div', (d) => d.map((x) => x.textContent).join('|'))) === 'Group class|Apparatus and Pilates + Play|Private');
+  check('the note to text first uses the Contact number', (await page.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
+  check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
+  await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
+  await page.tap('.st-tab >> nth=1'); await page.waitForTimeout(100);
+  check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes this day') && !(await page.$('.st-status')));
+  await page.tap('.st-tab >> nth=2'); await page.waitForTimeout(100);
+  check('a later day has no right now line', !!(await page.$('.st-grid')) && !(await page.$('.st-status')) && !(await page.$('.st-pill')));
+  check('the tab bar stays, on Resources', (await page.getAttribute('[data-tab="resources"]', 'aria-current')) === 'page');
+  await page.goBack(); await page.waitForSelector('button.res-row[data-today]');
+  check('Back returns to Resources', !(await page.$('.st')));
+  await page.reload(); await page.waitForSelector('#tabbar:not([hidden])'); await page.evaluate(() => { location.hash = '#/today'; }); await page.waitForSelector('.st-grid');
+  check('the screen can be reopened directly', (await page.$$('.st-tab')).length === 7);
+  await ctx.close();
+  const big = await browser.newContext({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  const p2 = await big.newPage(); p2.on('pageerror', (e) => errors.push(e.message));
+  await fake(p2);
+  await p2.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p2.waitForSelector('#tabbar:not([hidden])');
+  await p2.tap('[data-tab="resources"]'); await p2.waitForSelector('[data-today]'); await p2.tap('[data-today]'); await p2.waitForSelector('.st-grid');
+  check('small phone: no side scroll', await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await p2.screenshot({ path: path.join(OUT, '02-today-small.png'), fullPage: true });
+  check('no script errors', errors.length === 0, errors.join(' | '));
+  console.log(log.join('\n')); await browser.close(); server.close();
+})().catch((e) => { console.log(log.join('\n')); console.log('Error ' + e.message.split('\n')[0]); process.exit(1); });

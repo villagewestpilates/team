@@ -758,6 +758,217 @@
     if (v) { v.remove(); modalOff(); } else if (document.querySelector('.sheet-wrap')) closeSheet();
   });
 
+
+  /* ---------- Studio Today: the week's schedule ---------- */
+
+  // The schedule comes from the server, which reads the studio's newest schedule file. It opens from Resources.
+  // It used to be its own Google page, which would not open on a phone signed in to more than one Google account.
+  var ST_DOWN = ['apparatus', 'play', 'meeting'], ST_PRIV = ['private', 'duet', 'virtual'];
+  var stSel = '', stTimer = null, stTicks = 0;
+  function loadToday(quiet) {
+    if (!quiet) state.tError = '';
+    api('today').then(function (res) {
+      if (res && res.ok && res.week && Array.isArray(res.week.days)) { state.today = res.week; state.tError = ''; }
+      else if (!quiet || !state.today) state.tError = (res && res.message) || 'The schedule didn\'t load. Try again.';
+      tRedraw();
+    }).catch(function () { if (!quiet || !state.today) state.tError = 'The schedule didn\'t load. Check your connection and try again.'; tRedraw(); });
+  }
+  function tRedraw() { if (state.view !== 'today') return; if (document.getElementById('st-root') && state.today) drawToday(); else { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function openToday() {
+    state.view = 'today'; state.tab = 'resources'; state.flow = null;
+    if (location.hash !== '#/today') pushRoute('#/today');
+    loadToday(!!state.today);
+    render('fade');
+    window.scrollTo(0, 0);
+    if (!stTimer) stTimer = setInterval(function () {
+      if (state.view !== 'today' || document.hidden) return;
+      if (++stTicks % 5 === 0) loadToday(true); else tRedraw();
+    }, 60000);
+  }
+  function renderToday() {
+    var html = '<div class="screen st"><h1 class="page-title">Studio Today</h1>';
+    if (!state.today) {
+      return html + (state.tError
+        ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.tError) + '</div><button class="btn btn-outline sm" data-today="1">Try again</button></div></section>'
+        : '<p class="fine">Loading the schedule...</p>') + '</div>';
+    }
+    var c = state.contacts.filter(function (x) { return x.primary; })[0] || state.contacts[0];
+    return html + '<div id="st-root"></div>' +
+      (c && c.phone ? '<p class="st-note"><b>Apprentices:</b> coming in to practice or film? <a href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener">Text the studio first</a>.</p>' : '') + '</div>';
+  }
+  function stMin(t) { var p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+  function stFmt(n) { var h = Math.floor(n / 60), m = n % 60, s = h >= 12 ? 'p' : 'a'; h = h % 12; if (h === 0) h = 12; return h + ':' + (m < 10 ? '0' : '') + m + s; }
+  function stNow() {
+    try {
+      var p = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date()), h = 0, m = 0;
+      p.forEach(function (x) { if (x.type === 'hour') h = Number(x.value); if (x.type === 'minute') m = Number(x.value); });
+      return (h % 24) * 60 + m;
+    } catch (e) { return -1; }
+  }
+  function stHoliday(ds) {
+    var q = ds.split('-').map(Number), y = q[0], m = q[1], d = q[2];
+    var dow = function (yy, mm, dd) { return new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay(); };
+    var nth = function (mm, wd, n) { return 1 + (wd - dow(y, mm, 1) + 7) % 7 + (n - 1) * 7; };
+    var lastMon = function (mm) { var days = new Date(Date.UTC(y, mm, 0)).getUTCDate(); return days - (dow(y, mm, days) + 6) % 7; };
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, dd = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - dd - g + 15) % 30,
+      i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, mm2 = Math.floor((a + 11 * h + 22 * l) / 451), em = Math.floor((h + l - 7 * mm2 + 114) / 31), ed = (h + l - 7 * mm2 + 114) % 31 + 1;
+    var H = { '1-1': 'New Year\'s Day', '6-19': 'Juneteenth', '7-4': 'Independence Day', '11-11': 'Veterans Day', '12-24': 'Christmas Eve', '12-25': 'Christmas Day', '12-31': 'New Year\'s Eve' };
+    H['1-' + nth(1, 1, 3)] = 'MLK Day'; H['2-' + nth(2, 1, 3)] = 'Presidents\' Day'; H[em + '-' + ed] = 'Easter';
+    H['5-' + lastMon(5)] = 'Memorial Day'; H['9-' + nth(9, 1, 1)] = 'Labor Day'; H['11-' + nth(11, 4, 4)] = 'Thanksgiving';
+    return H[m + '-' + d] || '';
+  }
+  function stKind(k) { return ({ group: 'g', apparatus: 'a', play: 'a', private: 'p', duet: 'd', virtual: 'v', meeting: 'm' })[k] || 'g'; }
+  function stEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  var ST_KEY = [['g', 'Group class'], ['a', 'Apparatus and Pilates + Play'], ['p', 'Private'], ['d', 'Duet'], ['v', 'Virtual private'], ['m', 'Apprentice meeting']];
+
+  /** Fills the schedule screen. Built with DOM calls, so nothing from the schedule file is ever read as HTML. */
+  function drawToday() {
+    var root = document.getElementById('st-root'), week = state.today;
+    if (!root || !week) return;
+    var days = week.days || [], today = dayKey(new Date());
+    var i = -1;
+    days.forEach(function (d, j) { if (d.date === stSel) i = j; });
+    if (i < 0) days.forEach(function (d, j) { if (d.date === today) i = j; });
+    if (i < 0) i = 0;
+    root.textContent = '';
+    if (!days.length) { root.appendChild(stEl('p', 'st-none', 'No schedule yet. Try again in a few minutes.')); return; }
+    var day = days[i];
+    stSel = day.date;
+    if (week.updated) {
+      var u = String(week.updated).replace(/(\d)([ap])$/, '$1$2m'), td = days.filter(function (d) { return d.date === today; })[0];
+      root.appendChild(stEl('p', 'st-upd', 'Updated ' + (td && u.indexOf(td.label + ' ') === 0 ? u.slice(td.label.length + 1) : u)));
+    }
+    var tabs = stEl('div', 'st-tabs');
+    days.forEach(function (d, j) {
+      var b = stEl('button', 'st-tab'), parts = String(d.label).split(' '), hol = stHoliday(d.date);
+      b.type = 'button';
+      b.appendChild(stEl('span', 'st-d', parts[0]));
+      b.appendChild(stEl('span', 'st-n', (parts[1] || '').split('/')[1] || ''));
+      b.setAttribute('aria-label', d.label + (hol ? ', ' + hol : ''));
+      b.setAttribute('aria-pressed', j === i ? 'true' : 'false');
+      b.addEventListener('click', function () { stSel = d.date; drawToday(); var on = root.querySelector('.st-tab[aria-pressed="true"]'); if (on) on.focus(); });
+      tabs.appendChild(b);
+    });
+    root.appendChild(tabs);
+    var head = stEl('h2', 'st-day', day.label), hol = stHoliday(day.date);
+    if (hol) head.appendChild(stEl('span', 'st-hol', hol));
+    root.appendChild(head);
+
+    var S = (day.sessions || []).map(function (s, n) { var o = {}; for (var k in s) o[k] = s[k]; o.id = n; o.a = stMin(s.start); o.b = o.a + s.dur; return o; });
+    var shifts = (day.shifts || []).filter(function (x) { return x && x.who && x.start && x.end; });
+    if (!S.length) {
+      if (shifts.length) root.appendChild(stEl('p', 'st-shift', shifts.map(function (x) { return x.who + ' in ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. ')));
+      root.appendChild(stEl('p', 'st-none', 'No classes this day. The studio is empty.'));
+      return;
+    }
+    var isPriv = function (s) { return ST_PRIV.indexOf(s.kind) !== -1; }, isDown = function (s) { return ST_DOWN.indexOf(s.kind) !== -1; };
+    var down = S.filter(isDown);
+    S.forEach(function (s) {
+      if (s.kind === 'group') s.room = 'g';
+      else if (isDown(s)) s.room = 'p';
+      else s.room = down.some(function (d) { return d.a < s.b && s.a < d.b; }) ? 'g' : 'p';
+    });
+    S.forEach(function (s) {
+      var next = S.filter(function (o) { return o.a >= s.b && o.a - s.b <= 15; }).map(function (o) { return o.a; });
+      s.x = next.length ? Math.min.apply(null, next) : s.b;
+    });
+    var now = day.date === today ? stNow() : -1;
+    var meets = S.filter(function (s) { return s.kind === 'meeting'; }).length;
+    var classes = S.filter(function (s) { return !isPriv(s) && s.kind !== 'meeting'; }).length;
+    var privs = S.filter(isPriv).length;
+    var last = S.reduce(function (m, s) { return s.b > m.b ? s : m; }, S[0]);
+    root.appendChild(stEl('p', 'st-sum', [classes ? classes + (classes === 1 ? ' class' : ' classes') : '', privs ? privs + (privs === 1 ? ' private' : ' privates') : '',
+      meets ? (meets === 1 ? 'apprentice meeting' : meets + ' apprentice meetings') : ''].filter(Boolean).join(', ') + '. ' +
+      (last.kind === 'meeting' ? 'Apprentice meeting' : 'Last ' + (isPriv(last) ? 'private' : 'class')) + (now >= last.b ? ' ended at ' : ' ends at ') + stFmt(last.b) + 'm'));
+    if (shifts.length) root.appendChild(stEl('p', 'st-shift', shifts.map(function (x) { return x.who + ' in ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. ')));
+
+    var pts = [];
+    S.forEach(function (s) { [s.a, s.x].forEach(function (v) { if (pts.indexOf(v) === -1) pts.push(v); }); });
+    pts.sort(function (x, y) { return x - y; });
+    var end = pts[pts.length - 1], slices = [{ label: 'until ' + stFmt(pts[0]), a: 0, b: pts[0] }];
+    for (var n = 0; n < pts.length - 1; n++) slices.push({ label: stFmt(pts[n]), a: pts[n], b: pts[n + 1] });
+    slices.push({ label: stFmt(end) + ' on', a: end, b: 1440 });
+    slices.forEach(function (sl) { sl.act = S.filter(function (s) { return s.a <= sl.a && sl.a < s.x; }); });
+
+    if (now >= 0) {
+      var st = stEl('div', 'st-status');
+      var line = function (room, label) {
+        var R = S.filter(function (s) { return s.room === room; }), act = R.filter(function (s) { return s.a <= now && now < s.x; });
+        var d = stEl('div'); d.appendChild(stEl('b', '', label + ': '));
+        if (act.length) {
+          var cur = Math.max.apply(null, act.map(function (s) { return s.x; })), real = Math.max.apply(null, act.map(function (s) { return s.b; })), go = true;
+          while (go) { go = false; R.forEach(function (o) { if (o.a <= cur && o.x > cur) { cur = o.x; real = Math.max(real, o.b); go = true; } }); }
+          if (real > now) { d.appendChild(stEl('span', '', 'in use until ' + stFmt(real))); return d; }
+        }
+        var nx = R.filter(function (s) { return s.a > now; }).map(function (s) { return s.a; });
+        d.appendChild(stEl('span', '', nx.length ? 'free until ' + stFmt(Math.min.apply(null, nx)) : 'free for the rest of the day'));
+        return d;
+      };
+      st.appendChild(stEl('div', 'st-sn', 'Right now'));
+      var lg = line('g', 'Group studio'), lp = line('p', 'Private studio');
+      if (lg.lastChild.textContent === lp.lastChild.textContent) { var both = stEl('div'); both.appendChild(stEl('b', '', 'Both studios: ')); both.appendChild(stEl('span', '', lg.lastChild.textContent)); st.appendChild(both); }
+      else { st.appendChild(lg); st.appendChild(lp); }
+      root.appendChild(st);
+    }
+
+    var grid = stEl('div', 'st-grid');
+    var place = function (node, col, span, row, rows) { node.style.gridColumn = col + ' / span ' + span; node.style.gridRow = row + ' / span ' + rows; grid.appendChild(node); };
+    place(stEl('div'), 1, 1, 1, 1);
+    place(stEl('div', 'st-head', 'Group studio'), 2, 6, 1, 1);
+    place(stEl('div', 'st-head', 'Private studio'), 8, 6, 1, 1);
+    slices.forEach(function (sl, n) {
+      var t = stEl('div', 'st-tm'), cur = now >= 0 && sl.a <= now && now < sl.b, open = sl.a === 0 || sl.b === 1440;
+      var starts = S.some(function (s) { return s.a === sl.a; });
+      t.appendChild(stEl('span', '', cur && (open || !starts) ? stFmt(now) : (sl.a === 0 || starts ? sl.label : '')));
+      if (now >= 0 && sl.b <= now) t.classList.add('st-past');
+      if (cur) { t.classList.add('st-now'); t.appendChild(stEl('span', 'st-pill', 'Now')); var nl = stEl('div', 'st-nowline'); nl.appendChild(stEl('i')); place(nl, 1, 13, n + 2, 1); }
+      if (sl.act.some(function (s) { return s.room === 'g' && s.kind === 'group'; }) && sl.act.some(function (s) { return s.room === 'p' && s.kind === 'apparatus'; })) t.appendChild(stEl('span', 'st-full', 'Both in use'));
+      place(t, 1, 1, n + 2, 1);
+    });
+    [['g', 2], ['p', 8]].forEach(function (rc) {
+      var room = rc[0], col0 = rc[1];
+      var R = S.filter(function (s) { return s.room === room; }).sort(function (x, y) { return x.a - y.a; }), laneEnd = [];
+      R.forEach(function (s) {
+        var l = -1;
+        laneEnd.forEach(function (e, n) { if (l < 0 && e <= s.a) l = n; });
+        if (l < 0) { l = laneEnd.length; laneEnd.push(0); }
+        laneEnd[l] = s.x; s.lane = l;
+      });
+      var lanes = Math.min(3, Math.max(1, laneEnd.length)), w = 6 / lanes;
+      R.forEach(function (s) {
+        var first = -1;
+        slices.forEach(function (sl, n) { if (first < 0 && sl.a === s.a) first = n; });
+        var rows = slices.filter(function (sl) { return s.a <= sl.a && sl.a < s.x; }).length;
+        var alone = !R.some(function (o) { return o !== s && o.a < s.x && s.a < o.x; });
+        var c = stEl('div', 'st-cell st-' + stKind(s.kind));
+        c.appendChild(stEl('p', 'st-t1', stFmt(s.a) + ' ' + String(s.name || '').toUpperCase()));
+        var sub = s.instructor || 'No instructor';
+        if (isPriv(s)) { if (s.client) sub += ' with ' + s.client; }
+        else if (s.cap) sub += ', ' + s.booked + '/' + s.cap + (s.wait ? ' +' + s.wait : '');
+        c.appendChild(stEl('p', 'st-t2', sub));
+        if (!isPriv(s) && s.cap && s.booked === 0) c.appendChild(stEl('span', 'st-zero', '0 booked'));
+        if (now >= 0 && s.x <= now) c.classList.add('st-past');
+        if (alone) place(c, col0, 6, first + 2, rows); else place(c, col0 + Math.min(s.lane, lanes - 1) * w, w, first + 2, rows);
+      });
+      var n = 0;
+      while (n < slices.length) {
+        if (slices[n].act.some(function (s) { return s.room === room; })) { n++; continue; }
+        var j = n;
+        while (j + 1 < slices.length && !slices[j + 1].act.some(function (s) { return s.room === room; })) j++;
+        var b = slices[j].b;
+        var free = stEl('div', 'st-cell st-free', slices[n].a === 0 ? (b >= 1440 ? 'Free all day' : 'Free until ' + stFmt(b)) : b >= 1440 ? 'Free from ' + stFmt(slices[n].a) : 'Free ' + stFmt(slices[n].a) + ' to ' + stFmt(b));
+        if (now >= 0 && b <= now) free.classList.add('st-past');
+        place(free, col0, 6, n + 2, j - n + 1);
+        n = j + 1;
+      }
+    });
+    root.appendChild(grid);
+    var used = {}, key = stEl('div', 'st-key');
+    S.forEach(function (s) { used[stKind(s.kind)] = true; });
+    ST_KEY.forEach(function (k) { if (!used[k[0]]) return; var d = stEl('div'); d.appendChild(stEl('span', 'st-sw st-' + k[0])); d.appendChild(document.createTextNode(k[1])); key.appendChild(d); });
+    root.appendChild(key);
+  }
+
   /* ---------- Rendering and navigation ---------- */
 
   function render(anim) {
@@ -778,6 +989,8 @@
       html = renderProgress();
     } else if (state.view === 'watch') {
       html = renderWatch();
+    } else if (state.view === 'today') {
+      html = renderToday();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && (state.tab === 'home' || state.tab === 'bulletins')) {
@@ -788,6 +1001,7 @@
     var key = state.view + '|' + (state.view === 'tab' ? state.tab : '') + '|' + (state.view === 'post' ? state.postId : '');
     var mark = key === shownScreen ? focusMark() : null;
     app.innerHTML = html;
+    if (state.view === 'today') drawToday();
     if (key === shownScreen) { if (mark) focusBack(mark); }
     else if (shownScreen !== null && !modalOpen()) focusHeading();
     shownScreen = key;
@@ -1840,8 +2054,10 @@
           return '<div class="res-item"><button class="res-row todo-link" data-res-edit="' + esc(r.id) + '">' + icon('link') +
             '<span class="res-text"><span class="res-title">' + esc(r.title) + '</span><span class="res-sub"><span class="pill pill-coral">Needs a link</span>Hidden from the team until it has one</span></span></button></div>';
         }
-        return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon(resIcon(r)) +
-          '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (r.about ? '<span class="res-sub">' + esc(r.about) + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right')) + '</a>' + edit + '</div>';
+        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (r.about ? '<span class="res-sub">' + esc(r.about) + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
+        // The server marks an entry that now opens a screen inside the app.
+        if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
+        return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + inner + '</a>' + edit + '</div>';
       }).join('') + '</div>';
     });
     return html;
@@ -1961,7 +2177,7 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-w-set],[data-w-tab],#markread');
+    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],#markread');
     if (!t) return composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
@@ -1972,6 +2188,7 @@
     if (t.hasAttribute('data-coteach')) return openCoteach();
     if (t.hasAttribute('data-progress')) return openProgress();
     if (t.hasAttribute('data-watch')) return openWatch();
+    if (t.hasAttribute('data-today')) return openToday();
     if (t.hasAttribute('data-w-set')) return setWatch(t.getAttribute('data-w-set'), t.hasAttribute('data-w-done'));
     if (t.hasAttribute('data-w-tab')) { state.wTab = t.getAttribute('data-w-tab'); render(); window.scrollTo(0, 0); return; }
     if (t.hasAttribute('data-co-set')) return setCoteach(t.getAttribute('data-co-set'), t.hasAttribute('data-co-claim'));
@@ -2016,6 +2233,9 @@
     } else if (h === '#/progress' && canProgress()) {
       state.view = 'progress'; state.tab = 'home'; state.flow = null;
       if (!state.progress) loadProgress();
+    } else if (h === '#/today') {
+      state.view = 'today'; state.tab = 'resources'; state.flow = null;
+      if (!state.today) loadToday();
     } else if (h === '#/watch' && canWatch()) {
       state.view = 'watch'; state.tab = 'home'; state.flow = null;
       if (!state.watch) loadWatch();
