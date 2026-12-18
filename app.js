@@ -304,7 +304,6 @@
 
   function renderHome() {
     var unread = unreadQueue();
-    var read = state.posts.filter(function (p) { return p.readAt && !p.status; }).sort(function (a, b) { return a.readAt < b.readAt ? 1 : -1; });
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
     var html = '<div class="screen">' + header();
 
@@ -339,11 +338,6 @@
     if (fyi.length) {
       html += '<h2 class="section-label">Good to know</h2><div class="rows-list">' +
         fyi.slice(0, 5).map(function (p) { return compactRow(p); }).join('') + '</div>';
-    }
-    if (read.length) {
-      html += '<h2 class="section-label">Already read</h2><div class="rows-list">' +
-        read.slice(0, 5).map(function (p) { return compactRow(p, 'Read'); }).join('') + '</div>';
-      if (read.length > 5) html += '<button class="link-btn" data-tab="bulletins">See all bulletins' + icon('chevron-right') + '</button>';
     }
     return html + '</div>';
   }
@@ -995,8 +989,7 @@
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
       if (state.canPost && (state.tab === 'home' || state.tab === 'bulletins')) {
         html += '<button class="fab" data-compose="new">' + icon('plus') + 'New post</button>';
-        if (state.tab === 'home') html += textStudio('textus-fab above-fab');
-      } else if (state.tab === 'home') html += textStudio('textus-fab');
+      }
     }
     var key = state.view + '|' + (state.view === 'tab' ? state.tab : '') + '|' + (state.view === 'post' ? state.postId : '');
     var mark = key === shownScreen ? focusMark() : null;
