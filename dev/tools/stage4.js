@@ -151,7 +151,7 @@ function world() {
   check('poster gets Settings with text size but no Team tools', (await s.page.$$('.tab')).length === 5 && !(await s.page.$('[data-person-add]')) && !(await s.page.textContent('.screen')).includes('Add team member') && !s.sent.some(r => r.action === 'team'));
   await s.page.click('[data-tab="home"]'); await s.page.waitForSelector('.post-card');
   await s.page.click('[data-open="a"]'); await s.page.waitForSelector('.post-body'); check('poster: no count on someone else\'s post', !(await s.page.$('.stats')));
-  await s.page.click('[data-back]'); await s.page.waitForSelector('.post-row'); await s.page.click('.post-row'); await s.page.waitForSelector('.post-body');
+  await s.page.click('[data-back]'); await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row[data-open="b"]'); await s.page.click('.post-row[data-open="b"]'); await s.page.waitForSelector('.post-body');
   check('poster: count on their own post', !!(await s.page.$('button.stats')));
   await s.page.click('[data-back]'); await s.page.click('.fab'); await s.page.waitForSelector('#f-body'); await s.page.click('[data-more]'); await s.page.waitForTimeout(150);
   check('poster: no Post as', !(await s.page.$('[data-author]')));

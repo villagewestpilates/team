@@ -96,7 +96,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-17, 650 checks pass (browser 430, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-17, 648 checks pass (browser 428, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -170,3 +170,12 @@ Studio Today (the week's schedule, both rooms) used to be its own Google page, a
 - **Permission:** this is the server's only use of Drive, with read-only access (`drive.readonly`). A check fails if any other Drive permission or any Drive write appears.
 - **The schedule shows client first names on private sessions.** It was behind a shared passcode before; it is now behind each person's own link.
 - **Left alone:** the old Studio Today project and whatever writes the schedule files. The old page trimmed old files each time it was opened. If nobody opens it any more, files pile up in that folder (about eight a day). Tracked.
+
+## A lighter Home (owner decision, 2026-12-17)
+
+The owner asked for two cuts, modelled on a single feed that ends in "You're all caught up":
+
+- Home no longer shows the floating Text the studio button. It duplicated the Contact tab and sat over the cards. The button beside the sentence inside a post that says "text the studio" stays.
+- Home no longer lists posts already read. Home shows what is unread, then "You're all caught up". Everything read lives in Bulletins.
+
+Do not bring either back without asking. Ideas raised the same day and not yet approved (tracked in the project tracker): daily tools as buttons on Home, New post on Bulletins only, hiding yourself on Contact, and tappable open and close checklists.

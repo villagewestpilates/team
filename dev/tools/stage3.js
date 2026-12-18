@@ -45,8 +45,10 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
 
   // Team member: no way to post.
   let s = await session('member', existing().map(p => Object.assign(p, { canEdit: false, stats: undefined })));
-  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.rows-list');
+  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.calm');
   check('team member has no New post button', !(await s.page.$('.fab')));
+  check('Home does not list posts already read', !(await s.page.$('.post-row')));
+  await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row'); 
   await s.page.click('.post-row'); await s.page.waitForSelector('.post-title');
   check('team member has no Edit button', !(await s.page.$('[data-edit]')));
   await s.ctx.close();

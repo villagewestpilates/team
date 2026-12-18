@@ -33,9 +33,9 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   let s = await open('admin'); let pg = s.page;
   check('no floating switch anywhere', !(await pg.$('.editchip')));
   check('off by default: New post is still there, because posting is not editing the app', !!(await pg.$('.fab')));
-  await pg.click('.post-row'); await pg.waitForSelector('.post-title');
+  await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('#list .post-row[data-open]'); await pg.click('#list .post-row[data-open]'); await pg.waitForSelector('.post-title');
   check('off: your own post keeps its pencil, read counts stay hidden', !!(await pg.$('[data-edit]')) && !(await pg.$('.stats')));
-  await pg.click('.bar-back'); await pg.waitForSelector('.calm');
+  await pg.click('.bar-back'); await pg.waitForSelector('#search');
   await pg.click('[data-tab="resources"]'); await pg.waitForSelector('#res-list .res-row'); await pg.waitForTimeout(300);
   check('off: Resources has no pencils, no Add button, no unfinished rows', !(await pg.$('.res-edit')) && !(await pg.$('[data-res-add]')) && !(await pg.$('.todo-link')) && !(await pg.textContent('#res-list')).includes('Incident Report'));
   check('off: no Edit mode chip floats over the list', !(await pg.$('.editchip')));
@@ -50,7 +50,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   check('on: pencils, Add, and unfinished rows appear in Resources', !!(await pg.$('[data-res-add]')) && !!(await pg.$('.todo-link')));
   await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('.pending-row'); check('on: drafts show in Bulletins, New post is back', !!(await pg.$('.fab')));
   await pg.click('[data-tab="home"]'); await pg.waitForSelector('.fab'); await pg.waitForTimeout(300); await shot(pg, '03-home-edit-on');
-  await pg.click('.post-row'); await pg.waitForSelector('.post-title'); check('on: pencil and read count are back on the post', !!(await pg.$('[data-edit]')) && !!(await pg.$('.stats')));
+  await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('#list .post-row[data-open]'); await pg.click('#list .post-row[data-open]'); await pg.waitForSelector('.post-title'); check('on: pencil and read count are back on the post', !!(await pg.$('[data-edit]')) && !!(await pg.$('.stats')));
   await pg.click('.bar-back'); await pg.reload(); await pg.waitForSelector('.fab'); check('the choice is remembered', true);
   await flip(pg); await pg.click('[data-tab="home"]'); await pg.waitForSelector('.calm'); await pg.waitForTimeout(300);
   check('switching it off keeps New post', !!(await pg.$('.fab')));

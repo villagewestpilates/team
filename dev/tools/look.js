@@ -25,7 +25,8 @@ const posts = () => [
   const tabsFit = () => page.evaluate(() => [...document.querySelectorAll('.tab span:last-child')].every(s => s.scrollWidth <= s.clientWidth + 1) && [...document.querySelectorAll('.tab')].every(t => t.getBoundingClientRect().right <= window.innerWidth + 1));
 
   await page.goto(base + '?k=' + 'k'.repeat(30)); await page.waitForSelector('.post-card'); await page.waitForTimeout(400);
-  const bg = await page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.post-card')).backgroundColor, getComputedStyle(document.querySelector('.post-row')).backgroundColor]);
+  await page.click('[data-tab="bulletins"]'); await page.waitForSelector('.post-row'); const rowBg = await page.evaluate(() => getComputedStyle(document.querySelector('.post-row')).backgroundColor); await page.click('[data-tab="home"]'); await page.waitForSelector('.post-card'); await page.waitForTimeout(300);
+  const bg = await page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.post-card')).backgroundColor]); bg.push(rowBg);
   check('page is warm paper, cards are ivory, post rows sit open on the paper', bg[0] === 'rgb(247, 242, 232)' && bg[1] === 'rgb(255, 253, 249)' && bg[2] === 'rgba(0, 0, 0, 0)', bg.join(' / '));
   await shot('01-home');
   await page.click('[data-open="a"]'); await page.waitForSelector('.post-title'); await page.waitForTimeout(300); await shot('02-post');

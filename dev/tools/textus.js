@@ -1,4 +1,4 @@
-// Checks the Text the studio button on Home and inside a post. Faked server, made-up number.
+// Checks that Home has no floating Text the studio button (removed 2026-12-17) and that the in-post one works. Faked server, made-up number.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..', 'site'); const OUT = process.argv[2];
@@ -27,15 +27,11 @@ const data = (contacts, canPost) => ({ ok: true, me: { id: 'p', name: 'Molly H',
   const box = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; return { w: r.width, h: r.height, right: r.right, bottom: r.bottom, top: r.top, href: e.getAttribute('href'), label: e.getAttribute('aria-label'), text: e.textContent.trim(), vw: window.innerWidth, tabTop: document.querySelector('#tabbar').getBoundingClientRect().top, z }; }, sel);
 
   let page = await open(line, false, 390);
-  let b = await box(page, '.textus-fab');
-  check('Home shows the button for a team member', !!b);
-  check('it opens a blank text to the studio line from the Contact list', b && b.href === 'sms:+14105550123', b && b.href);
-  check('it is an icon only, named for screen readers', b && b.label === 'Text the studio' && b.text === '');
-  check('tap area is at least 44 by 44', b && b.w >= 44 && b.h >= 44, b && b.w + 'x' + b.h);
-  check('it sits lower right, just above the bottom bar', b && b.right > b.vw - 40 && b.bottom < b.tabTop && b.bottom > b.tabTop - 40, b && JSON.stringify(b));
+  check('Home has no floating Text the studio button', !(await page.$('.textus-fab')) && !(await page.$('.screen a[href^="sms:"]')));
+  check('Home no longer lists posts already read', !/Already read/i.test(await page.textContent('.screen')));
   await page.screenshot({ path: path.join(OUT, 'home-member.png') });
   await page.tap('#tabbar .tab:nth-child(2)'); await page.waitForTimeout(300);
-  check('it is on Home only', !(await page.$('.textus-fab')) && !(await page.$('.hello')));
+  check('nor on Bulletins', !(await page.$('.textus-fab')));
   await page.tap('#tabbar .tab:nth-child(1)'); await page.waitForTimeout(300); await page.click('button[data-open="a"]'); await page.waitForSelector('.post-title'); await page.waitForTimeout(300);
   const inl = await page.evaluate(() => { const a = document.querySelector('.ask-text .textus'); if (!a) return null; const p = a.parentElement.firstElementChild; const r = a.getBoundingClientRect(), q = p.getBoundingClientRect(); return { href: a.getAttribute('href'), beside: r.left >= q.right - 1 && r.top < q.bottom && r.bottom > q.top, says: p.textContent, n: document.querySelectorAll('.post-body .textus').length, w: r.width, h: r.height, fits: document.documentElement.scrollWidth <= window.innerWidth }; });
   check('a post that asks for a text shows the button beside that sentence', inl && inl.beside && /text the studio/i.test(inl.says) && inl.n === 1 && inl.href === 'sms:+14105550123', JSON.stringify(inl));
@@ -47,9 +43,8 @@ const data = (contacts, canPost) => ({ ok: true, me: { id: 'p', name: 'Molly H',
   await page.context().close();
 
   page = await open(line, true, 390);
-  await page.click('[data-tab="team"]'); await page.waitForSelector('.switch-row[data-editmode]'); await page.click('.switch-row[data-editmode]'); await page.waitForTimeout(300); await page.click('[data-tab="home"]'); await page.waitForSelector('.fab'); await page.waitForTimeout(3200);
-  const both = await page.evaluate(() => { const f = document.querySelector('.fab'), t = document.querySelector('.textus-fab'); if (!f || !t) return null; const a = f.getBoundingClientRect(), c = t.getBoundingClientRect(); return { clear: c.bottom <= a.top, on: c.top > 0 }; });
-  check('with New post showing, the button sits above it without overlap', both && both.clear && both.on, JSON.stringify(both));
+  await page.waitForSelector('.fab');
+  check('someone who can post: New post shows, still no floating text button', !(await page.$('.textus-fab')));
   await page.screenshot({ path: path.join(OUT, 'home-admin.png') });
   await page.context().close();
 
@@ -57,9 +52,5 @@ const data = (contacts, canPost) => ({ ok: true, me: { id: 'p', name: 'Molly H',
   check('no studio line in the Contact list: no button', !(await page.$('.textus')));
   await page.context().close();
 
-  page = await open(line, false, 320, 'largest');
-  b = await box(page, '.textus-fab');
-  check('small phone at Largest text: still on screen above the bar', b && b.right * 1 <= b.vw + 1 && b.bottom <= b.tabTop + 1 && b.w >= 44, b && JSON.stringify(b));
-  await page.screenshot({ path: path.join(OUT, 'home-320-largest.png') });
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch(e => { console.log(log.join('\n')); console.error(e); process.exit(1); });

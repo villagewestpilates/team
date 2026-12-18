@@ -111,11 +111,11 @@ const log = [];
   check('badge gone', !(await s.page.$('.tab .count')));
   await shot(s.page, '07-home-calm');
   // Reread and back button
-  await s.page.click('.post-row:has(.row-read)'); await s.page.waitForSelector('.read-done'); await s.page.waitForTimeout(400);
+  await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row'); await s.page.click('.post-row:has(.row-read)'); await s.page.waitForSelector('.read-done'); await s.page.waitForTimeout(400);
   check('read post has no Mark as read button', !(await s.page.$('#markread')));
   await shot(s.page, '08-reread');
-  await s.page.goBack(); await s.page.waitForSelector('.calm');
-  check('phone back button returns home', true);
+  await s.page.goBack(); await s.page.waitForSelector('#search');
+  check('phone back button returns to Bulletins', true);
   check('no script errors (flow)', s.errors.length === 0, s.errors.join(' | '));
   await s.ctx.close();
 
