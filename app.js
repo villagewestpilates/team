@@ -302,10 +302,23 @@
 
   /* ---------- Home ---------- */
 
+  // The two things people open every shift, one tap from Home. Both come from
+  // Resources, so each person only sees what they are allowed to see there.
+  function quickTools() {
+    var live = state.resources.filter(function (r) { return r.url || r.screen; });
+    var today = live.filter(function (r) { return r.screen === 'today'; })[0];
+    var oc = live.filter(function (r) { return r.screen !== 'today' && r.url && /open/i.test(r.title) && /clos/i.test(r.title); })[0];
+    if (!today && !oc) return '';
+    var html = '<div class="quick">';
+    if (today) html += '<button class="quick-btn" data-today="1">' + icon('clock') + '<span>Studio Today</span></button>';
+    if (oc) html += '<a class="quick-btn" href="' + esc(safeUrl(oc.url)) + '" target="_blank" rel="noopener">' + icon('clipboard-list') + '<span>Open and close</span></a>';
+    return html + '</div>';
+  }
+
   function renderHome() {
     var unread = unreadQueue();
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
-    var html = '<div class="screen">' + header();
+    var html = '<div class="screen">' + header() + quickTools();
 
     if (unread.length) {
       var due = unread[0].readBy;
@@ -987,7 +1000,7 @@
       html = renderToday();
     } else {
       html = state.tab === 'home' ? renderHome() : state.tab === 'bulletins' ? renderBulletins() : state.tab === 'team' ? renderTeam() : state.tab === 'resources' ? renderResources() : state.tab === 'contact' ? renderContact() : renderSoon();
-      if (state.canPost && (state.tab === 'home' || state.tab === 'bulletins')) {
+      if (state.canPost && state.tab === 'bulletins') {
         html += '<button class="fab" data-compose="new">' + icon('plus') + 'New post</button>';
       }
     }
@@ -2109,7 +2122,9 @@
   function renderContact() {
     var admin = contactAdmin();
     var first = state.contacts.filter(function (c) { return c.primary; })[0] || state.contacts[0];
-    var rest = state.contacts.filter(function (c) { return c !== first; });
+    // Nobody needs their own number. Admins in Edit mode keep theirs so they can change it.
+    var mine = [state.me.name, state.me.firstName].map(function (n) { return String(n || '').trim().toLowerCase(); });
+    var rest = state.contacts.filter(function (c) { return c !== first && (admin || mine.indexOf(String(c.name || '').trim().toLowerCase()) < 0); });
     var add = admin ? '<button class="btn btn-outline" data-contact-edit="new" style="margin-top:18px">' + icon('plus') + 'Add a contact</button>' : '';
     if (!first) return '<div class="screen"><h1 class="page-title">Contact</h1><div class="empty"><div class="bubble sm">' + icon('message-circle') + '</div><div class="calm-title">No numbers yet</div></div>' + add + '</div>';
     var pencil = function (c) { return admin ? '<button class="res-edit" data-contact-edit="' + state.contacts.indexOf(c) + '" aria-label="Edit ' + esc(c.name) + '">' + icon('pencil') + '</button>' : ''; };

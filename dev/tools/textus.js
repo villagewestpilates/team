@@ -10,16 +10,16 @@ const server = http.createServer((req, res) => {
 });
 const log = []; const check = (n, ok, x) => log.push((ok ? 'PASS ' : 'FAIL ') + n + (x ? '  [' + x + ']' : ''));
 const post = (id, title, body) => ({ id, title, body, author: 'Adam', categoryId: 'c', createdAt: '2026-11-24T15:00:00Z', needsRead: true, links: [] });
-const data = (contacts, canPost) => ({ ok: true, me: { id: 'p', name: 'Molly H', firstName: 'Molly', role: canPost ? 'admin' : 'member' }, settings: {}, categories: [{ id: 'c', name: 'Policies', color: '#3F5FC0' }], canPost, people: [], resources: [], contacts,
+const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Molly H', firstName: 'Molly', role: canPost ? 'admin' : 'member' }, settings: {}, categories: [{ id: 'c', name: 'Policies', color: '#3F5FC0' }], canPost, people: [], resources: tools || [], contacts,
   posts: [post('a', 'Client health updates', 'Please text the studio when a client mentions a new injury.\n\nWe pass it to every teacher before class.\n\nThank you for looking out for our clients.'), post('b', 'Holiday week schedule', 'The studio is closed Thursday.\n\nClasses pick back up Friday morning.')] });
 (async () => {
   await new Promise(r => server.listen(8779, r));
   const browser = await chromium.launch();
-  const open = async (contacts, canPost, width, size) => {
+  const open = async (contacts, canPost, width, size, tools) => {
     const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
     const page = await ctx.newPage();
     if (size) await page.addInitScript(s => localStorage.setItem('vwp.size', s), size);
-    await page.route('**/script.google.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data(contacts, canPost)) }));
+    await page.route('**/script.google.com/**', route => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data(contacts, canPost, tools)) }));
     await page.goto('http://localhost:8779/?k=' + 'k'.repeat(30)); await page.waitForSelector('.top'); await page.waitForTimeout(400);
     return page;
   };
@@ -43,13 +43,44 @@ const data = (contacts, canPost) => ({ ok: true, me: { id: 'p', name: 'Molly H',
   await page.context().close();
 
   page = await open(line, true, 390);
-  await page.waitForSelector('.fab');
-  check('someone who can post: New post shows, still no floating text button', !(await page.$('.textus-fab')));
+  check('someone who can post: Home has no New post and no floating text button', !(await page.$('.fab')) && !(await page.$('.textus-fab')));
   await page.screenshot({ path: path.join(OUT, 'home-admin.png') });
+  await page.tap('#tabbar .tab:nth-child(2)'); await page.waitForSelector('.fab');
+  check('New post lives on Bulletins', !!(await page.$('.fab')));
   await page.context().close();
 
   page = await open([], false, 390);
   check('no studio line in the Contact list: no button', !(await page.$('.textus')));
+  await page.context().close();
+
+  // Daily tools on Home, and your own number left off Contact (2026-12-18).
+  page = await open(line, false, 390);
+  check('no daily tools in Resources: Home shows no buttons', !(await page.$('.quick')));
+  await page.context().close();
+  const tools = [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Forms and tools', audience: 'everyone', screen: 'today' },
+    { id: 'r2', title: 'Opening and Closing Quick Reference', url: 'https://example.com/openclose', section: 'Documents', audience: 'everyone' },
+    { id: 'r3', title: 'Employee Handbook', url: 'https://example.com/handbook', section: 'Documents', audience: 'everyone' }];
+  const people = [line[0], { name: 'Molly', phone: '+14105550111' }, { name: 'Jordan', phone: '+14105550122' }];
+  for (const w of [390, 320]) {
+    page = await open(people, false, w, w === 320 ? 'xl' : null, tools);
+    const q = await page.evaluate(() => { const b = [...document.querySelectorAll('.quick .quick-btn')]; return { n: b.length, text: b.map(e => e.textContent.trim()).join('|'), href: b[1] && b[1].getAttribute('href'), minH: Math.min(...b.map(e => e.getBoundingClientRect().height)), fits: document.documentElement.scrollWidth <= window.innerWidth, cut: b.some(e => e.scrollWidth > e.clientWidth + 1) }; });
+    check('Home shows Studio Today and Open and close at ' + w + ' wide', q.n === 2 && q.text === 'Studio Today|Open and close' && q.href === 'https://example.com/openclose', JSON.stringify(q));
+    check('...big enough to tap, nothing cut off or off the side', q.minH >= 44 && q.fits && !q.cut, JSON.stringify(q));
+    await page.screenshot({ path: path.join(OUT, 'home-tools-' + w + '.png') });
+    if (w === 390) {
+      await page.tap('.quick [data-today]'); await page.waitForTimeout(500);
+      check('the Studio Today button opens the screen', /#\/today$/.test(page.url()));
+      await page.goBack(); await page.waitForSelector('.quick');
+      check('back returns to Home', !!(await page.$('.top')));
+      await page.tap('#tabbar .tab:nth-child(4)'); await page.waitForSelector('.contact-main');
+      const names = await page.evaluate(() => [...document.querySelectorAll('.person-name')].map(e => e.textContent).join());
+      check('Contact leaves out your own number and keeps everyone else', names === 'Jordan', names);
+      await page.screenshot({ path: path.join(OUT, 'contact-without-me.png') });
+    }
+    await page.context().close();
+  }
+  page = await open(people, false, 390, null, [tools[0], tools[2]]);
+  check('only one daily tool: one button, the handbook is not mistaken for it', (await page.$$('.quick .quick-btn')).length === 1);
   await page.context().close();
 
   console.log(log.join('\n')); await browser.close(); server.close();

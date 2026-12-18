@@ -55,7 +55,9 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
 
   // Admin: write a new post.
   s = await session('admin', existing());
-  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.fab'); await s.page.waitForTimeout(300);
+  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.top'); await s.page.waitForTimeout(300);
+  check('New post is not on Home', !(await s.page.$('.fab')));
+  await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.fab'); await s.page.waitForTimeout(300);
   await shot(s.page, '01-home-with-new-post');
   await s.page.click('.fab'); await s.page.waitForSelector('#f-title'); await s.page.waitForTimeout(300);
   await shot(s.page, '02-compose-empty');
@@ -132,7 +134,7 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   await s.page.click('.fab'); await s.page.waitForSelector('#f-title');
   await s.page.fill('#f-title', 'Half-written post'); await s.page.fill('#f-body', 'Phone rang.');
   await s.page.click('[data-back]'); await s.page.waitForSelector('.fab');
-  await s.page.reload(); await s.page.waitForSelector('.fab'); await s.page.click('.fab'); await s.page.waitForSelector('#f-title');
+  await s.page.reload(); await s.page.waitForSelector('#tabbar'); await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.fab'); await s.page.click('.fab'); await s.page.waitForSelector('#f-title');
   check('draft comes back after closing the app', (await s.page.inputValue('#f-title')) === 'Half-written post');
   check('no script errors', s.errors.length === 0, s.errors.join(' | '));
   await s.ctx.close();
