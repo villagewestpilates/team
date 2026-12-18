@@ -58,7 +58,7 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   await pg.fill('#res-search', 'lock up'); await pg.waitForTimeout(150);
   check('hidden search words find it too, and are never shown', (await pg.$$('a.res-row')).length === 1 && !(await pg.textContent('#res-list')).includes('lock up'));
   await pg.fill('#res-search', 'zzz'); await pg.waitForTimeout(150); check('search empty state', (await pg.textContent('.empty .calm-title')) === 'Nothing matches');
-  check('nothing found offers a way to ask', !!(await pg.$('.empty [data-tab="contact"]')) && (await pg.textContent('.empty .calm-sub')) === 'Try a shorter word, or ask the studio where it lives.');
+  check('nothing found says to ask the studio, with no extra text link', !(await pg.$('.empty [data-tab="contact"]')) && !!(await pg.$('.empty [data-res-clear]')) && (await pg.textContent('.empty .calm-sub')) === 'Try a shorter word, or ask the studio where it lives.');
   await pg.click('[data-res-clear]'); await pg.waitForTimeout(150); check('clear brings everything back', (await pg.$$('a.res-row')).length === 6);
   // Contact
   await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-main'); await pg.waitForTimeout(300);
