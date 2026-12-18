@@ -135,10 +135,12 @@ function world() {
   // Settings
   await pg.click('[data-setting="Beta"]'); await pg.waitForTimeout(500);
   await pg.click('[data-tab="home"]'); await pg.waitForSelector('.hello'); check('Beta switch hides the tag', !(await pg.$('.beta')));
-  await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-cat-open]');
-  await pg.click('[data-cat-open=""]'); await pg.waitForSelector('#cf-name'); await pg.fill('#cf-name', 'Retail'); await pg.click('[data-swatch="#C9432F"]'); await pg.waitForTimeout(150); await shot(pg, '09-category');
+  await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-setsheet="cats"]');
+  check('Team settings are three short rows, with no lists on the page', (await pg.$$eval('.screen .set-group .switch-label', e => e.map(x => x.textContent.trim()).join('|'))) === 'Show the Beta tag|Email and notifications|Categories' && !(await pg.$('.screen [data-cat-open]')) && !(await pg.$('.screen [data-emailmode]')));
+  await pg.click('[data-setsheet="email"]'); await pg.waitForSelector('.sheet [data-emailmode]'); check('Email and notifications opens its own sheet with the three choices', (await pg.$$('.sheet [data-emailmode]')).length === 3); await pg.click('.sheet [data-sheet="close"]'); await pg.waitForTimeout(300);
+  await pg.click('[data-setsheet="cats"]'); await pg.waitForSelector('.sheet [data-cat-open]'); await pg.click('.sheet [data-cat-open=""]'); await pg.waitForSelector('#cf-name'); await pg.fill('#cf-name', 'Retail'); await pg.click('[data-swatch="#C9432F"]'); await pg.waitForTimeout(150); await shot(pg, '09-category');
   await pg.click('[data-sheet="savecat"]'); await pg.waitForTimeout(500);
-  await pg.click('[data-cat-open="cat_policies"]'); await pg.waitForSelector('#cf-name'); await pg.fill('#cf-name', 'Policies & Safety'); await pg.click('[data-sheet="savecat"]'); await pg.waitForTimeout(500);
+  await pg.click('[data-setsheet="cats"]'); await pg.waitForSelector('.sheet [data-cat-open]'); await pg.click('.sheet [data-cat-open="cat_policies"]'); await pg.waitForSelector('#cf-name'); await pg.fill('#cf-name', 'Policies & Safety'); await pg.click('[data-sheet="savecat"]'); await pg.waitForTimeout(500);
   await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('#chips');
   const chips = await pg.$$eval('#chips .chip', e => e.map(x => x.textContent.trim()));
   check('new and renamed categories show in Bulletins, retired one does not', chips.includes('Retail') && chips.includes('Policies & Safety') && !chips.includes('Old one'), chips.join(','));

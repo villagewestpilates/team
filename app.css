@@ -820,3 +820,4 @@ button.is-busy::after { content: ""; display: inline-block; width: 16px; height:
 .set-val { color: var(--muted); font-size: 15px; flex: none; }
 .switch-row > svg.ic:last-child { color: var(--muted); width: 20px; height: 20px; flex: none; }
 .set-val + svg.ic { margin-left: -8px; }
+.who { text-align: center; margin-top: 6px; }

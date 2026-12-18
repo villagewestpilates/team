@@ -96,7 +96,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-18, 666 checks pass (browser 446, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-18, 668 checks pass (browser 448, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -193,6 +193,10 @@ Simpler Settings, asked for by the owner and live as version 59 (2026-12-18). Th
 - "Keep the app handy" is gone. In its place is a row, "Add the app to your Home Screen", that opens the steps in a sheet. The row is hidden once the app is running from its Home Screen icon (`isInstalled()`).
 - Team buttons that save to the server (Deactivate, Reactivate and the rest that go through `teamCall`) dim and show a spinner while they work.
 
-Test people: the server hides anyone flagged `IsTest` from the Team screen, the read counts and email. That is why the owner cannot see or reactivate the Test Person in the app. Test people can only be created or switched on in the data Sheet, which needs the owner's yes.
+Version 60 (2026-12-18) carried the same rule further, with the owner's yes: the "To read" heading on Home is gone; the Settings "You" card is one quiet line at the bottom ("Signed in as ..."); the studio card on Contact no longer repeats its button as a title; and the Team tab ends in three short rows (Beta tag, Email and notifications, Categories), the last two opening their controls in a sheet.
+
+Wording, owner decision 2026-12-18: the date on a post is a due date. The app says "Due by Fri", "Due today", and the form field is "Due by". Do not bring back "Read by" in anything the team sees. The data field is still called `readBy`.
+
+Test people: the server hides anyone flagged `IsTest` from the Team screen, the read counts and email, so they can only be added or switched on in the data Sheet. With the owner's yes on 2026-12-18 there are five, one per view: Test Admin, Test Admin View (admin, editing tools off), Test Poster, Test Apprentice, Test Member. Claude keeps their links outside every repository and can read them again from the Token column of those five rows only. On the live app Claude only looks as a test person: never posts, edits, or marks anything read. After each release, open the live app as each of them and confirm the version and the changed screens, so the owner does not have to.
 
 Still an idea, not approved: tappable open and close checklists.

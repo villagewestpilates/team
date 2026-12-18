@@ -43,7 +43,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   check('off: no Edit mode chip floats over the list', !(await pg.$('.editchip')));
   await shot(pg, '01-resources-edit-off');
   await pg.click('[data-tab="team"]'); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.waitForTimeout(300);
-  const first = await pg.evaluate(() => { const c = document.querySelector('.screen .set-group'); return c.querySelector('.switch-label').textContent.trim() + (document.querySelector('.screen .section-label').compareDocumentPosition(c) & 2 ? '' : ' (not first)'); });
+  const first = await pg.evaluate(() => { const c = document.querySelector('.screen .set-group'); return c.querySelector('.switch-label').textContent.trim(); });
   check('Edit mode is the first thing in Settings, switched off', first === 'Edit mode' && (await pg.getAttribute('.switch-row[data-editmode]', 'aria-checked')) === 'false', first);
   await shot(pg, '02-settings-edit-off');
   await pg.click('.switch-row[data-editmode]'); await pg.waitForTimeout(300);

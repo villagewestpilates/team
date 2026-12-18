@@ -80,7 +80,7 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   check('selected people needs at least one', (await toastText(s.page)) === 'Pick at least one person');
   await s.page.click('[data-person="p1"]'); await s.page.click('[data-person="p5"]');
   await s.page.fill('#f-readby', '2026-11-20'); await s.page.click('[data-submit]'); await s.page.waitForTimeout(200);
-  check('a read-by date that has passed is caught before the review step', (await toastText(s.page)) === 'The read-by date has already passed. Pick a new date.' && !(await s.page.$('.sheet')));
+  check('a read-by date that has passed is caught before the review step', (await toastText(s.page)) === 'The due date has already passed. Pick a new date.' && !(await s.page.$('.sheet')));
   await s.page.waitForTimeout(2600);
   await s.page.fill('#f-readby', '2026-11-27');
   await s.page.screenshot({ path: path.join(OUT, '03-compose-filled-full.png'), fullPage: true });

@@ -83,7 +83,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   await page.fill('#f-when', '2020-01-01T09:00'); await page.tap('[data-submit]'); await page.waitForTimeout(250);
   check('a past time is caught', (await toast()) === 'Pick a date and time in the future');
   await page.tap('[data-submit]'); await page.waitForTimeout(250);
-  check('a read-by date before the post goes out is caught', (await page.fill('#f-when', '2027-01-04T06:00'), await page.tap('[data-submit]'), await page.waitForTimeout(250), (await toast()).startsWith('The read-by date is before the post goes out')));
+  check('a due date before the post goes out is caught', (await page.fill('#f-when', '2027-01-04T06:00'), await page.tap('[data-submit]'), await page.waitForTimeout(250), (await toast()).startsWith('The due date is before the post goes out')));
   await page.fill('#f-readby', '2027-01-08'); await shot('03-schedule-form');
   await page.tap('[data-submit]'); await page.waitForSelector('.sheet'); await page.waitForTimeout(200);
   const st = await page.textContent('.sheet');
