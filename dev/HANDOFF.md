@@ -96,7 +96,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-17, 648 checks pass (browser 428, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-18, 660 checks pass (browser 440, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -178,4 +178,12 @@ The owner asked for two cuts, modelled on a single feed that ends in "You're all
 - Home no longer shows the floating Text the studio button. It duplicated the Contact tab and sat over the cards. The button beside the sentence inside a post that says "text the studio" stays.
 - Home no longer lists posts already read. Home shows what is unread, then "You're all caught up". Everything read lives in Bulletins.
 
-Do not bring either back without asking. Ideas raised the same day and not yet approved (tracked in the project tracker): daily tools as buttons on Home, New post on Bulletins only, hiding yourself on Contact, and tappable open and close checklists.
+Do not bring either back without asking.
+
+Round two, approved by the owner and live as version 58 (2026-12-18):
+
+- Two daily buttons at the top of Home, built by `quickTools()` from the person's own Resources: Studio Today (the entry the server marks `screen: 'today'`) and Open and close (the first linked resource whose title holds both "open" and "clos"). A button only shows when that resource is visible to the person. If the resource is renamed so it no longer matches, the button quietly disappears; nothing is hard-coded.
+- New post shows on Bulletins only, not on Home.
+- Contact leaves out the signed-in person's own entry (matched on their name or first name). Admins in Edit mode still see theirs so they can change it. The studio line is never hidden.
+
+Still an idea, not approved: tappable open and close checklists.

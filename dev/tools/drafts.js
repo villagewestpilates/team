@@ -61,7 +61,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   await page.tap('.bar-back'); await page.waitForSelector('.post-card'); check('bottom Back button still works', true);
 
   // --- Drafts ---
-  await page.tap('.fab'); await page.waitForSelector('#f-title');
+  await page.tap('[data-tab="bulletins"]'); await page.waitForSelector('.fab'); await page.tap('.fab'); await page.waitForSelector('#f-title');
   await page.tap('[data-savedraft]'); await page.waitForTimeout(250);
   check('a draft needs a title', (await toast()) === 'Give the draft a title first');
   await page.fill('#f-title', 'Winter schedule changes'); await shot('01-compose-bar');
@@ -97,7 +97,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   const dst = await page.evaluate(() => { const f = window.__vwpTest; return f ? [f('2027-07-04T06:00'), f('2027-01-04T06:00')] : null; });
   check('summer and winter times both convert correctly', dst && dst[0] === '2027-07-04T10:00:00.000Z' && dst[1] === '2027-01-04T11:00:00.000Z', JSON.stringify(dst));
   // --- Scheduling can be reached from the review step ---
-  await page.tap('.fab'); await page.waitForSelector('#f-title');
+  await page.tap('[data-tab="bulletins"]'); await page.waitForSelector('.fab'); await page.tap('.fab'); await page.waitForSelector('#f-title');
   await page.fill('#f-title', 'From review'); await page.fill('#f-body', 'Body');
   await page.tap('[data-submit]'); await page.waitForSelector('.sheet');
   check('review shows the category and a read-by date, with no second scheduling button', (await page.textContent('.sheet')).includes('CategoryAnnouncements') && /Mark as readBy /.test(await page.textContent('.sheet')) && !(await page.$('[data-sheet=\"picklater\"]')));

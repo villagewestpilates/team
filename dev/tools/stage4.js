@@ -77,7 +77,7 @@ function world() {
   await pg.click('[data-back]'); await pg.waitForSelector('#tabbar:not([hidden])');
 
   // Compose extras
-  await pg.click('.fab'); await pg.waitForSelector('#f-body');
+  await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('.fab'); await pg.click('.fab'); await pg.waitForSelector('#f-body');
   await pg.fill('#f-body', 'Mat\nWater'); await pg.evaluate(() => { const t = document.getElementById('f-body'); t.setSelectionRange(0, t.value.length); });
   await pg.click('[data-fmt="list"]'); check('List button adds dashes', (await pg.inputValue('#f-body')) === '- Mat\n- Water');
   await pg.evaluate(() => { const t = document.getElementById('f-body'); t.setSelectionRange(2, 5); });
@@ -153,7 +153,7 @@ function world() {
   await s.page.click('[data-open="a"]'); await s.page.waitForSelector('.post-body'); check('poster: no count on someone else\'s post', !(await s.page.$('.stats')));
   await s.page.click('[data-back]'); await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row[data-open="b"]'); await s.page.click('.post-row[data-open="b"]'); await s.page.waitForSelector('.post-body');
   check('poster: count on their own post', !!(await s.page.$('button.stats')));
-  await s.page.click('[data-back]'); await s.page.click('.fab'); await s.page.waitForSelector('#f-body'); await s.page.click('[data-more]'); await s.page.waitForTimeout(150);
+  await s.page.click('[data-back]'); await s.page.waitForSelector('.fab'); await s.page.click('.fab'); await s.page.waitForSelector('#f-body'); await s.page.click('[data-more]'); await s.page.waitForTimeout(150);
   check('poster: no Post as', !(await s.page.$('[data-author]')));
   await s.ctx.close();
   // A short phone: the Edit details pop-up has more than fits, so it has to scroll and nothing may be squashed.
