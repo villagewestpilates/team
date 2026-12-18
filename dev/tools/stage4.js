@@ -107,7 +107,9 @@ function world() {
   await shot(pg, '06-new-link-confirm');
   await pg.click('[data-sheet="newlink"]'); await pg.waitForSelector('.note'); const link1 = await pg.textContent('.linkbox');
   check('New link changes the link', link0 !== link1 && link1.includes('rot'));
-  await pg.click('[data-sheet="askdeactivate"]'); await pg.waitForTimeout(200); await pg.click('[data-sheet="deactivate"]'); await pg.waitForTimeout(500);
+  await pg.click('[data-sheet="askdeactivate"]'); await pg.waitForTimeout(200); const busy = await pg.evaluate(() => { const b = document.querySelector('[data-sheet="deactivate"]'); b.click(); return b.classList.contains('is-busy') && getComputedStyle(b, '::after').animationName === 'spin'; }); await pg.waitForTimeout(500);
+  check('Deactivate shows it is working the moment it is tapped', busy);
+  check('...and nothing is left spinning afterwards', !(await pg.$('.is-busy')));
   check('Deactivate moves them to Deactivated', (await pg.textContent('.screen')).includes('Deactivated 1'));
   await pg.click('[data-person-open="p3"]'); await pg.waitForSelector('[data-sheet="reactivate"]'); check('deactivated person shows no link', !(await pg.$('.linkbox')));
   await pg.click('[data-sheet="reactivate"]'); await pg.waitForSelector('.linkbox'); await pg.click('[data-sheet="close"]');
@@ -147,7 +149,7 @@ function world() {
 
   // Poster: own posts only, no Team tab.
   w = world(); s = await session(2, w); await s.page.waitForSelector('.post-card');
-  await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('.textsize');
+  await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('[data-setsheet="size"]');
   check('poster gets Settings with text size but no Team tools', (await s.page.$$('.tab')).length === 5 && !(await s.page.$('[data-person-add]')) && !(await s.page.textContent('.screen')).includes('Add team member') && !s.sent.some(r => r.action === 'team'));
   await s.page.click('[data-tab="home"]'); await s.page.waitForSelector('.post-card');
   await s.page.click('[data-open="a"]'); await s.page.waitForSelector('.post-body'); check('poster: no count on someone else\'s post', !(await s.page.$('.stats')));

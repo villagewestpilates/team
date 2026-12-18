@@ -39,7 +39,7 @@ function fakePhone(o) {
 
   // 1. Off to on
   let s = await session({});
-  check('Settings has Notifications first, then text size', (await labels(s.page)).join('|').includes('Notifications|Text size on this phone'), (await labels(s.page)).join('|'));
+  check('Settings has Notifications first, then text size, with no heading repeating the switch', (await s.page.textContent('.screen .set-group .switch-label')) === 'Notifications' && (await s.page.$$eval('.screen .switch-label', e => e.map(x => x.textContent.trim()).join('|'))).startsWith('Notifications|Text size'), (await labels(s.page)).join('|'));
   check('the switch starts off', (await s.page.getAttribute('[data-pushtoggle]', 'aria-checked')) === 'false');
   await s.page.screenshot({ path: path.join(OUT, '01-notifications-off.png') });
   await s.page.evaluate(() => { window.__saw = false; new MutationObserver(() => { const b = document.querySelector('[data-pushtoggle]'); if (b && b.classList.contains('working') && b.getAttribute('aria-busy') === 'true' && b.querySelector('.switch.on') && b.textContent.includes('Turning on\u2026 a few seconds')) window.__saw = true; }).observe(document.getElementById('app'), { childList: true, subtree: true, characterData: true, attributes: true }); });

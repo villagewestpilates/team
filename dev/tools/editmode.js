@@ -43,7 +43,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   check('off: no Edit mode chip floats over the list', !(await pg.$('.editchip')));
   await shot(pg, '01-resources-edit-off');
   await pg.click('[data-tab="team"]'); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.waitForTimeout(300);
-  const first = await pg.evaluate(() => document.querySelector('.screen .section-label').textContent.trim());
+  const first = await pg.evaluate(() => { const c = document.querySelector('.screen .set-group'); return c.querySelector('.switch-label').textContent.trim() + (document.querySelector('.screen .section-label').compareDocumentPosition(c) & 2 ? '' : ' (not first)'); });
   check('Edit mode is the first thing in Settings, switched off', first === 'Edit mode' && (await pg.getAttribute('.switch-row[data-editmode]', 'aria-checked')) === 'false', first);
   await shot(pg, '02-settings-edit-off');
   await pg.click('.switch-row[data-editmode]'); await pg.waitForTimeout(300);
@@ -63,8 +63,8 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   await flip(s.page); await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.fab'); check('poster: on shows New post', true);
   await s.page.click('[data-tab="resources"]'); await s.page.waitForSelector('#res-list .res-row'); check('poster: still no resource pencils, those are admin only', !(await s.page.$('.res-edit')));
   await s.ctx.close();
-  s = await open('member'); await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('.textsize');
-  check('team member has no Edit mode switch', !(await s.page.$('[data-editmode]')) && (await s.page.evaluate(() => document.querySelector('.screen .section-label').textContent.trim())) === 'Notifications');
+  s = await open('member'); await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('[data-setsheet="size"]');
+  check('team member has no Edit mode switch', !(await s.page.$('[data-editmode]')) && !/Edit mode/.test(await s.page.textContent('.screen')));
   await s.ctx.close();
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch(e => { console.log(log.join('\n')); console.error(e); process.exit(1); });
