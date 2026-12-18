@@ -283,7 +283,7 @@
     var c = cat(p.categoryId);
     // One quiet line under the title: what kind of post it is and when it went out. Weight does the rest: bold is unread.
     var sub = '<span class="row-kind">' + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '</span>';
-    var status = isUnread(p) ? statusPill(p) : p.readAt ? '<span class="row-read">' + icon('check') + 'Read</span>' : '';
+    var status = isUnread(p) ? statusPill(p) : '';
     return '<button class="post-row' + (isUnread(p) ? ' is-unread' : '') + '" data-open="' + esc(p.id) + '">' +
       '<span class="post-row-text">' + (p.pinned ? '<span class="row-pinline"><span class="mini mini-pin">' + icon('pin') + 'Pinned</span></span>' : '') +
       '<span class="post-row-title">' + esc(p.title) + '</span>' +
@@ -331,12 +331,6 @@
     var html = '<div class="screen">' + header() + quickTools();
 
     if (unread.length) {
-      var due = unread[0].readBy;
-      if (unread.length > 1) html += '<section class="todo" data-start="1" onclick="">' +
-        '<div class="todo-text"><div class="todo-count">' + unread.length + (unread.length === 1 ? ' unread update' : ' unread updates') + '</div>' +
-        '<div class="todo-sub">' + (due ? 'First one due ' + fullDate(due) : 'Takes about a minute each') + '</div></div>' +
-        '<button class="btn-start" data-start="1">Read updates</button>' +
-      '</section>';
       html += unread.map(unreadCard).join('');
     } else if (!state.posts.length) {
       html += '<section class="calm"><div class="bubble sm">' + icon('newspaper') + '</div>' +
@@ -432,11 +426,11 @@
     var unread = isUnread(p);
     var f = state.flow;
     var progress = '';
-    if (f && unread) {
+    if (f && unread && f.total > 1) {
       var segs = '';
       for (var i = 0; i < f.total; i++) segs += '<span class="seg' + (i <= f.done ? ' on' : '') + '"></span>';
       progress = '<div class="progress"><div class="progress-text">' + (f.done + 1) + ' of ' + f.total + ' to read</div>' +
-        (f.total > 1 ? '<div class="segs">' + segs + '</div>' : '') + '</div>';
+        '<div class="segs">' + segs + '</div></div>';
     }
     var links = (p.links || []).map(function (l) {
       return '<a class="link-row" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener">' +
@@ -456,7 +450,7 @@
       var more = f && f.done + 1 < f.total;
       foot = '<div class="readbar"><div class="readbar-in"><div class="readbar-row">' + backBtn +
         '<button class="btn btn-primary' + (hold ? ' holding' : '') + '" id="markread"' + (hold ? ' disabled data-hold="1"' : '') + '>' + icon('check') + esc(p.buttonText || 'Mark as read') + '</button></div>' +
-        '<p class="readbar-note" id="readnote">This tells the studio you\'ve read it.' + (more ? ' Then you\'ll go to the next one.' : '') + ' Still reading? It\'ll stay on your list.</p>' +
+        '<p class="readbar-note" id="readnote">' + (lsGet('vwp.readnote') ? '' : 'This tells the studio you\'ve read it.' + (more ? ' Then you\'ll go to the next one.' : '') + ' Still reading? It\'ll stay on your list.') + '</p>' +
       '</div></div>';
     } else {
       foot = '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row">' + backBtn +
@@ -1107,6 +1101,7 @@
       var f = state.flow || (state.flow = { total: 1, done: 0, justRead: [] });
       f.justRead.push(p.id);
       f.done += 1;
+      lsSet('vwp.readnote', '1');
       saveLocalSnapshot();
       toast('Marked as read');
       // If they left the post while it was saving, just keep what they are looking at up to date.
@@ -1772,7 +1767,7 @@
         // Once the app is opened from its Home Screen icon there is nothing left to explain, so the row goes away.
         (isInstalled() ? '' : '<button class="switch-row" data-setsheet="install"><span class="switch-text"><span class="switch-label">Add the app to your Home Screen</span><span class="switch-hint">Opens like any other app. Takes a minute.</span></span>' + icon('chevron-right') + '</button>') +
       '</div>' +
-      '<button class="link-btn" data-tab="contact" style="margin-top:18px">' + icon('message-circle') + 'Something not working? Text the studio' + icon('chevron-right') + '</button>' +
+      '' +
       '<p class="fine who">Signed in as ' + esc(me.name) + ' \u00b7 ' + esc(ROLE_WORDS[me.role] || 'Team member') + (me.apprentice ? ', Apprentice' : '') + '</p>' +
       (lsGet('vwp.v') ? '<p class="fine ver">Version ' + esc(lsGet('vwp.v')) + '</p>' : '');
   }
@@ -2069,7 +2064,7 @@
     var list = state.resources.filter(function (r) { return (admin || r.url) && (!q || (r.title + ' ' + r.section + ' ' + (r.about || '') + ' ' + (r.words || '')).toLowerCase().indexOf(q) !== -1); });
     if (!list.length) {
       return '<div class="empty"><div class="bubble sm">' + icon(q ? 'search' : 'layout-grid') + '</div><div class="calm-title">' + (q ? 'Nothing matches' : 'No resources yet') + '</div>' +
-        '<div class="calm-sub">' + (q ? 'Try a shorter word, or ask the studio where it lives.' : 'Forms, documents, and links will show up here.') + '</div>' + (q ? '<button class="btn btn-outline sm" data-res-clear="1">Show everything</button><button class="link-btn" data-tab="contact" style="margin-top:6px">' + icon('message-circle') + 'Text the studio' + icon('chevron-right') + '</button>' : '') + '</div>';
+        '<div class="calm-sub">' + (q ? 'Try a shorter word, or ask the studio where it lives.' : 'Forms, documents, and links will show up here.') + '</div>' + (q ? '<button class="btn btn-outline sm" data-res-clear="1">Show everything</button>' : '') + '</div>';
     }
     var html = '';
     sections().forEach(function (sec) {

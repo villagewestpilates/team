@@ -73,15 +73,16 @@ const log = [];
 
   // 1. Home with things to read, then the whole read flow.
   let s = await session(fullSet());
-  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.todo');
+  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.post-card');
   await s.page.waitForTimeout(400);
-  check('home shows count', (await s.page.textContent('.todo-count')) === '3 unread updates', await s.page.textContent('.todo-count'));
-  check('home earliest due', (await s.page.textContent('.todo-sub')) === 'First one due Fri, Nov 27', await s.page.textContent('.todo-sub'));
+  check('home has no unread banner, just the three cards', !(await s.page.$('.todo')) && !(await s.page.$('[data-start]')) && (await s.page.$$('.post-card')).length === 3);
+  check('home earliest due comes first', (await s.page.textContent('.post-card .card-title')).startsWith('Text the studio'));
   check('bulletins badge', (await s.page.textContent('.tab .count')) === '3');
   check('home no side scroll', await noSideScroll(s.page));
   await shot(s.page, '01-home'); await s.page.screenshot({ path: path.join(OUT, '01-home-full.png'), fullPage: true });
 
-  await s.page.click('[data-start]'); await s.page.waitForSelector('#markread'); await s.page.waitForTimeout(450);
+  await s.page.click('.post-card [data-open]'); await s.page.waitForSelector('#markread'); await s.page.waitForTimeout(450);
+  check('reading note shows on the first post', (await s.page.textContent('#readnote')).startsWith('This tells the studio'));
   check('start opens earliest due', (await s.page.textContent('.post-title')).startsWith('Text the studio'));
   check('progress 1 of 3', (await s.page.textContent('.progress-text')) === '1 of 3 to read');
   check('opening did not mark read', !s.calls.includes('markRead'));
@@ -91,6 +92,7 @@ const log = [];
   await shot(s.page, '02-post');
   await s.page.click('#markread'); await s.page.waitForTimeout(900);
   check('slides to next unread', (await s.page.textContent('.progress-text')) === '2 of 3 to read', await s.page.textContent('.progress-text'));
+  check('reading note is gone after the first post', (await s.page.textContent('#readnote')) === '' && !(await s.page.isVisible('#readnote')));
   check('long title post, custom button', (await s.page.textContent('#markread')).includes('read the full policy'));
   check('long post no side scroll', await noSideScroll(s.page));
   await shot(s.page, '04-long-post-top');
@@ -111,7 +113,8 @@ const log = [];
   check('badge gone', !(await s.page.$('.tab .count')));
   await shot(s.page, '07-home-calm');
   // Reread and back button
-  await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row'); await s.page.click('.post-row:has(.row-read)'); await s.page.waitForSelector('.read-done'); await s.page.waitForTimeout(400);
+  await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row'); check('read posts in Bulletins carry no Read checkmark', !(await s.page.$('.row-read')) && !(await s.page.textContent('.post-row')).includes('Read'));
+  await s.page.click('.post-row'); await s.page.waitForSelector('.read-done'); await s.page.waitForTimeout(400);
   check('read post has no Mark as read button', !(await s.page.$('#markread')));
   await shot(s.page, '08-reread');
   await s.page.goBack(); await s.page.waitForSelector('#search');
@@ -121,7 +124,7 @@ const log = [];
 
   // 2. Bulletins: filters and search.
   s = await session(fullSet());
-  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.todo');
+  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.post-card');
   await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('#search'); await s.page.waitForTimeout(300);
   check('bulletins pinned first, in their own group', (await s.page.textContent('.pin-group')).includes('Holiday open house') && (await s.page.textContent('.pin-label')).trim() === 'Pinned');
   check('Bulletins is one compact list: unread rows carry a coral tag', (await s.page.$$('#list .post-card')).length === 0 && (await s.page.$$('#list .post-row .pill-coral')).length === 3);
@@ -150,7 +153,7 @@ const log = [];
   await s.page.click('[data-open]'); await s.page.waitForSelector('#markread'); await s.page.click('#markread');
   await s.page.waitForTimeout(1500);
   await shot(s.page, '11-save-failed');
-  check('failed save: still on the post, button back', !!(await s.page.$('#markread:not([disabled])')) && (await s.page.textContent('.progress-text')) === '1 of 1 to read', await s.page.evaluate(() => document.body.innerText.slice(0, 60)));
+  check('failed save: still on the post, button back', !!(await s.page.$('#markread:not([disabled])')) && !(await s.page.$('.progress')), await s.page.evaluate(() => document.body.innerText.slice(0, 60)));
   check('failed save: the reason shows at the button', await s.page.$eval('#readnote', n => n.classList.contains('err') && n.getAttribute('role') === 'alert' && n.textContent.includes('isn\'t marked as read yet')));
   await s.page.click('[data-back]'); await s.page.waitForTimeout(400);
   check('failed save: post is still unread on Home', !!(await s.page.$('.post-card')));
@@ -186,14 +189,14 @@ const log = [];
   // 5. Slow connection shows placeholders, second visit paints from memory at once.
   s = await session(fullSet(), { delay: 2500 });
   await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.sk'); await shot(s.page, '13-loading');
-  await s.page.waitForSelector('.todo');
-  const t0 = Date.now(); await s.page.reload(); await s.page.waitForSelector('.todo'); const ms = Date.now() - t0;
+  await s.page.waitForSelector('.post-card');
+  const t0 = Date.now(); await s.page.reload(); await s.page.waitForSelector('.post-card'); const ms = Date.now() - t0;
   check('second visit shows instantly from memory', ms < 1500, ms + ' ms with a 2.5 s server');
   await s.ctx.close();
 
   // 5b. An icon saved while on another tab still opens on Home.
   s = await session(fullSet());
-  await s.page.goto(base + '?k=' + K + '#/contact'); await s.page.waitForSelector('.todo');
+  await s.page.goto(base + '?k=' + K + '#/contact'); await s.page.waitForSelector('.post-card');
   check('opening the app always starts on Home', (await s.page.textContent('.tab.on')).trim() === 'Home' && s.page.url().endsWith('#/home'), s.page.url().slice(-20));
   await s.ctx.close();
 
@@ -201,7 +204,7 @@ const log = [];
   s = await session(fullSet(), { width: 320, role: 'admin' });
   await s.page.goto(base + '?k=' + K + '&p=b'); await s.page.waitForSelector('#markread'); await s.page.waitForTimeout(400);
   check('email link opens that post', (await s.page.textContent('.post-title')).startsWith('CPR/AED'));
-  await s.page.click('[data-back]'); await s.page.waitForSelector('.todo'); await s.page.waitForTimeout(300);
+  await s.page.click('[data-back]'); await s.page.waitForSelector('.post-card'); await s.page.waitForTimeout(300);
   check('320px home no side scroll', await noSideScroll(s.page));
   check('admin has 5 tabs', (await s.page.$$('.tab')).length === 5);
   await shot(s.page, '14-narrow-home');

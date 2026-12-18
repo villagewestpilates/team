@@ -104,7 +104,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   await page.screenshot({ path: require('path').join(OUT, '06-review-with-schedule.png') });
   await page.tap('[data-sheet=\"close\"]'); await page.tap('[data-when=\"later\"]'); await page.waitForSelector('#f-when'); await page.waitForTimeout(300);
   check('Schedule it shows the date and time, text kept', (await page.inputValue('#f-title')) === 'From review' && !!(await page.$('#f-when')) && (await page.textContent('[data-submit]')) === 'Review and schedule');
-  await page.tap('[data-back]'); await page.waitForSelector('.todo, .calm, #search'); await page.evaluate(() => localStorage.removeItem('vwp.draft'));
+  await page.tap('[data-back]'); await page.waitForSelector('.post-card, .calm, #search'); await page.evaluate(() => localStorage.removeItem('vwp.draft'));
   await page.tap('[data-tab=\"bulletins\"]'); await page.waitForSelector('.pending-row');
   // --- Post a scheduled one now ---
   await page.tap('.pending-row'); await page.waitForSelector('#f-title');

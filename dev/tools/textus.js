@@ -81,6 +81,10 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
   }
   page = await open(people, false, 390, null, [tools[0], tools[2]]);
   check('only one daily tool: one button, the handbook is not mistaken for it', (await page.$$('.quick .quick-btn')).length === 1);
+  await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]');
+  check('Settings has no Text the studio link (the Contact tab covers it)', !(await page.$('.screen [data-tab="contact"]')) && !(await page.textContent('.screen')).includes('Something not working'));
+  await page.click('[data-tab="resources"]'); await page.waitForSelector('#res-search'); await page.fill('#res-search', 'zzzz'); await page.waitForSelector('[data-res-clear]');
+  check('Resources search with no results: the sentence and Show everything, no extra text link', (await page.textContent('#res-list')).includes('ask the studio where it lives') && !(await page.$('#res-list [data-tab="contact"]')));
   await page.context().close();
 
   console.log(log.join('\n')); await browser.close(); server.close();
