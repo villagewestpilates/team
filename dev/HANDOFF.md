@@ -96,7 +96,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
 
-As of 2026-12-18, 660 checks pass (browser 440, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-18, 666 checks pass (browser 446, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -185,5 +185,14 @@ Round two, approved by the owner and live as version 58 (2026-12-18):
 - Two daily buttons at the top of Home, built by `quickTools()` from the person's own Resources: Studio Today (the entry the server marks `screen: 'today'`) and Open and close (the first linked resource whose title holds both "open" and "clos"). A button only shows when that resource is visible to the person. If the resource is renamed so it no longer matches, the button quietly disappears; nothing is hard-coded.
 - New post shows on Bulletins only, not on Home.
 - Contact leaves out the signed-in person's own entry (matched on their name or first name). Admins in Edit mode still see theirs so they can change it. The studio line is never hidden.
+
+Simpler Settings, asked for by the owner and live as version 59 (2026-12-18). The rule the owner set: a card that carries its own title gets no heading above it, and anything that takes more than one line of controls is a row you tap into.
+
+- Edit mode and Notifications are each one switch with a title and a description, no heading above.
+- Text size is one row showing the current size; tapping it opens the picker in a sheet.
+- "Keep the app handy" is gone. In its place is a row, "Add the app to your Home Screen", that opens the steps in a sheet. The row is hidden once the app is running from its Home Screen icon (`isInstalled()`).
+- Team buttons that save to the server (Deactivate, Reactivate and the rest that go through `teamCall`) dim and show a spinner while they work.
+
+Test people: the server hides anyone flagged `IsTest` from the Team screen, the read counts and email. That is why the owner cannot see or reactivate the Test Person in the app. Test people can only be created or switched on in the data Sheet, which needs the owner's yes.
 
 Still an idea, not approved: tappable open and close checklists.

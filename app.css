@@ -808,3 +808,15 @@ html { background: var(--bg); }
 .st-none { background: #fff; border: 1px solid var(--st-line); border-radius: 12px; padding: 16px; margin: 12px 0 0; }
 .st-note { background: #fff; border: 1px solid var(--st-line); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 16px 0 0; }
 .st-note a { color: var(--green); font-weight: 600; }
+
+/* A Team button that is saving: dimmed, with a small spinner, so a slow save never looks like a missed tap. */
+button.is-busy { opacity: .7; pointer-events: none; }
+button.is-busy::after { content: ""; display: inline-block; width: 16px; height: 16px; margin-left: 10px; vertical-align: -3px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
+@media (prefers-reduced-motion: reduce) { button.is-busy::after { animation-duration: 2.4s; } }
+
+/* Settings cards that carry their own title, so they need no heading above them. */
+.set-group { margin-top: 14px; }
+.page-title + .set-group, .set-tabs + .set-group { margin-top: 22px; }
+.set-val { color: var(--muted); font-size: 15px; flex: none; }
+.switch-row > svg.ic:last-child { color: var(--muted); width: 20px; height: 20px; flex: none; }
+.set-val + svg.ic { margin-left: -8px; }

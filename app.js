@@ -292,8 +292,16 @@
     '</button>';
   }
 
+  var SIZE_WORDS = { standard: 'Standard', large: 'Large', largest: 'Largest' };
+  function curSize() { return SIZES[lsGet(SIZE_KEY)] ? lsGet(SIZE_KEY) : 'standard'; }
+  function isInstalled() { return window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
+  function setSheet(which) {
+    if (which === 'size') return sheet('<h2>Text size</h2><p>Makes everything in the app bigger. It only changes this phone.</p>' + textSizeControl() + '<button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
+    sheet('<h2>Add the app to your Home Screen</h2><p><b>iPhone:</b> open your link in Safari, tap the Share button, then "Add to Home Screen."</p>' +
+      '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the three dots, then "Add to Home screen."</p><button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
+  }
   function textSizeControl() {
-    var cur = SIZES[lsGet(SIZE_KEY)] ? lsGet(SIZE_KEY) : 'standard';
+    var cur = curSize();
     return '<div class="textsize"><div class="seg-group">' +
       [['standard', 'Standard', 15], ['large', 'Large', 18], ['largest', 'Largest', 21]].map(function (x) {
         return '<button class="seg-btn' + (cur === x[0] ? ' on' : '') + '" data-size="' + x[0] + '" aria-pressed="' + (cur === x[0]) + '"><b style="font-size:' + x[2] + 'px">A</b>' + x[1] + '</button>';
@@ -1702,18 +1710,18 @@
   }
   function pushSection() {
     var s = pushSupport(), body;
-    if (s === 'needs-home') body = '<div class="card"><p>To get notifications on an iPhone, open the app from its Home Screen icon. How to add it is just below.</p></div>';
-    else if (s === 'none') body = '<div class="card"><p>This browser can\'t show notifications from the app.</p></div>';
-    else if (s === 'blocked') body = '<div class="card"><p>Notifications are blocked for this app on this phone. To allow them, open your phone\'s Settings, tap Notifications, then VW Team.</p></div>';
+    if (s === 'needs-home') body = '<div class="card set-group"><p>To get notifications on an iPhone, open the app from its Home Screen icon. How to add it is just below.</p></div>';
+    else if (s === 'none') body = '<div class="card set-group"><p>This browser can\'t show notifications from the app.</p></div>';
+    else if (s === 'blocked') body = '<div class="card set-group"><p>Notifications are blocked for this app on this phone. To allow them, open your phone\'s Settings, tap Notifications, then VW Team.</p></div>';
     else {
       checkPush();
       var busy = push.busy, shown = busy ? busy === 'on' : push.on;   // the knob moves the moment it's tapped, and pulses until it's really done
-      body = '<div class="group" style="margin-top:0"><button class="switch-row' + (busy ? ' working' : '') + '" role="switch" aria-checked="' + !!push.on + '"' + (busy ? ' aria-busy="true"' : '') + ' data-pushtoggle="1">' +
-        '<span class="switch-text"><span class="switch-label">' + (push.on ? 'Notifications are on' : 'Turn on notifications') + '</span><span class="switch-hint" aria-live="polite">' +
+      body = '<div class="group set-group"><button class="switch-row' + (busy ? ' working' : '') + '" role="switch" aria-checked="' + !!push.on + '"' + (busy ? ' aria-busy="true"' : '') + ' data-pushtoggle="1">' +
+        '<span class="switch-text"><span class="switch-label">' + 'Notifications' + '</span><span class="switch-hint" aria-live="polite">' +
         (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : push.on ? 'This phone gets an alert when the studio posts something for you.' : 'Get an alert on this phone when the studio posts something for you. Until then, you get an email.') + '</span></span>' +
         '<span class="switch' + (shown ? ' on' : '') + '"><span></span></span></button></div>';
     }
-    return '<h2 class="section-label"' + (hasTools() ? '' : ' style="margin-top:4px"') + '>Notifications</h2>' + body;
+    return body;
   }
   function pushReg() { return navigator.serviceWorker.getRegistration('./'); }
   function redrawSettings() { if (state.view === 'tab' && state.tab === 'team') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
@@ -1757,10 +1765,11 @@
   function mySettings() {
     var me = state.me;
     return pushSection() +
-      '<h2 class="section-label">Text size on this phone</h2>' + textSizeControl() +
-      '<p class="fine" style="margin-top:10px">Makes everything in the app bigger. It only changes this phone.</p>' +
-      '<h2 class="section-label">Keep the app handy</h2><div class="card"><p><b>iPhone:</b> open your link in Safari, tap the Share button, then "Add to Home Screen."</p>' +
-      '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the three dots, then "Add to Home screen."</p></div>' +
+      '<div class="group set-group">' +
+        '<button class="switch-row" data-setsheet="size"><span class="switch-text"><span class="switch-label">Text size</span></span><span class="set-val">' + SIZE_WORDS[curSize()] + '</span>' + icon('chevron-right') + '</button>' +
+        // Once the app is opened from its Home Screen icon there is nothing left to explain, so the row goes away.
+        (isInstalled() ? '' : '<button class="switch-row" data-setsheet="install"><span class="switch-text"><span class="switch-label">Add the app to your Home Screen</span><span class="switch-hint">Opens like any other app. Takes a minute.</span></span>' + icon('chevron-right') + '</button>') +
+      '</div>' +
       '<h2 class="section-label">You</h2><div class="card"><div class="rows" style="margin-top:0">' +
         '<div class="row"><span class="muted">Signed in as</span><b>' + esc(me.name) + '</b></div>' +
         '<div class="row"><span class="muted">Role</span><b>' + esc(ROLE_WORDS[me.role] || 'Team member') + (me.apprentice ? ', Apprentice' : '') + '</b></div></div></div>' +
@@ -1775,8 +1784,8 @@
     var head = '<div class="screen"><h1 class="page-title">Settings</h1>';
     if (isAdmin) head += '<div class="seg-group set-tabs"><button class="seg-btn' + (state.setTab !== 'team' ? ' on' : '') + '" data-settab="me" aria-pressed="' + (state.setTab !== 'team') + '">My settings</button><button class="seg-btn' + (state.setTab === 'team' ? ' on' : '') + '" data-settab="team" aria-pressed="' + (state.setTab === 'team') + '">Team</button></div>';
     if (state.setTab !== 'team') {
-      if (hasTools()) head += '<h2 class="section-label"' + (isAdmin ? '' : ' style="margin-top:4px"') + '>Edit mode</h2><div class="group" style="margin-top:0">' +
-        toggle('edit', editing(), 'Show editing tools', 'Turns on the pencils for Resources and Contact, and read counts. Posting works either way.').replace('data-toggle="edit"', 'data-editmode="1"') + '</div>';
+      if (hasTools()) head += '<div class="group set-group">' +
+        toggle('edit', editing(), 'Edit mode', 'Turns on the pencils for Resources and Contact, and read counts. Posting works either way.').replace('data-toggle="edit"', 'data-editmode="1"') + '</div>';
       return head + mySettings() + '</div>';
     }
     if (!t) { loadTeam(); return head + '<div class="sk" style="height:56px;border-radius:16px;margin-top:22px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:26px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:10px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:10px"></div></div>'; }
@@ -1795,8 +1804,7 @@
       '<button class="btn btn-primary" data-person-add="1">' + icon('plus') + 'Add team member</button>' +
       '<h2 class="section-label">On the team <span class="n">' + on.length + '</span></h2><div class="rows-list">' + on.map(row).join('') + '</div>' +
       (off.length ? '<h2 class="section-label">Deactivated <span class="n">' + off.length + '</span></h2><div class="rows-list">' + off.map(row).join('') + '</div>' : '') +
-      '<h2 class="section-label">App settings</h2>' +
-      '<div class="group" style="margin-top:0">' + toggle('beta', state.settings.beta, 'Show the Beta tag', 'The small tag above the logo on Home.').replace('data-toggle="beta"', 'data-setting="Beta"') + '</div>' +
+      '<div class="group set-group" style="margin-top:26px">' + toggle('beta', state.settings.beta, 'Show the Beta tag', 'The small tag above the logo on Home.').replace('data-toggle="beta"', 'data-setting="Beta"') + '</div>' +
       emailControl(t) +
       '<h2 class="section-label">Categories</h2><div class="rows-list">' + cats + '</div>' +
       '<button class="link-btn" data-cat-open="">' + icon('plus') + 'Add a category</button>' +
@@ -1880,16 +1888,22 @@
   }
 
   var teamBusy = false;
+  // The button that was just tapped, so a slow save can show it is working.
+  var lastTap = null;
+  document.addEventListener('click', function (e) { lastTap = e.target.closest ? e.target.closest('button') : null; }, true);
   function teamCall(action, data, then) {
     if (teamBusy) return; teamBusy = true;
+    var b = lastTap && document.contains(lastTap) ? lastTap : null;
+    if (b) { b.classList.add('is-busy'); b.setAttribute('aria-busy', 'true'); }
+    var idle = function () { teamBusy = false; if (b) { b.classList.remove('is-busy'); b.removeAttribute('aria-busy'); } };
     api(action, data).then(function (res) {
-      teamBusy = false;
+      idle();
       if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t work. Try again.');
       applyTeam(res);
       if (state.view === 'tab' && state.tab === 'team') { var y = window.scrollY; render(); window.scrollTo(0, y); }
       then(res);
       refresh(); // keeps the people list for posting in step
-    }).catch(function () { teamBusy = false; toast('That didn\'t work. Check your connection and try again.'); });
+    }).catch(function () { idle(); toast('That didn\'t work. Check your connection and try again.'); });
   }
 
   var emailingLink = false;
@@ -1948,7 +1962,7 @@
   }
 
   function stage4Click(e) {
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -1969,7 +1983,13 @@
       t.setAttribute('aria-checked', state.contactForm[cfk]); t.querySelector('.switch').classList.toggle('on', state.contactForm[cfk]);
       return true;
     }
-    if (t.hasAttribute('data-size')) { lsSet(SIZE_KEY, t.getAttribute('data-size')); applySize(); render(); toast('Text size saved for this phone'); return true; }
+    if (t.hasAttribute('data-setsheet')) { setSheet(t.getAttribute('data-setsheet')); return true; }
+    if (t.hasAttribute('data-size')) {
+      lsSet(SIZE_KEY, t.getAttribute('data-size')); applySize(); render();
+      // The picker sits in a sheet above the screen, so its buttons are updated in place and keep focus.
+      [].forEach.call(document.querySelectorAll('.sheet [data-size]'), function (b) { var on = b === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      return true;
+    }
     if (t.hasAttribute('data-emailmode')) {
       var em = t.getAttribute('data-emailmode');
       if (em === (state.team && state.team.emailMode)) return true;
