@@ -64,7 +64,7 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-main'); await pg.waitForTimeout(300);
   const hrefs = await pg.$$eval('.screen a[href^="sms:"]', e => e.map(a => a.getAttribute('href') + '|' + a.target));
   check('four Text buttons with sms links in new tabs, studio first', hrefs.join(',') === 'sms:+14435550100|_blank,sms:+14435550101|_blank,sms:+14435550102|_blank,sms:+12145550103|_blank', hrefs.join(','));
-  check('studio is the big one, number shown plainly', (await pg.textContent('.contact-main-title')) === 'Text the studio' && (await pg.textContent('.contact-num')) === '(443) 555-0100');
+  check('studio is the big one, number shown plainly', !(await pg.$('.contact-main-title')) && (await pg.textContent('.contact-main a.btn-primary')).trim() === 'Text the studio' && (await pg.textContent('.contact-num')) === '(443) 555-0100');
   check('tap targets at least 44px', await pg.$$eval('.screen a[href^="sms:"], .screen a[href^="tel:"]', e => e.every(a => a.getBoundingClientRect().height >= 44)));
   check('it says what to reach each person about', (await pg.$$eval('.person-row', e => e.map(r => r.innerText.replace(/\n+/g, ' | ')))).find(t => t.startsWith('Bethany')).includes('Sub cover and schedule changes'));
   check('a Call button shows only where it is switched on', (await pg.$$eval('.screen a[href^="tel:"]', e => e.map(a => a.getAttribute('href')))).join() === 'tel:+14435550102');

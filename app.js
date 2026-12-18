@@ -91,12 +91,12 @@
     var a = new Date(dayKey(new Date()) + 'T00:00:00Z'), b = new Date(dayStr + 'T00:00:00Z');
     return Math.round((b - a) / 86400000);
   }
-  /** "Read by Fri" for the coming week, "Read by today", otherwise "Read by Nov 20". */
+  /** "Due by Fri" for the coming week, "Due today", otherwise "Due by Nov 20". The owner found "Read by" confusing. */
   function readByText(dayStr) {
     var n = daysFromToday(dayStr);
-    if (n === 0) return 'Read by today';
-    if (n > 0 && n < 7) return 'Read by ' + fmt(dayStr, { weekday: 'short' });
-    return 'Read by ' + fmt(dayStr, { month: 'short', day: 'numeric' });
+    if (n === 0) return 'Due today';
+    if (n > 0 && n < 7) return 'Due by ' + fmt(dayStr, { weekday: 'short' });
+    return 'Due by ' + fmt(dayStr, { month: 'short', day: 'numeric' });
   }
   function readWhen(iso) {
     if (!iso) return 'Read';
@@ -296,6 +296,8 @@
   function curSize() { return SIZES[lsGet(SIZE_KEY)] ? lsGet(SIZE_KEY) : 'standard'; }
   function isInstalled() { return window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
   function setSheet(which) {
+    if (which === 'email') return sheet('<h2>Email and notifications</h2>' + emailControl(state.team) + '<button class="btn btn-ghost" data-sheet="close" style="margin-top:10px">Done</button>');
+    if (which === 'cats') return sheet('<h2>Categories</h2><div class="rows-list" style="margin-top:10px">' + (state.catRows || '') + '</div><button class="link-btn" data-cat-open="">' + icon('plus') + 'Add a category</button><button class="btn btn-ghost" data-sheet="close">Done</button>');
     if (which === 'size') return sheet('<h2>Text size</h2><p>Makes everything in the app bigger. It only changes this phone.</p>' + textSizeControl() + '<button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
     sheet('<h2>Add the app to your Home Screen</h2><p><b>iPhone:</b> open your link in Safari, tap the Share button, then "Add to Home Screen."</p>' +
       '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the three dots, then "Add to Home screen."</p><button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
@@ -335,7 +337,7 @@
         '<div class="todo-sub">' + (due ? 'First one due ' + fullDate(due) : 'Takes about a minute each') + '</div></div>' +
         '<button class="btn-start" data-start="1">Read updates</button>' +
       '</section>';
-      html += '<h2 class="section-label">To read</h2>' + unread.map(unreadCard).join('');
+      html += unread.map(unreadCard).join('');
     } else if (!state.posts.length) {
       html += '<section class="calm"><div class="bubble sm">' + icon('newspaper') + '</div>' +
         '<div><div class="calm-title">Nothing posted yet</div>' +
@@ -1350,7 +1352,7 @@
         '<input class="input" type="datetime-local" id="f-when" data-f="publishLocal" min="' + localInput(new Date().toISOString()) + '" value="' + esc(d.publishLocal) + '" aria-label="Date and time to post">' +
         '<p class="fine" style="margin-top:6px">Studio time (Eastern).</p></div>' : '') +
 
-      '<label class="lbl" for="f-readby">Read by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
+      '<label class="lbl" for="f-readby">Due by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
       '<p class="fine" style="margin-top:6px">Everyone taps Mark as read, and you can see who has.</p>' +
 
       '<button class="more-btn" data-more="1" aria-expanded="' + !!d.more + '">' + (d.more ? 'Fewer options' : 'More options') + icon(d.more ? 'chevron-left' : 'chevron-right') + '</button>' +
@@ -1475,8 +1477,8 @@
     if (!d.title.trim()) { toast('Add a title'); return focusField('f-title'); }
     if (!d.body.trim()) { toast('Add the post text'); return focusField('f-body'); }
     var was = byId(d.id), fresh = notOutYet(d) || !was || was.readBy !== d.readBy;
-    if (notOutYet(d) && !d.readBy) { toast('Pick a read-by date'); return focusField('f-readby'); }
-    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The read-by date has already passed. Pick a new date.'); return focusField('f-readby'); }
+    if (notOutYet(d) && !d.readBy) { toast('Pick a due date'); return focusField('f-readby'); }
+    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The due date has already passed. Pick a new date.'); return focusField('f-readby'); }
     if (d.audience === 'people' && !d.audienceIds.length) return toast('Pick at least one person');
     for (var i = 0; i < 2; i++) {
       var l = d.links[i];
@@ -1486,7 +1488,7 @@
     var later = notOutYet(d) && d.when === 'later';
     var whenIso = later ? studioToIso(d.publishLocal) : '';
     if (later && (!whenIso || new Date(whenIso).getTime() < Date.now() + 120000)) { toast('Pick a date and time in the future'); return focusField('f-when'); }
-    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The read-by date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
+    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The due date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
     var who = audienceWords(d);
     if (notOutYet(d)) {
       var lines = '<div class="sum"><span>Goes out</span><b>' + (later ? esc(whenFull(whenIso)) : 'Now') + '</b></div>' +
@@ -1770,10 +1772,8 @@
         // Once the app is opened from its Home Screen icon there is nothing left to explain, so the row goes away.
         (isInstalled() ? '' : '<button class="switch-row" data-setsheet="install"><span class="switch-text"><span class="switch-label">Add the app to your Home Screen</span><span class="switch-hint">Opens like any other app. Takes a minute.</span></span>' + icon('chevron-right') + '</button>') +
       '</div>' +
-      '<h2 class="section-label">You</h2><div class="card"><div class="rows" style="margin-top:0">' +
-        '<div class="row"><span class="muted">Signed in as</span><b>' + esc(me.name) + '</b></div>' +
-        '<div class="row"><span class="muted">Role</span><b>' + esc(ROLE_WORDS[me.role] || 'Team member') + (me.apprentice ? ', Apprentice' : '') + '</b></div></div></div>' +
-      '<button class="link-btn" data-tab="contact">' + icon('message-circle') + 'Something not working? Text the studio' + icon('chevron-right') + '</button>' +
+      '<button class="link-btn" data-tab="contact" style="margin-top:18px">' + icon('message-circle') + 'Something not working? Text the studio' + icon('chevron-right') + '</button>' +
+      '<p class="fine who">Signed in as ' + esc(me.name) + ' \u00b7 ' + esc(ROLE_WORDS[me.role] || 'Team member') + (me.apprentice ? ', Apprentice' : '') + '</p>' +
       (lsGet('vwp.v') ? '<p class="fine ver">Version ' + esc(lsGet('vwp.v')) + '</p>' : '');
   }
 
@@ -1800,14 +1800,15 @@
     var cats = t.categories.filter(function (c) { return !c.archived; }).map(function (c) {
       return '<button class="person-row tap" data-cat-open="' + esc(c.id) + '"><span class="dot" style="background:' + esc(c.color) + '"></span><span class="person-row-text"><span class="person-name">' + esc(c.name) + '</span></span>' + icon('pencil') + '</button>';
     }).join('');
+    state.catRows = cats;
     return head +
       '<button class="btn btn-primary" data-person-add="1">' + icon('plus') + 'Add team member</button>' +
       '<h2 class="section-label">On the team <span class="n">' + on.length + '</span></h2><div class="rows-list">' + on.map(row).join('') + '</div>' +
       (off.length ? '<h2 class="section-label">Deactivated <span class="n">' + off.length + '</span></h2><div class="rows-list">' + off.map(row).join('') + '</div>' : '') +
-      '<div class="group set-group" style="margin-top:26px">' + toggle('beta', state.settings.beta, 'Show the Beta tag', 'The small tag above the logo on Home.').replace('data-toggle="beta"', 'data-setting="Beta"') + '</div>' +
-      emailControl(t) +
-      '<h2 class="section-label">Categories</h2><div class="rows-list">' + cats + '</div>' +
-      '<button class="link-btn" data-cat-open="">' + icon('plus') + 'Add a category</button>' +
+      '<div class="group set-group" style="margin-top:26px">' + toggle('beta', state.settings.beta, 'Show the Beta tag', 'The small tag above the logo on Home.').replace('data-toggle="beta"', 'data-setting="Beta"') +
+        '<button class="switch-row" data-setsheet="email"><span class="switch-text"><span class="switch-label">Email and notifications</span></span><span class="set-val">' + MODE_WORDS[t.emailMode || 'off'] + '</span>' + icon('chevron-right') + '</button>' +
+        '<button class="switch-row" data-setsheet="cats"><span class="switch-text"><span class="switch-label">Categories</span></span><span class="set-val">' + t.categories.filter(function (c) { return !c.archived; }).length + '</span>' + icon('chevron-right') + '</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -1816,9 +1817,10 @@
     test: 'Every email goes only to the test address, marked as a test. A sample notification goes only to your own phone. The team gets nothing.',
     live: 'New posts, real changes, and nudges reach the team: a notification for people who turned them on, email for everyone else.'
   };
+  var MODE_WORDS = { off: 'Off', test: 'Test', live: 'Live' };
   function emailControl(t) {
     var m = t.emailMode || 'off';
-    return '<h2 class="section-label">Email and notifications</h2><div class="seg-group">' + [['off', 'Off'], ['test', 'Test'], ['live', 'Live']].map(function (x) {
+    return '<div class="seg-group" style="margin-top:14px">' + [['off', 'Off'], ['test', 'Test'], ['live', 'Live']].map(function (x) {
       return '<button class="seg-btn' + (m === x[0] ? ' on' : '') + '" data-emailmode="' + x[0] + '" aria-pressed="' + (m === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<p class="fine" style="margin-top:10px">' + MODE_HINT[m] + (m === 'test' && t.testEmail ? ' Test address: ' + esc(t.testEmail) + '.' : '') +
       (m !== 'off' && t.emailsLeftToday != null ? ' Google allows ' + t.emailsLeftToday + ' more emails today.' : '') + '</p>';
@@ -1996,7 +1998,7 @@
       if (em === 'live') {
         sheet('<h2>Turn on email and notifications to the team?</h2><p>From now on, new posts, real changes, and nudges will reach real team members, by phone notification or email. Nothing already posted gets sent.</p>' +
           '<button class="btn btn-primary" data-sheet="golive">Turn it on</button><button class="btn btn-ghost" data-sheet="close">Not yet</button>');
-      } else setEmailMode(em);
+      } else { closeSheet(); setEmailMode(em); }
       return true;
     }
     if (t.hasAttribute('data-res-edit')) return resForm(t.getAttribute('data-res-edit')), true;
@@ -2150,7 +2152,7 @@
     var pencil = function (c) { return admin ? '<button class="res-edit" data-contact-edit="' + state.contacts.indexOf(c) + '" aria-label="Edit ' + esc(c.name) + '">' + icon('pencil') + '</button>' : ''; };
     return '<div class="screen"><h1 class="page-title">Contact</h1>' +
       '<section class="contact-main"><div class="bubble sm">' + icon('message-circle') + '</div>' +
-        '<div class="contact-main-title">' + esc(first.label || 'Text the studio') + '</div><div class="contact-num">' + esc(fmtPhone(first.phone)) + '</div>' +
+        '<div class="contact-num">' + esc(fmtPhone(first.phone)) + '</div>' +
         '<p class="contact-note">' + esc(first.note || 'The fastest way to reach us. Use it for client updates, schedule questions, or anything that looks off.') + '</p>' +
         '<a class="btn btn-primary" href="sms:' + esc(first.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + esc(first.label || 'Text the studio') + '</a>' +
         (first.call ? '<a class="btn btn-outline" href="tel:' + esc(first.phone) + '" style="margin-top:10px">' + icon('phone') + 'Call the studio</a>' : '') +
