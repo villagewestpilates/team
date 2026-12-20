@@ -52,6 +52,8 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('the key lists only what is on the day', (await page.$$eval('.st-key div', (d) => d.map((x) => x.textContent).join('|'))) === 'Group class|Apparatus and Pilates + Play|Private');
   check('the note to text first uses the Contact number', (await page.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
   check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
+  await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
   { const n = new Date(Date.now() - 5 * 60000), hh = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(n)) % 24, mm = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', minute: '2-digit' }).format(n).padStart(2, '0');
     upd = label(day(0)) + ' ' + (hh % 12 || 12) + ':' + mm + (hh < 12 ? 'a' : 'p'); }
   await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
@@ -61,8 +63,6 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('a schedule three days old says it may be out of date', ((await page.textContent('.st-stale')) || '').startsWith('This schedule may be out of date'));
   upd = null;
   await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
-  check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
-  await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
   await page.tap('.st-tab >> nth=1'); await page.waitForTimeout(100);
   check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes this day') && !(await page.$('.st-status')));
   await page.tap('.st-tab >> nth=2'); await page.waitForTimeout(100);
