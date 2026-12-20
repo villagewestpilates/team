@@ -937,3 +937,31 @@ html, body { background: var(--bg); }
 .st-sw.st-d { background: var(--st-tint); }
 .st-scroll + .st-key, .st-back + .st-key { border-top: 0; }
 .st-scroll .st-head { padding-bottom: 8px; }
+/* Final refinements (2026-12-20 evening) */
+.st-day { font-size: 24px; }
+details.st-team > summary { list-style: none; cursor: pointer; }
+details.st-team > summary::-webkit-details-marker { display: none; }
+details.st-team > summary .st-team-n::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 10px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-3px); }
+details.st-team:not([open]) > summary .st-team-n::after { transform: rotate(-45deg); }
+.st-team-compact .st-team-h { padding-top: 10px; }
+.st-team-compact .st-team-h h3 { font-size: 18px; }
+.st-team-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.st-team-warn { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.st-info { font-size: 13px; color: var(--muted); }
+.st-info > summary { list-style: none; cursor: pointer; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; margin: -4px -6px 0 auto; }
+.st-info > summary::-webkit-details-marker { display: none; }
+.st-info > summary .ic { width: 18px; height: 18px; }
+.st-info[open] { flex-basis: 100%; }
+.st-info p { margin: 4px 0 0; line-height: 1.4; }
+.st-team-foot:has(.st-info[open]) { flex-wrap: wrap; }
+.st-blk-remote { border-left-style: dotted; border-left-color: #6F8596; }
+.st-past { opacity: .74; }
+.st-blk-past { opacity: .74; }
+.st-tm-end { min-height: 18px; padding-top: 0; font-size: 11.5px; color: #9A9083; }
+.st-head-sub { display: block; font-size: 10px; letter-spacing: .04em; text-transform: none; font-weight: 500; color: var(--muted); }
+.st-v.st-cell { border-left-style: dashed; background: transparent; }
+/* Three lanes on a phone: tighter padding and type so words like Jumpboard fit whole. */
+.st-grid-3 .st-cell { padding: 7px 7px 7px 8px; }
+.st-grid-3 .st-cell .st-t1 { font-size: 12.5px; }
+.st-grid-3 .st-cell .st-t2 { font-size: 12px; }
+.st-cell .st-t1, .st-cell .st-t2 { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }

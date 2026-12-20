@@ -36,5 +36,14 @@ const OLD = vm.runInContext('TODAY_OLD_PAGE', w.ctx);
 w.tables.Resources.push({ ResourceId: 'r1', Title: 'Studio Today', Url: OLD + 'exec', Section: 'Forms and tools', Audience: 'everyone', SortOrder: 1 }, { ResourceId: 'r2', Title: 'Handbook', Url: 'https://example.com/h', Section: 'Forms and tools', Audience: 'everyone', SortOrder: 2 });
 const res = w.call(molly, { action: 'boot', quiet: true }).resources;
 ok('the Resources entry for the old page is marked to open in the app, and only that one', res[0].screen === 'today' && res[1].screen === undefined, JSON.stringify(res.map((x) => x.screen)));
+// Studio management flag for Today's Team: Arketa role only, linked by staff id, unknown means no.
+const MG = vm.runInContext('ARKETA_MANAGEMENT', w.ctx), LEAD = Object.keys(MG).find((k) => k !== 'admin' && k !== 'manager');
+const mgr = (extra) => w.call(w.person('M' + Math.random().toString(36).slice(2, 8), 'member', false, extra), { action: 'boot', quiet: true }).me.manager;
+ok('an Arketa admin linked by staff id is management', mgr({ ArketaStaffId: 's1', ArketaRole: 'admin' }) === true);
+ok('the Lead Instructor role is management', mgr({ ArketaStaffId: 's2', ArketaRole: LEAD }) === true && !!LEAD);
+ok('any other role is not management', mgr({ ArketaStaffId: 's3', ArketaRole: 'instructor_role' }) === false && mgr({ ArketaStaffId: 's4', ArketaRole: 'apprentice_role' }) === false);
+ok('an unknown role, or a role without a staff id, is not management', mgr({ ArketaStaffId: 's5', ArketaRole: 'nobody' }) === false && mgr({ ArketaRole: 'admin' }) === false);
+ok('app admin or posting rights alone are not management', w.call(adam, { action: 'boot', quiet: true }).me.manager === false);
+
 const fail = out.filter((l) => l.startsWith('FAIL'));
 console.log(out.join('\n')); console.log('today ' + (out.length - fail.length) + ' passed, ' + fail.length + ' failed');

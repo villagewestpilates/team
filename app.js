@@ -859,31 +859,43 @@
   // It used to be its own Google page, which would not open on a phone signed in to more than one Google account.
   var ST_DOWN = ['apparatus', 'play', 'meeting'], ST_PRIV = ['private', 'duet', 'virtual'];
   var stSel = '', stTimer = null, stTicks = 0, stPlaced = '';
-  /** Who gets the team list. A display choice only: everything in it is already on the schedule everyone gets. The server flag comes later. */
-  function stManager() { var me = state.me || {}; return me.role === 'admin' || me.manager === true; }
-  /** One row per person for the day: shifts from the shift calendar, then what they teach from Arketa. Scheduled times only, never presence. */
-  function stTeam(day, S, shifts, now) {
+  /** Management (Arketa Admin, Manager or Lead Instructor) gets the full team list, open. The server sets this flag from the person's Arketa role; anyone else gets shifts only. */
+  function stManager() { return !!(state.me && state.me.manager === true); }
+  function stDayTitle(ds) { try { return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ds + 'T12:00:00Z')); } catch (e) { return ds; } }
+  function stInfo(text) {
+    var d = stEl('details', 'st-info'), s = stEl('summary');
+    s.setAttribute('aria-label', 'About this'); s.innerHTML = icon('info');
+    d.appendChild(s); d.appendChild(stEl('p', '', text)); return d;
+  }
+  /** One row per person: shifts from the shift calendar, then what they teach from Arketa. Scheduled times only, never presence. */
+  function stTeam(day, S, shifts, now, isToday, full) {
     var people = {}, add = function (who, blk) { who = String(who || '').trim(); if (!who) return; (people[who] = people[who] || []).push(blk); };
-    shifts.forEach(function (x) { add(x.who, { a: stMin(x.start), b: stMin(x.end), what: 'Shift', shift: true }); });
-    (day.practice || []).forEach(function (x) { if (x && x.who && x.start && x.end) add(x.who, { a: stMin(x.start), b: stMin(x.end), what: 'Practice (planned)', planned: true }); });
-    S.forEach(function (s) {
-      if (!s.instructor) return;
-      var what = ({ private: 'Private', duet: 'Duet', virtual: 'Virtual private', meeting: 'Apprentice meeting' })[s.kind] || String(s.name || 'Class');
-      add(s.instructor, { a: s.a, b: s.b, what: what + (s.sub ? ' (sub)' : ''), virtual: s.kind === 'virtual' });
-    });
+    shifts.forEach(function (x) { add(x.who, { a: stMin(x.start), b: stMin(x.end), what: x.remote ? 'Remote' : 'Shift', kind: x.remote ? 'remote' : 'shift' }); });
+    if (full) {
+      (day.practice || []).forEach(function (x) { if (x && x.who && x.start && x.end) add(x.who, { a: stMin(x.start), b: stMin(x.end), what: 'Practice (planned)', kind: 'planned' }); });
+      S.forEach(function (s) {
+        if (!s.instructor) return;
+        var what = ({ private: 'Private', duet: 'Duet', virtual: 'Virtual private', meeting: 'Apprentice meeting' })[s.kind] || String(s.name || 'Class');
+        add(s.instructor, { a: s.a, b: s.b, what: what + (s.sub ? ' (sub)' : ''), kind: s.kind === 'virtual' ? 'virtual' : 'teach' });
+      });
+    }
     var rows = Object.keys(people).map(function (who) {
-      var bl = people[who].sort(function (x, y) { return x.a - y.a; }), out = [], cur = null;
+      var bl = people[who].sort(function (x, y) { return x.a - y.a || x.b - y.b; }), out = [], cur = null;
       bl.forEach(function (x) {
-        // Back-to-back sessions (10 minutes or less apart) read as one block; real gaps stay split. Shifts, planned practice and virtual stay their own blocks.
-        var solo = x.shift || x.planned || x.virtual;
-        if (cur && !solo && !cur.solo && x.a - cur.b <= 10) { cur.b = Math.max(cur.b, x.b); cur.what.push(x.what); return; }
-        cur = { a: x.a, b: x.b, what: [x.what], solo: solo, kind: x.shift ? 'shift' : x.planned ? 'planned' : x.virtual ? 'virtual' : 'teach' }; out.push(cur);
+        // Back-to-back teaching (10 minutes or less apart) reads as one block; real gaps stay split. Shifts, remote, planned and virtual stay their own blocks.
+        if (cur && x.kind === 'teach' && cur.kind === 'teach' && x.a - cur.b <= 10) { cur.b = Math.max(cur.b, x.b); cur.what.push(x.what); return; }
+        cur = { a: x.a, b: x.b, what: [x.what], kind: x.kind }; out.push(cur);
       });
       return { who: who, first: out[0].a, blocks: out };
     }).sort(function (x, y) { return x.first - y.first || (x.who < y.who ? -1 : 1); });
-    var box = stEl('section', 'st-team');
-    var h = stEl('div', 'st-team-h'); h.appendChild(stEl('h3', '', 'Who is scheduled')); h.appendChild(stEl('span', '', rows.length ? String(rows.length) : '')); box.appendChild(h);
-    if (!rows.length) box.appendChild(stEl('p', 'st-team-none', 'Nobody is scheduled this day.'));
+    if (!full && !rows.length) return null;
+    var box = full ? stEl('details', 'st-team') : stEl('section', 'st-team st-team-compact');
+    if (full) box.open = true;
+    var h = stEl(full ? 'summary' : 'div', 'st-team-h');
+    h.appendChild(stEl('h3', '', full ? (isToday ? 'Today\u2019s Team' : stDayTitle(day.date).split(',')[0] + '\u2019s Team') : 'On shift'));
+    if (full) h.appendChild(stEl('span', 'st-team-n', rows.length ? String(rows.length) : ''));
+    box.appendChild(h);
+    if (full && !rows.length) box.appendChild(stEl('p', 'st-team-none', 'Nobody is scheduled this day.'));
     rows.forEach(function (r) {
       var row = stEl('div', 'st-team-row');
       row.appendChild(stEl('span', 'st-team-who', r.who));
@@ -897,11 +909,13 @@
       row.appendChild(bl);
       box.appendChild(row);
     });
-    var gaps = ['Scheduled times, not who is in the building.'];
-    if (!shifts.length) gaps.push('No desk or management shifts on the shift calendar for this day.');
-    else gaps.push('Shifts come from the shift calendar; other non-teaching time is not in the schedule yet.');
-    if (!day.practice) gaps.push('Apprentice practice notices are not in the schedule yet.');
-    box.appendChild(stEl('p', 'st-team-note', gaps.join(' ')));
+    if (full) {
+      // Missing data stays visible; the background goes behind the info icon.
+      var foot = stEl('div', 'st-team-foot');
+      foot.appendChild(stEl('p', 'st-team-warn', shifts.length ? 'Scheduled, not confirmed in the studio.' : 'No shifts on the shift calendar for this day.'));
+      foot.appendChild(stInfo('Teaching times come from Arketa. Shifts come from the shift calendar. Other non-teaching time, sub requests and apprentice practice notices are not in the schedule yet.'));
+      box.appendChild(foot);
+    }
     return box;
   }
   function loadToday(quiet) {
@@ -958,7 +972,6 @@
   }
   function stKind(k) { return ({ group: 'g', apparatus: 'a', play: 'a', private: 'p', duet: 'd', virtual: 'v', meeting: 'm' })[k] || 'g'; }
   function stEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-  var ST_KEY = [['g', 'Group class'], ['a', 'Apparatus and Pilates + Play'], ['p', 'Private'], ['d', 'Duet'], ['v', 'Virtual private'], ['m', 'Apprentice meeting']];
 
   /** Fills the schedule screen. Built with DOM calls, so nothing from the schedule file is ever read as HTML. */
   // Studio Today freshness. The schedule file is written at these times, in minutes after midnight studio time.
@@ -1014,28 +1027,23 @@
       tabs.appendChild(b);
     });
     root.appendChild(tabs);
-    var head = stEl('h2', 'st-day', day.label), hol = stHoliday(day.date);
+    var head = stEl('h2', 'st-day', stDayTitle(day.date)), hol = stHoliday(day.date);
     if (hol) head.appendChild(stEl('span', 'st-hol', hol));
     root.appendChild(head);
 
     var S = (day.sessions || []).map(function (s, n) { var o = {}; for (var k in s) o[k] = s[k]; o.id = n; o.a = stMin(s.start); o.b = o.a + s.dur; return o; });
     var shifts = (day.shifts || []).filter(function (x) { return x && x.who && x.start && x.end; });
     if (!S.length) {
-      if (shifts.length) root.appendChild(stEl('p', 'st-shift', shifts.map(function (x) { return x.who + ' in ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. ')));
-      root.appendChild(stEl('p', 'st-none', 'No classes this day. The studio is empty.'));
+      var t0 = stTeam(day, S, shifts, day.date === today ? stNow() : -1, day.date === today, stManager());
+      if (t0) root.appendChild(t0);
+      root.appendChild(stEl('p', 'st-none', 'No classes or privates booked this day.'));
       return;
     }
     var isPriv = function (s) { return ST_PRIV.indexOf(s.kind) !== -1; }, isDown = function (s) { return ST_DOWN.indexOf(s.kind) !== -1; };
-    var down = S.filter(isDown);
-    S.forEach(function (s) {
-      if (s.kind === 'group') s.room = 'g';
-      else if (isDown(s)) s.room = 'p';
-      else s.room = down.some(function (d) { return d.a < s.b && s.a < d.b; }) ? 'g' : 'p';
-    });
-    S.forEach(function (s) {
-      var next = S.filter(function (o) { return o.a >= s.b && o.a - s.b <= 15; }).map(function (o) { return o.a; });
-      s.x = next.length ? Math.min.apply(null, next) : s.b;
-    });
+    // A room is shown only where the service itself names it: group classes use the group studio; apparatus, Pilates + Play and
+    // apprentice meetings use the private studio. Privates, duets and virtual sessions carry no room in the schedule, so they get
+    // their own column and never make a room look occupied. Blocks run to their real end time.
+    S.forEach(function (s) { s.room = s.kind === 'group' ? 'g' : isDown(s) ? 'p' : 'u'; s.x = s.b; });
     var now = day.date === today ? stNow() : -1;
     var meets = S.filter(function (s) { return s.kind === 'meeting'; }).length;
     var classes = S.filter(function (s) { return !isPriv(s) && s.kind !== 'meeting'; }).length;
@@ -1044,8 +1052,8 @@
     root.appendChild(stEl('p', 'st-sum', [classes ? classes + (classes === 1 ? ' class' : ' classes') : '', privs ? privs + (privs === 1 ? ' private' : ' privates') : '',
       meets ? (meets === 1 ? 'apprentice meeting' : meets + ' apprentice meetings') : ''].filter(Boolean).join(', ') + '. ' +
       (last.kind === 'meeting' ? 'Apprentice meeting' : 'Last ' + (isPriv(last) ? 'private' : 'class')) + (now >= last.b ? ' ended at ' : ' ends at ') + stFmt(last.b) + 'm'));
-    if (stManager()) root.appendChild(stTeam(day, S, shifts, now));
-    else if (shifts.length) root.appendChild(stEl('p', 'st-shift', shifts.map(function (x) { return x.who + ' in ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. ')));
+    var team = stTeam(day, S, shifts, now, day.date === today, stManager());
+    if (team) root.appendChild(team);
 
     var pts = [];
     S.forEach(function (s) { [s.a, s.x].forEach(function (v) { if (pts.indexOf(v) === -1) pts.push(v); }); });
@@ -1055,20 +1063,24 @@
     slices.push({ label: stFmt(end) + ' on', a: end, b: 1440 });
     slices.forEach(function (sl) { sl.act = S.filter(function (s) { return s.a <= sl.a && sl.a < s.x; }); });
 
-    var grid = stEl('div', 'st-grid');
+    var hasU = S.some(function (s) { return s.room === 'u'; }), span = hasU ? 4 : 6;
+    var grid = stEl('div', hasU ? 'st-grid st-grid-3' : 'st-grid');
     var place = function (node, col, span, row, rows) { node.style.gridColumn = col + ' / span ' + span; node.style.gridRow = row + ' / span ' + rows; grid.appendChild(node); };
+    var cols = [['g', 2, 'Group studio'], ['p', 2 + span, 'Private studio']];
+    if (hasU) cols.push(['u', 2 + 2 * span, 'Privates']);
     place(stEl('div', 'st-head'), 1, 1, 1, 1);
-    place(stEl('div', 'st-head', 'Group studio'), 2, 6, 1, 1);
-    place(stEl('div', 'st-head', 'Private studio'), 8, 6, 1, 1);
+    cols.forEach(function (c) { var hd = stEl('div', 'st-head', c[2]); if (c[0] === 'u') hd.appendChild(stEl('span', 'st-head-sub', 'room not set')); place(hd, c[1], span, 1, 1); });
     slices.forEach(function (sl, n) {
       var t = stEl('div', 'st-tm'), cur = now >= 0 && sl.a <= now && now < sl.b, open = sl.a === 0 || sl.b === 1440;
-      var starts = S.some(function (s) { return s.a === sl.a; });
-      t.appendChild(stEl('span', '', cur && (open || !starts) ? stFmt(now) : (sl.a === 0 || starts ? sl.label : '')));
+      var starts = S.some(function (s) { return s.a === sl.a; }), ends = !starts && sl.a > 0 && S.some(function (s) { return s.b === sl.a; });
+      if (ends && !cur) t.classList.add('st-tm-end');
+      t.appendChild(stEl('span', '', cur && (open || !starts) ? stFmt(now) : (sl.a === 0 || starts || ends ? sl.label : '')));
       if (now >= 0 && sl.b <= now) t.classList.add('st-past');
       if (cur) { t.classList.add('st-now'); t.appendChild(stEl('span', 'st-pill', 'Now')); var nl = stEl('div', 'st-nowline'); nl.appendChild(stEl('i')); place(nl, 1, 13, n + 2, 1); }
       place(t, 1, 1, n + 2, 1);
     });
-    [['g', 2], ['p', 8]].forEach(function (rc) {
+    var inPerson = S.filter(function (s) { return s.room === 'u' && s.kind !== 'virtual'; });
+    cols.forEach(function (rc) {
       var room = rc[0], col0 = rc[1];
       var R = S.filter(function (s) { return s.room === room; }).sort(function (x, y) { return x.a - y.a; }), laneEnd = [];
       R.forEach(function (s) {
@@ -1077,7 +1089,7 @@
         if (l < 0) { l = laneEnd.length; laneEnd.push(0); }
         laneEnd[l] = s.x; s.lane = l;
       });
-      var lanes = Math.min(3, Math.max(1, laneEnd.length)), w = 6 / lanes;
+      var lanes = Math.min(span === 4 ? 2 : 3, Math.max(1, laneEnd.length)), w = span / lanes;
       R.forEach(function (s) {
         var first = -1;
         slices.forEach(function (sl, n) { if (first < 0 && sl.a === s.a) first = n; });
@@ -1090,18 +1102,24 @@
         else if (s.cap) sub += ', ' + s.booked + '/' + s.cap + (s.wait ? ' +' + s.wait : '');
         c.appendChild(stEl('p', 'st-t2', sub));
         if (!isPriv(s) && s.cap && s.booked === 0) c.appendChild(stEl('span', 'st-zero', '0 booked'));
-        if (now >= 0 && s.x <= now) c.classList.add('st-past');
-        if (alone) place(c, col0, 6, first + 2, rows); else place(c, col0 + Math.min(s.lane, lanes - 1) * w, w, first + 2, rows);
+        if (now >= 0 && s.b <= now) c.classList.add('st-past');
+        c.setAttribute('aria-label', stFmt(s.a) + ' to ' + stFmt(s.b) + ', ' + c.textContent);
+        if (alone) place(c, col0, span, first + 2, rows); else place(c, col0 + Math.min(s.lane, lanes - 1) * w, w, first + 2, rows);
       });
+      if (room === 'u') return;
       var n = 0;
       while (n < slices.length) {
         if (slices[n].act.some(function (s) { return s.room === room; })) { n++; continue; }
         var j = n;
         while (j + 1 < slices.length && !slices[j + 1].act.some(function (s) { return s.room === room; })) j++;
-        var b = slices[j].b;
-        var free = stEl('div', 'st-cell st-free', slices[n].a === 0 ? (b >= 1440 ? 'Free all day' : 'Free until ' + stFmt(b)) : b >= 1440 ? 'Free from ' + stFmt(slices[n].a) : 'Free ' + stFmt(slices[n].a) + ' to ' + stFmt(b));
+        var a0 = slices[n].a, b = slices[j].b;
+        // Short turnovers (15 minutes or less between sessions) stay blank rather than claiming the room is free.
+        if (a0 > 0 && b < 1440 && b - a0 <= 15) { n = j + 1; continue; }
+        var maybe = room === 'p' && inPerson.some(function (s) { return s.a < b && a0 < s.b; });
+        var word = maybe ? 'No class' : 'Free';
+        var free = stEl('div', 'st-cell st-free', a0 === 0 ? (b >= 1440 ? word + ' all day' : word + ' until ' + stFmt(b)) : b >= 1440 ? word + ' from ' + stFmt(a0) : word + ' ' + stFmt(a0) + ' to ' + stFmt(b));
         if (now >= 0 && b <= now) free.classList.add('st-past');
-        place(free, col0, 6, n + 2, j - n + 1);
+        place(free, col0, span, n + 2, j - n + 1);
         n = j + 1;
       }
     });
@@ -1119,10 +1137,6 @@
       if (keepTop >= 0 && stPlaced === day.date) box.scrollTop = keepTop; else { toNow(false); stPlaced = day.date; }
       check();
     }
-    var used = {}, key = stEl('div', 'st-key');
-    S.forEach(function (s) { used[stKind(s.kind)] = true; });
-    ST_KEY.forEach(function (k) { if (!used[k[0]]) return; var d = stEl('div'); d.appendChild(stEl('span', 'st-sw st-' + k[0])); d.appendChild(document.createTextNode(k[1])); key.appendChild(d); });
-    root.appendChild(key);
   }
 
   /* ---------- Rendering and navigation ---------- */
