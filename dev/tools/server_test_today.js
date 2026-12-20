@@ -137,5 +137,20 @@ ok('any other role is not management', mgr({ ArketaStaffId: 's3', ArketaRole: 'i
 ok('an unknown role, or a role without a staff id, is not management', mgr({ ArketaStaffId: 's5', ArketaRole: 'nobody' }) === false && mgr({ ArketaRole: 'admin' }) === false);
 ok('app admin or posting rights alone are not management', w.call(adam, { action: 'boot', quiet: true }).me.manager === false);
 
+// Rooms: only Arketa's room id places a session in a studio. The ids are read from the server code, so none are written here.
+const ROOMS = vm.runInContext('TODAY_ROOMS', w.ctx), GROUP_ID = Object.keys(ROOMS).find((k) => ROOMS[k] === 'group'), PRIV_ID = Object.keys(ROOMS).find((k) => ROOMS[k] === 'private');
+w.ctx.coteachTabs_ = () => [];
+serve(JSON.stringify({ updated: 'now', days: [{ date: '2026-12-17', label: 'Thu 12/17', sessions: [
+  { kind: 'group', name: 'Mat', start: '08:00', dur: 50, instructor: 'Lee', roomId: GROUP_ID },
+  { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', roomId: PRIV_ID, client: secret },
+  { kind: 'virtual', name: 'Virtual private', start: '10:00', dur: 55, instructor: 'Pat', roomId: '' },
+  { kind: 'private', name: 'Private', start: '11:00', dur: 55, instructor: 'Pat' },
+  { kind: 'private', name: 'Private', start: '12:00', dur: 55, instructor: 'Pat', roomId: 'someOtherRoom', room: 'group' }] }] }));
+const roomsOf = (who) => sess(who).map((s) => s.room || '-').join();
+ok('the two studios are the only rooms the server knows', Object.keys(ROOMS).length === 2 && !!GROUP_ID && !!PRIV_ID);
+ok('sessions get group or private from the Arketa room id, for every role', roomsOf(books) === 'group,private,-,-,-' && roomsOf(owner) === 'group,private,-,-,-', roomsOf(books));
+ok('a virtual session, a missing id or an unknown id gets no room, and a room written in the file is not trusted', roomsOf(apprentice) === 'group,private,-,-,-');
+ok('the room never opens client details', clientFree(apprentice));
+
 const fail = out.filter((l) => l.startsWith('FAIL'));
 console.log(out.join('\n')); console.log('today ' + (out.length - fail.length) + ' passed, ' + fail.length + ' failed');

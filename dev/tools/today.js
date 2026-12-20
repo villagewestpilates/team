@@ -8,10 +8,13 @@ const label = (ds) => { const d = new Date(ds + 'T17:00:00Z'); return ['Sun', 'M
 let upd = null;
 const week = () => ({ updated: upd || label(day(0)) + ' 9:58a', days: [0, 1, 2, 3, 4, 5, 6].map((o) => ({ date: day(o), label: label(day(o)), shifts: o === 0 ? [{ who: 'Robin', start: '09:00', end: '13:00' }] : [],
   sessions: o === 1 ? [] : [
-    { kind: 'group', name: 'Reformer Flow', start: '00:05', dur: 50, instructor: 'Pat', cap: 8, booked: 6, wait: 1 },
-    { kind: 'apparatus', name: 'Tower', start: '00:10', dur: 50, instructor: 'Lee', cap: 4, booked: 0 },
-    { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', client: 'Sam <b>T</b>' },
-    { kind: 'group', name: 'Evening Mat', start: '23:00', dur: 55, instructor: 'Lee', cap: 8, booked: 3 }] })) });
+    { kind: 'group', name: 'Reformer Flow', start: '00:05', dur: 50, instructor: 'Pat', cap: 8, booked: 6, wait: 1, room: 'group' },
+    { kind: 'apparatus', name: 'Tower', start: '00:10', dur: 50, instructor: 'Lee', cap: 4, booked: 0, room: 'private' },
+    { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', client: 'Sam <b>T</b>', room: 'private' },
+    { kind: 'group', name: 'Evening Mat', start: '23:00', dur: 55, instructor: 'Lee', cap: 8, booked: 3, room: 'group' }].concat(o === 2 ? [
+    // A later day with a virtual private (no studio) and an in-person private whose room Arketa does not give.
+    { kind: 'virtual', name: 'Virtual private', start: '12:00', dur: 50, instructor: 'Lee', client: 'Vic' },
+    { kind: 'private', name: 'Private', start: '14:00', dur: 55, instructor: 'Pat', client: 'Uma' }] : []) })) });
 let fail = false, calls = 0;
 const boot = { ok: true, me: { id: 'p1', name: 'Molly Test', firstName: 'Molly', role: 'member' }, settings: {}, categories: [{ id: 'c', name: 'Announcements', color: '#3F5FC0' }], posts: [], canPost: false, people: [], defaultCategory: 'c',
   resources: [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Forms and tools', audience: 'everyone', about: 'Who is in the studio this week', words: '', screen: 'today' },
@@ -44,7 +47,7 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')) === new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(day(0) + 'T12:00:00Z')));
   check('the summary counts classes and privates', /^3 classes, 1 private\. Last class end/.test(await page.textContent('.st-sum')), await page.textContent('.st-sum'));
   check('a team member sees a compact On shift list, not a paragraph', ((await page.textContent('.st-team-compact')) || '').includes('Robin9:00a\u20131:00p Shift') && !(await page.$('.st-shift')), await page.textContent('.st-team-compact'));
-  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'))) === 'Group studio|Private studio|Privatesroom not set' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
+  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
   check('an empty class is flagged', (await page.textContent('.st-zero')) === '0 booked');
   check('the Right now box and Both in use are gone (owner, 2026-12-20)', !(await page.$('.st-status')) && !(await page.textContent('.st-grid')).includes('Both in use'));
   check('text from the schedule is never read as HTML', (await page.textContent('.st-grid')).includes('Pat with Sam <b>T</b>') && !(await page.$('.st-grid b')));
@@ -68,6 +71,14 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes') && !(await page.$('.st-status')));
   await page.tap('.st-tab >> nth=2'); await page.waitForTimeout(100);
   check('a later day has no right now line', !!(await page.$('.st-grid')) && !(await page.$('.st-status')) && !(await page.$('.st-pill')));
+  {
+    const heads = await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'));
+    const grid = await page.textContent('.st-grid'), warn = (await page.textContent('.st-roomwarn')) || '';
+    check('always two studio columns, never a third', heads === 'Group studio|Private studio', heads);
+    check('an in-person private with no room is a short, timed warning', warn.startsWith('Room not set in Arketa') && warn.includes('2:00p\u20132:55p Private, Pat') && !warn.includes('Uma'), warn);
+    check('neither studio is shown free while a room is unknown', (await page.$$('.st-unk')).length === 2 && (await page.$$eval('.st-unk', (c) => c.every((x) => x.textContent === 'Room not set 2:00p to 2:55p'))) && (await page.$$eval('.st-free:not(.st-unk)', (c) => c.map((x) => x.textContent))).filter((t) => / to 2:00p$|^Free (from )?2:55p/.test(t)).length === 4);
+    check('a virtual private takes no studio and is listed apart', !grid.includes('Virtual') && ((await page.textContent('.st-offsite')) || '').includes('12:00p\u201312:50p Virtual private, Lee'));
+  }
   check('the tab bar stays, on Studio', (await page.getAttribute('[data-tab="studio"]', 'aria-current')) === 'page');
   await page.goBack(); await page.waitForSelector('button.res-row[data-today]');
   check('Back returns to Resources', !(await page.$('.st')));

@@ -857,7 +857,7 @@
 
   // The schedule comes from the server, which reads the studio's newest schedule file. It opens from Resources.
   // It used to be its own Google page, which would not open on a phone signed in to more than one Google account.
-  var ST_DOWN = ['apparatus', 'play', 'meeting'], ST_PRIV = ['private', 'duet', 'virtual'];
+  var ST_PRIV = ['private', 'duet', 'virtual'];
   var stSel = '', stTimer = null, stTicks = 0, stPlaced = '';
   /** Management (Arketa Admin, Manager or Lead Instructor) gets the full team list, open. The server sets this flag from the person's Arketa role; anyone else gets shifts only. */
   function stManager() { return !!(state.me && state.me.manager === true); }
@@ -1039,11 +1039,14 @@
       root.appendChild(stEl('p', 'st-none', 'No classes or privates booked this day.'));
       return;
     }
-    var isPriv = function (s) { return ST_PRIV.indexOf(s.kind) !== -1; }, isDown = function (s) { return ST_DOWN.indexOf(s.kind) !== -1; };
-    // A room is shown only where the service itself names it: group classes use the group studio; apparatus, Pilates + Play and
-    // apprentice meetings use the private studio. Privates, duets and virtual sessions carry no room in the schedule, so they get
-    // their own column and never make a room look occupied. Blocks run to their real end time.
-    S.forEach(function (s) { s.room = s.kind === 'group' ? 'g' : isDown(s) ? 'p' : 'u'; s.x = s.b; });
+    var isPriv = function (s) { return ST_PRIV.indexOf(s.kind) !== -1; };
+    // Rooms come only from Arketa's room assignment (the server turns the room id into group or private). A virtual session
+    // with no room uses neither studio. A session in the studio with no known room is listed as a warning, and neither studio
+    // is shown as free while it runs. Blocks run to their real end time.
+    S.forEach(function (s) { s.col = s.room === 'group' ? 'g' : s.room === 'private' ? 'p' : ''; s.x = s.b; });
+    var offSite = S.filter(function (s) { return !s.col && s.kind === 'virtual'; });
+    var unknown = S.filter(function (s) { return !s.col && s.kind !== 'virtual'; });
+    var onGrid = S.filter(function (s) { return !!s.col || s.kind !== 'virtual'; });
     var now = day.date === today ? stNow() : -1;
     var meets = S.filter(function (s) { return s.kind === 'meeting'; }).length;
     var classes = S.filter(function (s) { return !isPriv(s) && s.kind !== 'meeting'; }).length;
@@ -1054,42 +1057,51 @@
       (last.kind === 'meeting' ? 'Apprentice meeting' : 'Last ' + (isPriv(last) ? 'private' : 'class')) + (now >= last.b ? ' ended at ' : ' ends at ') + stFmt(last.b) + 'm'));
     var team = stTeam(day, S, shifts, now, day.date === today, stManager());
     if (team) root.appendChild(team);
+    var when = function (s) { return stFmt(s.a) + '\u2013' + stFmt(s.b) + ' ' + (isPriv(s) ? (s.kind === 'duet' ? 'Duet' : s.kind === 'virtual' ? 'Virtual private' : 'Private') : String(s.name || '')) + (s.instructor ? ', ' + s.instructor : ''); };
+    if (unknown.length) {
+      var warn = stEl('div', 'st-roomwarn');
+      warn.appendChild(stEl('p', 'st-roomwarn-h', 'Room not set in Arketa'));
+      unknown.forEach(function (s) { warn.appendChild(stEl('p', 'st-roomwarn-i', when(s))); });
+      warn.appendChild(stEl('p', 'st-roomwarn-f', 'Neither studio is shown as free then.'));
+      root.appendChild(warn);
+    }
+    if (!onGrid.length) {
+      root.appendChild(stEl('p', 'st-offsite', 'Virtual, no studio used: ' + offSite.map(when).join('; ')));
+      return;
+    }
 
     var pts = [];
-    S.forEach(function (s) { [s.a, s.x].forEach(function (v) { if (pts.indexOf(v) === -1) pts.push(v); }); });
+    onGrid.forEach(function (s) { [s.a, s.x].forEach(function (v) { if (pts.indexOf(v) === -1) pts.push(v); }); });
     pts.sort(function (x, y) { return x - y; });
     var end = pts[pts.length - 1], slices = [{ label: 'until ' + stFmt(pts[0]), a: 0, b: pts[0] }];
     for (var n = 0; n < pts.length - 1; n++) slices.push({ label: stFmt(pts[n]), a: pts[n], b: pts[n + 1] });
     slices.push({ label: stFmt(end) + ' on', a: end, b: 1440 });
-    slices.forEach(function (sl) { sl.act = S.filter(function (s) { return s.a <= sl.a && sl.a < s.x; }); });
+    slices.forEach(function (sl) { sl.act = onGrid.filter(function (s) { return s.a <= sl.a && sl.a < s.x; }); });
 
-    var hasU = S.some(function (s) { return s.room === 'u'; }), span = hasU ? 4 : 6;
-    var grid = stEl('div', hasU ? 'st-grid st-grid-3' : 'st-grid');
+    var span = 6, grid = stEl('div', 'st-grid');
     var place = function (node, col, span, row, rows) { node.style.gridColumn = col + ' / span ' + span; node.style.gridRow = row + ' / span ' + rows; grid.appendChild(node); };
     var cols = [['g', 2, 'Group studio'], ['p', 2 + span, 'Private studio']];
-    if (hasU) cols.push(['u', 2 + 2 * span, 'Privates']);
     place(stEl('div', 'st-head'), 1, 1, 1, 1);
-    cols.forEach(function (c) { var hd = stEl('div', 'st-head', c[2]); if (c[0] === 'u') hd.appendChild(stEl('span', 'st-head-sub', 'room not set')); place(hd, c[1], span, 1, 1); });
+    cols.forEach(function (c) { place(stEl('div', 'st-head', c[2]), c[1], span, 1, 1); });
     slices.forEach(function (sl, n) {
       var t = stEl('div', 'st-tm'), cur = now >= 0 && sl.a <= now && now < sl.b, open = sl.a === 0 || sl.b === 1440;
-      var starts = S.some(function (s) { return s.a === sl.a; }), ends = !starts && sl.a > 0 && S.some(function (s) { return s.b === sl.a; });
+      var starts = onGrid.some(function (s) { return s.a === sl.a; }), ends = !starts && sl.a > 0 && onGrid.some(function (s) { return s.b === sl.a; });
       if (ends && !cur) t.classList.add('st-tm-end');
       t.appendChild(stEl('span', '', cur && (open || !starts) ? stFmt(now) : (sl.a === 0 || starts || ends ? sl.label : '')));
       if (now >= 0 && sl.b <= now) t.classList.add('st-past');
       if (cur) { t.classList.add('st-now'); t.appendChild(stEl('span', 'st-pill', 'Now')); var nl = stEl('div', 'st-nowline'); nl.appendChild(stEl('i')); place(nl, 1, 13, n + 2, 1); }
       place(t, 1, 1, n + 2, 1);
     });
-    var inPerson = S.filter(function (s) { return s.room === 'u' && s.kind !== 'virtual'; });
     cols.forEach(function (rc) {
       var room = rc[0], col0 = rc[1];
-      var R = S.filter(function (s) { return s.room === room; }).sort(function (x, y) { return x.a - y.a; }), laneEnd = [];
+      var R = S.filter(function (s) { return s.col === room; }).sort(function (x, y) { return x.a - y.a; }), laneEnd = [];
       R.forEach(function (s) {
         var l = -1;
         laneEnd.forEach(function (e, n) { if (l < 0 && e <= s.a) l = n; });
         if (l < 0) { l = laneEnd.length; laneEnd.push(0); }
         laneEnd[l] = s.x; s.lane = l;
       });
-      var lanes = Math.min(span === 4 ? 2 : 3, Math.max(1, laneEnd.length)), w = span / lanes;
+      var lanes = Math.min(3, Math.max(1, laneEnd.length)), w = span / lanes;
       R.forEach(function (s) {
         var first = -1;
         slices.forEach(function (sl, n) { if (first < 0 && sl.a === s.a) first = n; });
@@ -1106,26 +1118,30 @@
         c.setAttribute('aria-label', stFmt(s.a) + ' to ' + stFmt(s.b) + ', ' + c.textContent);
         if (alone) place(c, col0, span, first + 2, rows); else place(c, col0 + Math.min(s.lane, lanes - 1) * w, w, first + 2, rows);
       });
-      if (room === 'u') return;
+      // Each stretch with nothing in this room is Free, unless a session with no known room is running: then it says so.
+      var roomState = function (sl) { return sl.act.some(function (s) { return s.col === room; }) ? 'busy' : sl.act.some(function (s) { return !s.col; }) ? 'unk' : 'free'; };
       var n = 0;
       while (n < slices.length) {
-        if (slices[n].act.some(function (s) { return s.room === room; })) { n++; continue; }
+        var st = roomState(slices[n]);
+        if (st === 'busy') { n++; continue; }
         var j = n;
-        while (j + 1 < slices.length && !slices[j + 1].act.some(function (s) { return s.room === room; })) j++;
-        var a0 = slices[n].a, b = slices[j].b;
-        // Short turnovers (15 minutes or less between sessions) stay blank rather than claiming the room is free.
-        if (a0 > 0 && b < 1440 && b - a0 <= 15) { n = j + 1; continue; }
-        var maybe = room === 'p' && inPerson.some(function (s) { return s.a < b && a0 < s.b; });
-        var word = maybe ? 'No class' : 'Free';
-        var free = stEl('div', 'st-cell st-free', a0 === 0 ? (b >= 1440 ? word + ' all day' : word + ' until ' + stFmt(b)) : b >= 1440 ? word + ' from ' + stFmt(a0) : word + ' ' + stFmt(a0) + ' to ' + stFmt(b));
-        if (now >= 0 && b <= now) free.classList.add('st-past');
-        place(free, col0, span, n + 2, j - n + 1);
+        while (j + 1 < slices.length && roomState(slices[j + 1]) === st) j++;
+        var a0 = slices[n].a, b = slices[j].b, cell;
+        if (st === 'unk') cell = stEl('div', 'st-cell st-free st-unk', 'Room not set ' + stFmt(a0) + ' to ' + stFmt(b));
+        else {
+          // Short turnovers (15 minutes or less between sessions) stay blank rather than claiming the room is free.
+          if (a0 > 0 && b < 1440 && b - a0 <= 15) { n = j + 1; continue; }
+          cell = stEl('div', 'st-cell st-free', a0 === 0 ? (b >= 1440 ? 'Free all day' : 'Free until ' + stFmt(b)) : b >= 1440 ? 'Free from ' + stFmt(a0) : 'Free ' + stFmt(a0) + ' to ' + stFmt(b));
+        }
+        if (now >= 0 && b <= now) cell.classList.add('st-past');
+        place(cell, col0, span, n + 2, j - n + 1);
         n = j + 1;
       }
     });
     var box = stEl('div', 'st-scroll'), back = stEl('button', 'st-back', 'Back to now');
     box.appendChild(grid);
     root.appendChild(box);
+    if (offSite.length) root.appendChild(stEl('p', 'st-offsite', 'Virtual, no studio used: ' + offSite.map(when).join('; ')));
     if (now >= 0) {
       back.type = 'button'; back.hidden = true;
       var nowEl = grid.querySelector('.st-nowline');
