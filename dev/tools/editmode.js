@@ -29,7 +29,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   }
   const shot = (page, n) => page.screenshot({ path: path.join(OUT, n + '.png') });
 
-  const flip = async pg => { await pg.click('[data-tab="team"]'); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.click('.switch-row[data-editmode]'); await pg.waitForTimeout(300); };
+  const flip = async pg => { await pg.click('[data-tab="home"]').then(() => pg.click('[data-tab="team"]')); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.click('.switch-row[data-editmode]'); await pg.waitForTimeout(300); };
   let s = await open('admin'); let pg = s.page;
   check('no floating switch anywhere', !(await pg.$('.editchip')));
   check('New post is not on Home any more', !(await pg.$('.fab')));
@@ -42,7 +42,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   check('off: Resources has no pencils, no Add button, no unfinished rows', !(await pg.$('.res-edit')) && !(await pg.$('[data-res-add]')) && !(await pg.$('.todo-link')) && !(await pg.textContent('#res-list')).includes('Incident Report'));
   check('off: no Edit mode chip floats over the list', !(await pg.$('.editchip')));
   await shot(pg, '01-resources-edit-off');
-  await pg.click('[data-tab="team"]'); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.waitForTimeout(300);
+  await pg.click('[data-tab="home"]').then(() => pg.click('[data-tab="team"]')); await pg.waitForSelector('.switch-row[data-editmode]'); await pg.waitForTimeout(300);
   const first = await pg.evaluate(() => { const c = document.querySelector('.screen .set-group'); return c.querySelector('.switch-label').textContent.trim(); });
   check('Edit mode is the first thing in Settings, switched off', first === 'Edit mode' && (await pg.getAttribute('.switch-row[data-editmode]', 'aria-checked')) === 'false', first);
   await shot(pg, '02-settings-edit-off');
@@ -54,7 +54,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   await pg.click('[data-tab="home"]'); await pg.waitForSelector('.top'); await pg.waitForTimeout(300); await shot(pg, '03-home-edit-on');
   await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('#list .post-row[data-open]'); await pg.click('#list .post-row[data-open]'); await pg.waitForSelector('.post-title'); check('on: pencil and read count are back on the post', !!(await pg.$('[data-edit]')) && !!(await pg.$('.stats')));
   await pg.click('.bar-back'); await pg.reload(); await pg.waitForSelector('#tabbar'); await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('.pending-row'); check('the choice is remembered', true);
-  await flip(pg); await pg.click('[data-tab="home"]'); await pg.waitForSelector('.calm'); await pg.waitForTimeout(300);
+  await flip(pg); await pg.click('[data-tab="home"]'); await pg.waitForSelector('.vw-ok'); await pg.waitForTimeout(300);
   await pg.click('[data-tab="bulletins"]'); await pg.waitForSelector('#search');
   check('switching it off keeps New post', !!(await pg.$('.fab')));
   check('no script errors (admin)', s.errors.length === 0, s.errors.join(' | ')); await s.ctx.close();
@@ -63,7 +63,7 @@ const world = role => ({ ok: true, me: { id: 'p0', name: 'Adam Caldwell', firstN
   await flip(s.page); await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.fab'); check('poster: on shows New post', true);
   await s.page.click('[data-tab="resources"]'); await s.page.waitForSelector('#res-list .res-row'); check('poster: still no resource pencils, those are admin only', !(await s.page.$('.res-edit')));
   await s.ctx.close();
-  s = await open('member'); await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('[data-setsheet="size"]');
+  s = await open('member'); await s.page.click('[data-tab="home"]').then(() => s.page.click('[data-tab="team"]')); await s.page.waitForSelector('[data-setsheet="size"]');
   check('team member has no Edit mode switch', !(await s.page.$('[data-editmode]')) && !/Edit mode/.test(await s.page.textContent('.screen')));
   await s.ctx.close();
   console.log(log.join('\n')); await browser.close(); server.close();

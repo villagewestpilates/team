@@ -824,3 +824,71 @@ button.is-busy::after { content: ""; display: inline-block; width: 16px; height:
 
 /* The reading note shows on someone's first post only; the empty line takes no room. */
 .readbar-note:empty { display: none; }
+
+/* ---------- Concept B (owner decision 2026-12-20): editorial type, fewer boxes, navy for today ---------- */
+/* EB Garamond is the serif on the studio website. Free under the SIL Open Font License; the license sits beside the files. */
+@font-face { font-family: "EB Garamond"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("fonts/ebgaramond-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "EB Garamond"; font-style: italic; font-weight: 400 600; font-display: swap; src: url("fonts/ebgaramond-latin-wght-italic.woff2") format("woff2"); }
+:root {
+  --bg: #FAF7F1; --card: #FAF7F1; --soft: #FAF7F1; --text: #2B2620; --muted: #6E6558; --line: #E3DCCF; --rule-soft: #ECE6DA;
+  --green: #0C2132; --green-soft: #E7EBEE; --sage: #465A50; --navy-line: #1D3446; --on-navy: #B9C3CB;
+  --serif: "EB Garamond", Georgia, serif;
+}
+html, body { background: var(--bg); }
+.tabbar { background: rgba(250, 247, 241, .96); }
+.tab.on .ic-wrap { background: transparent; }
+.tab.on { color: var(--green); }
+
+/* Header: wordmark left, your initial right (opens Settings), date, then the greeting */
+.vw-top { text-align: left; margin-bottom: 0; }
+.vw-bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: -6px; }
+.vw-bar .wordmark-img { height: 12px; }
+.vw-me { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: var(--green); margin-right: -2px; }
+.vw-me:active { background: var(--green-soft); }
+.vw-date { margin: 20px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.vw-hello { margin: 4px 0 0; color: var(--green); font-size: 40px; line-height: 1.04; letter-spacing: -.01em; }
+
+/* The navy band: what is still ahead today */
+.band { margin: 24px -24px 0; background: var(--green); color: #FAF7F1; padding: 20px 24px 8px; }
+.band-label { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #93A4B2; }
+.band-big { font-family: var(--serif); font-size: 29px; line-height: 1.14; margin-top: 8px; }
+.band-big em { font-style: italic; color: #C9D3C8; }
+.band-rows { margin-top: 12px; }
+.band-row { display: flex; align-items: baseline; gap: 14px; padding: 11px 0; border-top: 1px solid var(--navy-line); font-size: 15px; }
+.band-t { width: 62px; flex: none; color: var(--on-navy); font-variant-numeric: tabular-nums; }
+.band-row .band-t:empty { display: none; }
+.band-n { flex: 1; min-width: 0; }
+.band-v { color: var(--on-navy); font-size: 14px; white-space: nowrap; }
+.band-v.hot { color: #F2B8AB; }
+.band-foot { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 4px 0 2px; border-top: 1px solid var(--navy-line); }
+.band-rows + .band-foot { border-top: 1px solid var(--navy-line); }
+.band-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; color: #FAF7F1; font-weight: 600; font-size: 15px; text-decoration: none; }
+.band-link svg.ic { width: 18px; height: 18px; }
+.band-fresh { font-size: 12px; color: #93A4B2; padding: 0 0 12px; }
+
+/* Sections: a serif heading over a hairline, no boxes */
+.vw-sec { margin-top: 30px; }
+.vw-h { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.vw-h h2 { font-family: var(--serif); font-weight: 400; font-size: 24px; color: var(--green); margin: 0; }
+.vw-h span { font-size: 13px; color: var(--muted); }
+.vw-ok { display: flex; align-items: center; gap: 8px; margin: 26px 0 0; color: var(--sage); font-size: 15px; }
+.vw-ok svg.ic { width: 17px; height: 17px; }
+.vw-ok .calm-title { font-family: inherit; font-size: inherit; font-weight: 500; letter-spacing: 0; }
+
+/* Posts waiting to be read: open on the page, a hairline between them */
+.home-b .vw-sec .post-card { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 0 18px; margin: 0; }
+.home-b .vw-sec .post-card .card-title { font-weight: 500; font-size: 23px; color: var(--green); }
+.home-b .vw-sec .post-card .preview { -webkit-line-clamp: 2; }
+.home-b .vw-sec .post-card .btn-primary { width: auto; display: inline-flex; padding: 0 22px; margin-top: 12px; letter-spacing: 0; text-transform: none; font-size: 15px; min-height: 48px; }
+.home-b .vw-sec .post-card + .post-card .preview, .home-b .vw-sec .post-card + .post-card .meta { display: none; }
+
+/* Apprentice links and Around the studio: one list with hairlines */
+.vw-list .co-link { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 0; min-height: 64px; margin: 0; }
+.vw-list .co-link:last-child { border-bottom: 0; }
+.vw-list .co-link-title { font-size: 17px; font-weight: 500; }
+.home-b .rows-list .post-row { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 0; }
+.home-b .rows-list .post-row:last-child { border-bottom: 0; }
+.home-b .section-label { display: none; }
+.home-b .vw-sec .post-card .tag { background: none !important; padding: 0; color: var(--muted) !important; font-weight: 500; }
+.home-b .vw-sec .post-card .tag .dot { width: 7px; height: 7px; }
+.home-b .vw-sec .post-card .pill-coral { background: none; padding: 0; font-weight: 600; }

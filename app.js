@@ -231,14 +231,15 @@
     if (h >= 17 && h < 21) return { word: 'Good evening', icon: 'sunset', cls: 'tod-evening' };
     return { word: 'Good evening', icon: 'moon', cls: 'tod-night' };
   }
-  function stampDay() { return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()) + ' \u00b7 ' + new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(new Date()); }
+  function stampDay() { return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()) + ', ' + new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(new Date()); }
   function header() {
     var me = state.me, t = timeOfDay();
-    return '<header class="top"><h1 class="sr-only">Home</h1>' +
-      '<div class="top-brand">' + (state.settings.beta ? '<span class="beta">Beta</span>' : '') +
-      '<img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13"></div>' +
-      '<p class="stamp-day">' + stampDay() + '</p>' +
-      '<p class="hello"><span class="hello-small">' + t.word + ',</span> <em class="hello-name">' + esc(me.firstName) + '</em></p>' +
+    var initial = String(me.firstName || me.name || '?').trim().charAt(0).toUpperCase() || '?';
+    return '<header class="top vw-top"><h1 class="sr-only">Home</h1>' +
+      '<div class="vw-bar"><img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13">' +
+      '<button class="vw-me" data-tab="team" aria-label="Settings">' + esc(initial) + '</button></div>' +
+      '<p class="stamp-day vw-date">' + stampDay() + '</p>' +
+      '<p class="hello vw-hello"><span class="hello-small">' + t.word + ',</span> <em class="hello-name">' + esc(me.firstName) + '</em></p>' +
     '</header>';
   }
 
@@ -266,7 +267,7 @@
   }
 
   /** Big card for a post that still needs to be read. */
-  function unreadCard(p) {
+  function unreadCard(p, i) {
     return '<article class="card post-card" data-open="' + esc(p.id) + '" onclick="">' +
       '<div class="card-top">' + catTag(p) + statusPill(p) + '</div>' +
       '<div class="card-main"><div class="card-main-text"><h3 class="card-title">' + esc(p.title) + '</h3>' +
@@ -274,7 +275,7 @@
       '<p class="preview">' + esc(preview(p.body)) + '</p></div>' +
       (p.thumb ? '<img class="thumb" src="' + esc(p.thumb) + '" alt="">' : '') + '</div>' +
       '<div class="meta">' + metaLine(p) + '</div>' +
-      '<button class="btn btn-primary" data-open="' + esc(p.id) + '">Open and read' + icon('arrow-right') + '</button>' +
+      (i ? '' : '<button class="btn btn-primary" data-open="' + esc(p.id) + '">Open and read' + icon('arrow-right') + '</button>') +
     '</article>';
   }
 
@@ -325,36 +326,118 @@
     return html + '</div>';
   }
 
+  /* The navy "today" band on Home, built from the Studio Today schedule. Shows only what is still ahead. */
+  function todayRes() { return state.resources.filter(function (r) { return r.screen === 'today'; })[0]; }
+  function openCloseRes() { return state.resources.filter(function (r) { return r.screen !== 'today' && r.url && /open/i.test(r.title) && /clos/i.test(r.title); })[0]; }
+  function stDate(off) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + (off || 0) * 864e5)); } catch (e) { return ''; }
+  }
+  function stDay(off) { var ds = stDate(off); return ((state.today && state.today.days) || []).filter(function (d) { return d && d.date === ds; })[0] || null; }
+  function stSessions(day) {
+    return ((day && day.sessions) || []).filter(function (x) { return x && x.start; }).map(function (x) {
+      var a = stMin(x.start); return { s: x, a: a, b: a + (Number(x.dur) || 50), k: stKind(x.kind) };
+    }).sort(function (x, y) { return x.a - y.a; });
+  }
+  function isMine(x) { var me = state.me; return !!(x.s.instructor && me.firstName && String(x.s.instructor).trim().toLowerCase() === String(me.firstName).trim().toLowerCase()); }
+  function stName(x) {
+    var n = ({ p: 'Private', d: 'Duet', v: 'Virtual private', m: 'Apprentice meeting' })[x.k] || String(x.s.name || 'Class');
+    // Client names only for the person teaching it and for admins.
+    if ((x.k === 'p' || x.k === 'd' || x.k === 'v') && x.s.client && (isMine(x) || state.me.role === 'admin')) n += ' with ' + String(x.s.client);
+    return n;
+  }
+  function stSpots(x) {
+    if (x.k === 'p' || x.k === 'd' || x.k === 'v' || !x.s.cap) return '';
+    var b = Number(x.s.booked) || 0, c = Number(x.s.cap) || 0, w = Number(x.s.wait) || 0;
+    return b >= c ? 'Full' + (w ? ', ' + w + ' waiting' : '') : b + ' of ' + c;
+  }
+  function bandRow(t, n, v, hot) {
+    return '<div class="band-row"><span class="band-t">' + esc(t) + '</span><span class="band-n">' + esc(n) + '</span>' + (v ? '<span class="band-v' + (hot ? ' hot' : '') + '">' + esc(v) + '</span>' : '') + '</div>';
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function homeBand() {
+    if (!todayRes()) return '';
+    var w = state.today, now = stNow();
+    var foot = '<div class="band-foot"><button class="band-link" data-today="1">' + icon('calendar') + 'Full schedule</button>';
+    var oc = openCloseRes();
+    if (oc) foot += '<a class="band-link" href="' + esc(safeUrl(oc.url)) + '" target="_blank" rel="noopener">' + icon('clipboard-list') + 'Open and close</a>';
+    foot += '</div>';
+    if (!w) {
+      if (!state.tError && !state.tHomeAsked) { state.tHomeAsked = true; loadToday(true); }
+      return '<section class="band" aria-busy="' + (state.tError ? 'false' : 'true') + '"><p class="band-label">Today at the studio</p><div class="band-big">' +
+        (state.tError ? 'The schedule didn\'t load.' : 'Getting today\'s schedule\u2026') + '</div>' + foot + '</section>';
+    }
+    var all = stSessions(stDay(0)), ahead = all.filter(function (x) { return x.b > now; });
+    var me = state.me, admin = me.role === 'admin', label, big, rows = '';
+    var mine = all.filter(isMine), mineAhead = ahead.filter(isMine);
+    var nextDay = function () {
+      for (var i = 1; i < 7; i++) { var d = stSessions(stDay(i)); var m = d.filter(isMine); if (m.length) return { off: i, x: m[0] }; }
+      return null;
+    };
+    if (admin) {
+      label = 'The studio today';
+      var cls = all.filter(function (x) { return x.k === 'g' || x.k === 'a'; }), pv = all.filter(function (x) { return x.k === 'p' || x.k === 'd' || x.k === 'v'; });
+      var booked = 0, cap = 0;
+      cls.forEach(function (x) { booked += Number(x.s.booked) || 0; cap += Number(x.s.cap) || 0; });
+      if (!all.length) big = 'Nothing on the schedule today.';
+      else big = esc(plural(cls.length, 'class', 'classes')) + (pv.length ? ', ' + esc(plural(pv.length, 'private', 'privates')) : '') + '.' + (cap ? ' <em>' + booked + ' of ' + cap + ' spots booked.</em>' : '');
+      var look = ahead.filter(function (x) {
+        if (isMine(x) || !(x.k === 'g' || x.k === 'a') || !x.s.cap) return false;
+        var b = Number(x.s.booked) || 0, c = Number(x.s.cap) || 0;
+        return (b >= c && Number(x.s.wait) > 0) || (c > 2 && b <= 1);
+      });
+      mineAhead.concat(look).sort(function (x, y) { return x.a - y.a; }).forEach(function (x) {
+        rows += isMine(x) ? bandRow(stFmt(x.a), 'You: ' + stName(x), stSpots(x)) : bandRow(stFmt(x.a), stName(x) + (x.s.instructor ? ' with ' + x.s.instructor : ''), stSpots(x), true);
+      });
+      if (all.length && !look.length && ahead.length) rows += bandRow('', 'Nothing needs a look.', '');
+      if (all.length && !ahead.length) rows += bandRow('', 'That\'s everything for today.', '');
+    } else if (mine.length) {
+      label = 'Your day';
+      if (mineAhead.length) big = esc(plural(mineAhead.length, 'session', 'sessions')) + ', <em>next at ' + stFmt(mineAhead[0].a) + '</em>';
+      else { var nx = nextDay(); big = 'You\'re done for today.' + (nx ? ' <em>Next: ' + esc(nx.off === 1 ? 'tomorrow' : stDay(nx.off).label.split(' ')[0]) + ' at ' + stFmt(nx.x.a) + '.</em>' : ''); }
+      mineAhead.slice(0, 4).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), stSpots(x)); });
+    } else {
+      label = 'Today at the studio';
+      var nx2 = me.apprentice ? nextDay() : null;
+      if (ahead.length) big = esc(plural(ahead.length, 'session', 'sessions')) + ' still ahead, <em>next at ' + stFmt(ahead[0].a) + '</em>';
+      else big = all.length ? 'That\'s everything for today.' : 'Nothing on the schedule today.';
+      ahead.filter(function (x) { return x.k === 'm'; }).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), ''); });
+      if (nx2) rows += bandRow(stDay(nx2.off).label.split(' ')[0], stName(nx2.x) + ' at ' + stFmt(nx2.x.a), '');
+    }
+    var shifts = (stDay(0) && stDay(0).shifts || []).filter(function (x) { return x && x.who && x.start && x.end && stMin(x.end) > now; });
+    if (admin && shifts.length) rows += bandRow('In today', shifts.map(function (x) { return x.who + ' ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. '), '');
+    return '<section class="band"><p class="band-label">' + label + '</p><div class="band-big">' + big + '</div>' +
+      (rows ? '<div class="band-rows">' + rows + '</div>' : '') + foot +
+      (w.updated ? '<p class="band-fresh">From Arketa, ' + esc(w.updated) + '</p>' : '') + '</section>';
+  }
+
   function renderHome() {
     var unread = unreadQueue();
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
-    var html = '<div class="screen">' + header() + quickTools();
+    var html = '<div class="screen home-b">' + header() + (todayRes() ? homeBand() : quickTools());
 
     if (unread.length) {
-      html += unread.map(unreadCard).join('');
-    } else if (!state.posts.length) {
-      html += '<section class="calm"><div class="bubble sm">' + icon('newspaper') + '</div>' +
-        '<div><div class="calm-title">Nothing posted yet</div>' +
-        '<div class="calm-sub">New posts from the studio will show up here.</div></div></section>';
+      html += '<section class="vw-sec"><div class="vw-h"><h2>Needs your attention</h2><span>' + unread.length + '</span></div>' +
+        unread.map(function (p, i) { return unreadCard(p, i); }).join('') + '</section>';
     } else {
-      html += '<section class="calm"><div class="bubble sm">' + icon('check') + '</div>' +
-        '<div><div class="calm-title">You\'re all caught up</div>' +
-        '<div class="calm-sub">Nothing new to read right now.</div></div></section>';
+      html += '<p class="vw-ok">' + icon('check') + '<span class="calm-title">' + (state.posts.length ? 'You\'re all caught up' : 'Nothing posted yet') + '</span></p>';
     }
 
-    if (canCoteach() || canProgress() || canWatch()) html += '<h2 class="section-label">Apprentices</h2>';
-    if (canProgress()) html += '<button class="co-link" data-progress="1">' + icon('list') +
-      '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
-    if (canCoteach()) html += '<button class="co-link" data-coteach="1">' + icon('clipboard-list') +
-      '<span class="co-link-text"><span class="co-link-title">Co-teaching sign-up</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
-    if (canWatch()) html += '<button class="co-link" data-watch="1">' + icon('circle-play') +
-      '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
+    if (canCoteach() || canProgress() || canWatch()) {
+      html += '<section class="vw-sec"><div class="vw-h"><h2>' + (state.me.apprentice ? 'Your apprenticeship' : 'Apprentices') + '</h2></div><div class="vw-list">';
+      if (canProgress()) html += '<button class="co-link" data-progress="1">' +
+        '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
+      if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
+        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+      if (canWatch()) html += '<button class="co-link" data-watch="1">' +
+        '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
+      html += '</div></section>';
+    }
 
     var waiting = pendingPosts().length;
     if (waiting) html += '<button class="link-btn pending-link" data-tab="bulletins">' + icon('pencil') + waiting + (waiting === 1 ? ' draft or scheduled post' : ' drafts and scheduled posts') + icon('chevron-right') + '</button>';
     if (fyi.length) {
-      html += '<h2 class="section-label">Good to know</h2><div class="rows-list">' +
-        fyi.slice(0, 5).map(function (p) { return compactRow(p); }).join('') + '</div>';
+      html += '<section class="vw-sec"><div class="vw-h"><h2>Around the studio</h2></div><div class="rows-list">' +
+        fyi.slice(0, 5).map(function (p) { return compactRow(p); }).join('') + '</div></section>';
     }
     return html + '</div>';
   }
@@ -516,7 +599,7 @@
 
   /* ---------- Other tabs (later stages) ---------- */
 
-  var TAB_ICONS = { home: 'house', bulletins: 'newspaper', resources: 'layout-grid', contact: 'message-circle', team: 'settings' };
+  var TAB_ICONS = { home: 'house', studio: 'calendar', bulletins: 'newspaper', resources: 'layout-grid', contact: 'message-circle', team: 'settings' };
   function renderSoon() {
     var names = { resources: 'Resources', contact: 'Contact', team: 'Team' };
     return '<div class="center"><div class="bubble">' + icon(TAB_ICONS[state.tab]) + '</div>' +
@@ -784,9 +867,9 @@
       tRedraw();
     }).catch(function () { if (!quiet || !state.today) state.tError = 'The schedule didn\'t load. Check your connection and try again.'; tRedraw(); });
   }
-  function tRedraw() { if (state.view !== 'today') return; if (document.getElementById('st-root') && state.today) drawToday(); else { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function tRedraw() { if (state.view === 'tab' && state.tab === 'home') { var y0 = window.scrollY; render(); window.scrollTo(0, y0); return; } if (state.view !== 'today') return; if (document.getElementById('st-root') && state.today) drawToday(); else { var y = window.scrollY; render(); window.scrollTo(0, y); } }
   function openToday() {
-    state.view = 'today'; state.tab = 'resources'; state.flow = null;
+    state.view = 'today'; state.tab = 'studio'; state.flow = null;
     if (location.hash !== '#/today') pushRoute('#/today');
     loadToday(!!state.today);
     render('fade');
@@ -954,7 +1037,7 @@
         var c = stEl('div', 'st-cell st-' + stKind(s.kind));
         c.appendChild(stEl('p', 'st-t1', stFmt(s.a) + ' ' + String(s.name || '').toUpperCase()));
         var sub = s.instructor || 'No instructor';
-        if (isPriv(s)) { if (s.client) sub += ' with ' + s.client; }
+        if (isPriv(s)) { if (s.client && !(state.me.apprentice && state.me.role !== 'admin')) sub += ' with ' + s.client; }
         else if (s.cap) sub += ', ' + s.booked + '/' + s.cap + (s.wait ? ' +' + s.wait : '');
         c.appendChild(stEl('p', 'st-t2', sub));
         if (!isPriv(s) && s.cap && s.booked === 0) c.appendChild(stEl('span', 'st-zero', '0 booked'));
@@ -1026,8 +1109,9 @@
   }
 
   function renderTabbar() {
-    var tabs = [['home', 'Home'], ['bulletins', 'Bulletins'], ['resources', 'Resources'], ['contact', 'Contact']];
-    tabs.push(['team', 'Settings']);
+    var tabs = [['home', 'Home']];
+    if (todayRes()) tabs.push(['studio', 'Studio']);
+    tabs.push(['bulletins', 'Bulletins'], ['resources', 'Resources'], ['contact', 'Contact']);
     var n = unreadQueue().length;
     tabbar.innerHTML = '<div class="tabbar-in">' + tabs.map(function (t) {
       var on = state.tab === t[0];
@@ -1047,6 +1131,7 @@
   }
 
   function goTab(tab, push) {
+    if (tab === 'studio') return openToday();
     state.view = 'tab'; state.tab = tab; state.flow = null;
     if (tab === 'team') { state.team = null; state.setTab = 'me'; }
     if (push !== false) pushRoute('#/' + tab); else replaceRoute('#/' + tab);
@@ -2259,7 +2344,7 @@
       state.view = 'progress'; state.tab = 'home'; state.flow = null;
       if (!state.progress) loadProgress();
     } else if (h === '#/today') {
-      state.view = 'today'; state.tab = 'resources'; state.flow = null;
+      state.view = 'today'; state.tab = 'studio'; state.flow = null;
       if (!state.today) loadToday();
     } else if (h === '#/watch' && canWatch()) {
       state.view = 'watch'; state.tab = 'home'; state.flow = null;

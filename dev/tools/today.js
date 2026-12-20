@@ -32,12 +32,12 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await fake(page);
+  await fake(page); fail = true;
   await page.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await page.waitForSelector('#tabbar:not([hidden])');
   await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row');
   check('Studio Today is a button inside the app, not a link out', !!(await page.$('button.res-row[data-today]')) && !(await page.$('a.res-row[href*="example.com/old"]')));
   check('other resources still open as links', !!(await page.$('a.res-row[href="https://example.com/handbook"]')));
-  fail = true; await page.tap('[data-today]'); await page.waitForSelector('.st .calm-title');
+  await page.tap('[data-today]'); await page.waitForSelector('.st .calm-title');
   check('a schedule that will not load says so, with Try again', (await page.textContent('.st .calm-title')).startsWith('No schedule yet') && !!(await page.$('.st [data-today]')));
   fail = false; await page.tap('.st [data-today]'); await page.waitForSelector('.st-grid');
   check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')).startsWith(label(day(0))));
@@ -57,7 +57,7 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes this day') && !(await page.$('.st-status')));
   await page.tap('.st-tab >> nth=2'); await page.waitForTimeout(100);
   check('a later day has no right now line', !!(await page.$('.st-grid')) && !(await page.$('.st-status')) && !(await page.$('.st-pill')));
-  check('the tab bar stays, on Resources', (await page.getAttribute('[data-tab="resources"]', 'aria-current')) === 'page');
+  check('the tab bar stays, on Studio', (await page.getAttribute('[data-tab="studio"]', 'aria-current')) === 'page');
   await page.goBack(); await page.waitForSelector('button.res-row[data-today]');
   check('Back returns to Resources', !(await page.$('.st')));
   await page.reload(); await page.waitForSelector('#tabbar:not([hidden])'); await page.evaluate(() => { location.hash = '#/today'; }); await page.waitForSelector('.st-grid');
@@ -70,6 +70,17 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   await p2.tap('[data-tab="resources"]'); await p2.waitForSelector('[data-today]'); await p2.tap('[data-today]'); await p2.waitForSelector('.st-grid');
   check('small phone: no side scroll', await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await p2.screenshot({ path: path.join(OUT, '02-today-small.png'), fullPage: true });
+  await big.close();
+  // Apprentices see Private without the client's name (2026-12-20).
+  boot.me.apprentice = true;
+  const ap = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
+  const p3 = await ap.newPage(); p3.on('pageerror', (e) => errors.push(e.message));
+  await fake(p3);
+  await p3.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p3.waitForSelector('#tabbar:not([hidden])');
+  await p3.evaluate(() => { location.hash = '#/today'; }); await p3.waitForSelector('.st-grid');
+  const g = await p3.textContent('.st-grid');
+  check('an apprentice sees the private session but not the client', g.includes('PRIVATE') && !g.includes('Sam'), g.slice(0, 120));
+  await ap.close(); boot.me.apprentice = false;
   check('no script errors', errors.length === 0, errors.join(' | '));
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch((e) => { console.log(log.join('\n')); console.log('Error ' + e.message.split('\n')[0]); process.exit(1); });

@@ -16,8 +16,8 @@ async function run(browser, reduce) {
   await page.route('**/script.google.com/**', route => { const q = JSON.parse(route.request().postData()); route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(q.action === 'boot' ? { ok: true, me: { id: 'p', name: 'Molly Hartman', firstName: 'Molly', role: 'member' }, settings: { beta: true }, categories: [{ id: 'c', name: 'Announcements', color: '#3F5FC0' }], posts: [post], resources: [], contacts: [] } : { ok: true, readAt: new Date().toISOString() }) }); });
   await page.goto('http://localhost:8777/?k=' + 'k'.repeat(30)); await page.waitForSelector('.post-card');
   if (!reduce) {
-    const b = await page.evaluate(() => { const beta = document.querySelector('.beta').getBoundingClientRect(), logo = document.querySelector('.wordmark-img').getBoundingClientRect(); const mid = r => (r.left + r.right) / 2; return { above: beta.bottom <= logo.top, betaC: Math.abs(mid(beta) - window.innerWidth / 2) < 2, logoC: Math.abs(mid(logo) - window.innerWidth / 2) < 2 }; });
-    check('Beta tag sits above the logo, both centered', b.above && b.betaC && b.logoC, JSON.stringify(b));
+    const b = await page.evaluate(() => { const logo = document.querySelector('.wordmark-img').getBoundingClientRect(), me = document.querySelector('.vw-me').getBoundingClientRect(); return { noBeta: !document.querySelector('.top .beta'), logoLeft: logo.left < 40, meRight: window.innerWidth - me.right < 40, meBig: me.width >= 40 && me.height >= 40 }; });
+    check('Home top: wordmark left, your initial right (opens Settings), no Beta tag', b.noBeta && b.logoLeft && b.meRight && b.meBig, JSON.stringify(b));
     await page.screenshot({ path: path.join(OUT, 'header-beta-above.png'), clip: { x: 0, y: 0, width: 390, height: 230 } });
   }
   await page.click('.post-card'); await page.waitForSelector('#markread'); await page.click('#markread'); await page.waitForSelector('.done');
@@ -28,7 +28,7 @@ async function run(browser, reduce) {
     check('celebration plays when caught up', bits > 30, bits + ' pieces');
     check('it never blocks taps', (await page.evaluate(() => getComputedStyle(document.querySelector('.party')).pointerEvents)) === 'none');
     await page.screenshot({ path: path.join(OUT, 'celebrate.png') });
-    await page.click('[data-home]'); check('Back to Home works during it', !!(await page.waitForSelector('.calm')));
+    await page.click('[data-home]'); check('Back to Home works during it', !!(await page.waitForSelector('.vw-ok')));
     await page.waitForTimeout(2600); check('it cleans up after itself', !(await page.$('.party')));
   }
   check((reduce ? 'reduced motion' : 'celebration') + ': no script errors', errors.length === 0, errors.join(' | '));
