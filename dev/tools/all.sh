@@ -2,7 +2,7 @@
 # Runs every check there is and prints one line per group.
 cd "$(dirname "$0")/.."
 OUT="$1"
-mkdir -p "$OUT/s2" "$OUT/s3" "$OUT/s4" "$OUT/s5" "$OUT/s6" "$OUT/look" "$OUT/edit" "$OUT/hdr" "$OUT/party" "$OUT/push" "$OUT/co" "$OUT/pr" "$OUT/wa" "$OUT/reading" "$OUT/vo" "$OUT/td"
+mkdir -p "$OUT/s2" "$OUT/s3" "$OUT/s4" "$OUT/s5" "$OUT/s6" "$OUT/look" "$OUT/edit" "$OUT/hdr" "$OUT/party" "$OUT/push" "$OUT/co" "$OUT/pr" "$OUT/wa" "$OUT/reading" "$OUT/vo" "$OUT/td" "$OUT/tx"
 run() { # name, script, folder
   node "tools/$2" "$OUT/$3" > "$OUT/all-$1.txt" 2>&1
   echo "$1 pass=$(grep -c '^PASS' "$OUT/all-$1.txt") fail=$(grep -c -E '^FAIL|Error|Timeout' "$OUT/all-$1.txt")"
@@ -26,11 +26,17 @@ run reading reading.js reading
 run screen-reader voiceover.js vo
 run text-the-studio textus.js tx
 node tools/tap.js 2>&1 | tail -2
-node tools/server_test.js | tail -1
-node tools/server_test_email.js | tail -1
-node tools/server_test_push.js | tail -1
-node tools/server_test_backup.js | tail -1
-node tools/server_test_coteach.js | tail -1
-node tools/server_test_progress.js | tail -1
-node tools/server_test_watch.js | tail -1
-node tools/server_test_today.js | tail -1
+node tools/stale_test.js | tail -1
+if [ -f src/Code.js ]; then
+  node tools/server_test.js | tail -1
+  node tools/server_test_email.js | tail -1
+  node tools/server_test_push.js | tail -1
+  node tools/server_test_backup.js | tail -1
+  node tools/server_test_coteach.js | tail -1
+  node tools/server_test_progress.js | tail -1
+  node tools/server_test_watch.js | tail -1
+  node tools/server_test_today.js | tail -1
+  node tools/server_test_stale.js | tail -1
+else
+  echo "server checks skipped: no src/Code.js (they run in the private team-server repository)"
+fi
