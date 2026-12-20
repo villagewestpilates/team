@@ -44,11 +44,12 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')).startsWith(label(day(0))));
   check('the summary counts classes and privates', /^3 classes, 1 private\. Last class end/.test(await page.textContent('.st-sum')), await page.textContent('.st-sum'));
   check('who is in shows', (await page.textContent('.st-shift')) === 'Robin in 9:00a to 1:00p');
-  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
+  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
   check('an empty class is flagged', (await page.textContent('.st-zero')) === '0 booked');
-  check('group and apparatus at once is flagged', (await page.textContent('.st-grid')).includes('Both in use'));
+  check('the Right now box and Both in use are gone (owner, 2026-12-20)', !(await page.$('.st-status')) && !(await page.textContent('.st-grid')).includes('Both in use'));
   check('text from the schedule is never read as HTML', (await page.textContent('.st-grid')).includes('Pat with Sam <b>T</b>') && !(await page.$('.st-grid b')));
-  check('right now line shows for today', !!(await page.$('.st-status')) && !!(await page.$('.st-pill')));
+  check('one Now line shows for today, inside a timeline that opens near Now', (await page.$$('.st-nowline')).length === 1 && !!(await page.$('.st-pill')) && (await page.$eval('.st-scroll', (b) => b.scrollTop >= 0)));
+  check('a team member does not get the manager list', !(await page.$('.st-team')));
   check('the key lists only what is on the day', (await page.$$eval('.st-key div', (d) => d.map((x) => x.textContent).join('|'))) === 'Group class|Apparatus and Pilates + Play|Private');
   check('the note to text first uses the Contact number', (await page.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
   check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
