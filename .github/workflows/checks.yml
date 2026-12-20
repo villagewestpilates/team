@@ -1,0 +1,41 @@
+# Runs the app's checks on every pull request and on main.
+# The server checks need the private server code, so they run in the team-server repository instead.
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lay out the scratch folder and install the browser
+        run: |
+          cp -r site/dev/tools tools
+          npm init -y >/dev/null
+          npm i playwright@1.63.0
+          npx playwright install --with-deps chromium
+          # Same fallback font as the cloud sessions where the checks were written. Without it, layout checks that run
+          # before the app's own Inter font has loaded measure the wider DejaVu font instead (tracked separately).
+          sudo apt-get install -y fonts-inter
+      - name: Run every check
+        run: |
+          bash tools/all.sh out | tee summary.txt
+          if grep -Eq 'fail=[1-9]|[1-9][0-9]* failed|^FAIL|Error' summary.txt; then echo "Some checks failed"; exit 1; fi
+      - name: Keep screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-output
+          path: out
+          retention-days: 7
