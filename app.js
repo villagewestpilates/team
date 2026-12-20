@@ -1059,7 +1059,7 @@
         var rows = slices.filter(function (sl) { return s.a <= sl.a && sl.a < s.x; }).length;
         var alone = !R.some(function (o) { return o !== s && o.a < s.x && s.a < o.x; });
         var c = stEl('div', 'st-cell st-' + stKind(s.kind));
-        c.appendChild(stEl('p', 'st-t1', stFmt(s.a) + ' ' + String(s.name || '').toUpperCase()));
+        c.appendChild(stEl('p', 'st-t1', stFmt(s.a) + ' ' + String(s.name || '')));
         var sub = s.instructor || 'No instructor';
         if (isPriv(s)) { if (s.client && !(state.me.apprentice && state.me.role !== 'admin')) sub += ' with ' + s.client; }
         else if (s.cap) sub += ', ' + s.booked + '/' + s.cap + (s.wait ? ' +' + s.wait : '');

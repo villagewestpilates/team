@@ -894,3 +894,17 @@ html, body { background: var(--bg); }
 .home-b .vw-sec .post-card .tag { background: none !important; padding: 0; color: var(--muted) !important; font-weight: 500; }
 .home-b .vw-sec .post-card .tag .dot { width: 7px; height: 7px; }
 .home-b .vw-sec .post-card .pill-coral { background: none; padding: 0; font-weight: 600; }
+
+/* Studio Today, quieter (proposal 2026-12-20): cream cells with a tint and a left rule per session type, navy text everywhere,
+   rust kept only for "now" and alerts. The rule colour is what tells the types apart, so the key shows the same rule. */
+.st-cell:not(.st-free) { border-left: 3px solid var(--st-rule, #0C2132); background: var(--st-tint, #F3F0E9); color: #0C2132; border-radius: 4px 10px 10px 4px; }
+.st-g { --st-rule: #0C2132; --st-tint: #E9EDF0; }
+.st-a { --st-rule: #465A50; --st-tint: #ECEFEA; }
+.st-p { --st-rule: #A68B5B; --st-tint: #F4EEE3; }
+.st-d.st-cell, .st-sw.st-d { --st-rule: #A68B5B; --st-tint: #F7F3EC; }
+.st-v { --st-rule: #6F8596; --st-tint: #EEF1F3; }
+.st-m { --st-rule: #0C2132; --st-tint: #FFFFFF; }
+.st-cell .st-t1 { font-size: 14px; letter-spacing: 0; }
+.st-cell .st-t2 { color: #4A5560; }
+.st-cell.st-free { border-color: #DED6C7; color: #8A8073; }
+.st-sw { width: 14px; height: 12px; border-radius: 2px; border-left: 3px solid var(--st-rule); background: var(--st-tint); }

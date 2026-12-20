@@ -89,7 +89,7 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   await p3.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p3.waitForSelector('#tabbar:not([hidden])');
   await p3.evaluate(() => { location.hash = '#/today'; }); await p3.waitForSelector('.st-grid');
   const g = await p3.textContent('.st-grid');
-  check('an apprentice sees the private session but not the client', g.includes('PRIVATE') && !g.includes('Sam'), g.slice(0, 120));
+  check('an apprentice sees the private session but not the client', g.includes('Private') && !g.includes('Sam'), g.slice(0, 120));
   await ap.close(); boot.me.apprentice = false;
   check('no script errors', errors.length === 0, errors.join(' | '));
   console.log(log.join('\n')); await browser.close(); server.close();
