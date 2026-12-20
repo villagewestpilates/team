@@ -1,8 +1,8 @@
 # Village West Team App: project handoff
 
-Last updated: 2026-11-27.
+Last updated: 2026-12-20.
 
-Read this first, then open the tracker (the private Asana project named "Village West Team App"). This file holds what is true about the product and how it is built. The tracker holds what is outstanding. `CLAUDE.md` at the repository root holds how to work with the owner.
+Read this first, then open the tracker (the private Asana project named "Village West Team App"). The whole-system view (owner's guide, architecture diagrams, inventory, costs, the December 2026 audit, the monthly review plan and the Studio Today feed contract) is in the private repository `villagewestpilates/team-server` under `docs/`. This file holds what is true about the product and how it is built. The tracker holds what is outstanding. `CLAUDE.md` at the repository root holds how to work with the owner.
 
 This repository is public. Nothing here names team members, and no emails, phone numbers, tokens, or Sheet contents belong in it.
 
@@ -28,11 +28,11 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 - **Server:** one Google Apps Script project owned by the studio's main Google account. Script ID `1XU3DPukvbnu6bSOFzlNia8JqbjE1758htPSs95kpCALfCt7FbPIgyHN7`. The source (`Code.js`, `appsscript.json`) is kept in the private repository `villagewestpilates/team-server` under `src/`, because its starter data contains private details. Apps Script is the live copy; the private repository is the backup and the place to edit.
 - **Production deployment ID, never create another:** `AKfycbz7i8unoDEf_x9vOwhwvel71qbyrDs0QVSsQWK7Gm33_LzL9L3EVv3RS_AEXhrVUKMJjQ` (at version 20 as of 2026-12-17, when the clearer post emails went out; the live project matched the private repository's main before that push). Every personal link depends on this address and on the site address. Neither may change.
 - **Database:** a Google Sheet, "VWP Team App Data", private to the owning account. Tabs: Posts, Team, Reads, Views, Categories, Resources, Settings, Photos, EmailLog, Push. Rows are never deleted. Columns named Archived, Deactivated, and Voided keep history.
-- **Scopes:** spreadsheets, send-mail, and external requests (for phone notifications). Adding a scope means the owner must approve it. Do it in this order so the app never pauses: push the code, have the owner run `authorize` in the editor and tap Allow, and only then update the deployment.
+- **Scopes:** spreadsheets, send-mail, external requests (for phone notifications), and read-only Drive (Studio Today, since 2026-12-17). `dev/appsscript.reference.json` mirrors the server's manifest. Adding a scope means the owner must approve it. Do it in this order so the app never pauses: push the code, have the owner run `authorize` in the editor and tap Allow, and only then update the deployment.
 
 ### How the server works
 - `doPost` takes text/plain JSON `{action, k, ...}` and returns JSON. `route_` checks the token on every call, then runs the function in `ACTIONS`.
-- `ensureSeeded_()` runs migrations automatically on the first request after a deploy, gated by Script Property `SEED_VERSION` (now 10). Bump the number whenever `TABS` gains a tab or column.
+- `ensureSeeded_()` runs migrations automatically on the first request after a deploy, gated by Script Property `SEED_VERSION` (now 12). Bump the number whenever `TABS` gains a tab or column.
 - `TABS` defines the Sheet columns. `ensureTabs_` adds missing tabs and columns without touching data.
 - Helpers: `table_`, `appendRows_`, `updateRow_`, `withLock_`, `cell_` (stops text being read as a formula).
 - All email goes through `sendMail_`, the only caller of MailApp. All phone notifications go through `sendPush_`, the only caller of UrlFetchApp.
@@ -80,7 +80,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 - Bulletins as compact rows.
 - Phone notifications over text messages. A texting service and Arketa's text broadcasts were considered and kept only as fallbacks.
 - Functionality before visual design.
-- The owner's tap on Merge is the approval. See `CLAUDE.md`.
+- Approvals follow `CLAUDE.md`: before launch Claude merges its own pull requests once checks pass, except for the cases listed there.
 
 ## 7. Approaches tried and rejected
 
@@ -94,11 +94,11 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 
 ## 8. Tests
 
-Run everything with `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Making this run straight from the repositories is in the tracker.
+Checks run by themselves on every pull request (GitHub Actions: browser checks in this repository, every check in `team-server`, which pulls the tests from the same-named branch here or `main`). To run them by hand, use `bash tools/all.sh <output folder>` from a scratch folder laid out as `site/` (a copy of this repo's root), `tools/` (a copy of `dev/tools`), and `src/` (the server code from the private repository). Playwright with Chromium is needed. Without `src/`, `all.sh` skips the server checks and says so.
 
 **Version 61: six redundancy cuts (owner approved 2026-12-18).** Each of these said something the app already said elsewhere. Do not bring them back without the owner asking. (1) Settings no longer has a "Something not working? Text the studio" link; the Contact tab covers it. (2) Home no longer has the "N unread updates / Read updates" banner; the unread cards are the list, and opening any of them starts the read-in-a-row flow. The `.todo` styles and the `data-start` handler are now unused. (3) Inside a post, "X of Y to read" shows only when there is more than one. (4) The line under Mark as read shows until someone has marked their first post on that phone (`vwp.readnote` in local storage); the empty `#readnote` element stays because it carries "Saving" and error messages. (5) Bulletins rows no longer show a "Read" checkmark; bold means unread. (6) A Resources search with no results keeps the sentence and Show everything, with no separate text link. Kept on purpose: Home shortcuts that also appear in Resources, the Bulletins tab number and Unread filter, and the text button inside a post.
 
-As of 2026-12-18, 672 checks pass (browser 452, server 220). The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
+As of 2026-12-20, 697 checks pass on the audit branch (browser 455, server 232, freshness rule 10). Earlier: 672 on 2026-12-18. The co-teaching, progress and watch list screens are not yet walked by `reading.js`.
 
 - **Browser checks, 393:** Chromium at phone width against a faked server, with the clock fixed at 2026-11-25 so dates never go stale. They cover layout, flows, wording, error states, the notification switch, and the contact editor. `reading.js` walks every screen and pop-up at 320, 375 and 390 wide, at Standard and Largest text, and measures text and placeholder contrast, the edges of inputs and switches, pop-ups cut off by the screen, tab names wrapping, sideways scroll, and words split mid-word. The phone's notification system is faked.
 - **Server checks, 131:** the real `Code.js` run in Node against an in-memory Sheet, a pretend mail service, and a pretend notification service (`server_test.js`, `server_test_email.js`, `server_test_push.js`, `server_test_backup.js`). They cover permissions, audiences, drafts, scheduling, who gets emailed or notified in each mode, and the notification signature.
@@ -116,6 +116,8 @@ The tracker is the full list. The ones that shape how to work:
 - **The owner issued themselves a new link** on 2026-11-28, because an early one appeared in a screenshot. The old one no longer works.
 - **Editing a post overwrites its text.** After a "real change" there is no record of the wording people originally read.
 - **The Views tab logs every app open per person.** The owner has not yet decided whether that is wanted.
+- **The old Studio Today web page is still live** (checked 2026-12-20), open to anyone with its shared passcode, and shows client first names on private sessions. Turning it off is waiting on the owner. An unused "Untitled project" Apps Script from 2026-12-10 is also in the owner's Drive.
+- **Studio Today freshness (2026-12-20, not yet live):** the screen says "This schedule may be out of date" when the newest file is older than the last run that should have landed, and the server emails the studio address once per outage. Run times live in `ST_RUNS` (app) and `STALE_DAY_` (server); change both when the feed's schedule changes.
 - **A dead one-time endpoint (`claimTest`)** is still in the server code. It answers without a token but is locked after first use.
 - **Scheduled-post notices** go out the next time anyone opens the app after the scheduled time.
 - **Accessibility:** not yet usable with VoiceOver, the Largest text size breaks some layouts, and the app ignores the iPhone's own text size. Findings are in the tracker and are meant to be fixed with the redesign.

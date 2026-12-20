@@ -833,6 +833,29 @@
   var ST_KEY = [['g', 'Group class'], ['a', 'Apparatus and Pilates + Play'], ['p', 'Private'], ['d', 'Duet'], ['v', 'Virtual private'], ['m', 'Apprentice meeting']];
 
   /** Fills the schedule screen. Built with DOM calls, so nothing from the schedule file is ever read as HTML. */
+  // Studio Today freshness. The schedule file is written at these times, in minutes after midnight studio time.
+  // Change ST_RUNS whenever the schedule feed's timing changes (see team-server docs/feeds/studio-today.md).
+  var ST_RUNS = [600, 780, 960, 1140], ST_GRACE = 60;
+  function etNow(d) {
+    var o = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: false })
+      .formatToParts(d).forEach(function (p) { if (p.type !== 'literal') o[p.type] = Number(p.value); });
+    o.hour = o.hour % 24;
+    return o;
+  }
+  /** True when the newest schedule is older than the last run that should have landed by now. Unreadable stamps never warn. */
+  function stStale(updated, now) {
+    var m = String(updated || '').match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*([ap])/i);
+    if (!m) return false;
+    var n = etNow(now || new Date()), mo = Number(m[1]), y = mo > n.month + 1 ? n.year - 1 : n.year;
+    var h = Number(m[3]) % 12 + (m[5].toLowerCase() === 'p' ? 12 : 0);
+    var file = Date.UTC(y, mo - 1, Number(m[2]), h, Number(m[4])) / 60000;
+    var nowM = Date.UTC(n.year, n.month - 1, n.day, n.hour, n.minute) / 60000, midnight = Date.UTC(n.year, n.month - 1, n.day) / 60000, due = 0;
+    for (var back = 0; back < 2 && !due; back++) {
+      for (var i = ST_RUNS.length - 1; i >= 0; i--) { var t = midnight - back * 1440 + ST_RUNS[i]; if (t + ST_GRACE <= nowM) { due = t; break; } }
+    }
+    return due > 0 && file < due - 30;
+  }
   function drawToday() {
     var root = document.getElementById('st-root'), week = state.today;
     if (!root || !week) return;
@@ -848,6 +871,7 @@
     if (week.updated) {
       var u = String(week.updated).replace(/(\d)([ap])$/, '$1$2m'), td = days.filter(function (d) { return d.date === today; })[0];
       root.appendChild(stEl('p', 'st-upd', 'Updated ' + (td && u.indexOf(td.label + ' ') === 0 ? u.slice(td.label.length + 1) : u)));
+      if (stStale(week.updated)) root.appendChild(stEl('p', 'st-stale', 'This schedule may be out of date. Check Arketa for recent changes.'));
     }
     var tabs = stEl('div', 'st-tabs');
     days.forEach(function (d, j) {
