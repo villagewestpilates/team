@@ -27,17 +27,17 @@ const posts = () => [
   await page.goto(base + '?k=' + 'k'.repeat(30)); await page.waitForSelector('.post-card'); await page.waitForTimeout(400);
   await page.click('[data-tab="bulletins"]'); await page.waitForSelector('.post-row'); const rowBg = await page.evaluate(() => getComputedStyle(document.querySelector('.post-row')).backgroundColor); await page.click('[data-tab="home"]'); await page.waitForSelector('.post-card'); await page.waitForTimeout(300);
   const bg = await page.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector('.post-card')).backgroundColor]); bg.push(rowBg);
-  check('page is warm paper, cards are ivory, post rows sit open on the paper', bg[0] === 'rgb(247, 242, 232)' && bg[1] === 'rgb(255, 253, 249)' && bg[2] === 'rgba(0, 0, 0, 0)', bg.join(' / '));
+  check('page is warm ivory and posts sit open on it, no boxes', bg[0] === 'rgb(250, 247, 241)' && bg[1] === 'rgba(0, 0, 0, 0)' && bg[2] === 'rgba(0, 0, 0, 0)', bg.join(' / '));
   await shot('01-home');
   await page.click('[data-open="a"]'); await page.waitForSelector('.post-title'); await page.waitForTimeout(300); await shot('02-post');
   await page.click('.bar-back'); await page.waitForSelector('.post-card');
   for (const tab of ['bulletins', 'resources', 'contact']) { await page.click('[data-tab="' + tab + '"]'); await page.waitForTimeout(350); await shot('03-' + tab); }
-  await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]'); await page.waitForTimeout(400); await shot('03-settings');
+  await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); await page.waitForTimeout(400); await shot('03-settings');
   check('Settings shows Text size as one row, Standard', (await page.textContent('[data-setsheet="size"] .set-val')) === 'Standard' && !(await page.$('.screen .textsize')));
   check('not on Home any more', await (async () => { await page.click('[data-tab="home"]'); await page.waitForSelector('.post-card'); const gone = !(await page.$('.textsize')); return gone; })());
   const size0 = await page.evaluate(() => document.querySelector('.card-title').getBoundingClientRect().height);
   for (const sz of ['large', 'largest']) {
-    await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]'); await page.click('[data-setsheet="size"]'); await page.waitForSelector('.sheet .textsize');
+    await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); await page.click('[data-setsheet="size"]'); await page.waitForSelector('.sheet .textsize');
     await page.click('[data-size="' + sz + '"]'); await page.waitForTimeout(350);
     check(sz + ': the picker shows it chosen', (await page.getAttribute('.sheet [data-size="' + sz + '"]', 'aria-pressed')) === 'true' && (await page.$$('.sheet .seg-btn.on')).length === 1);
     await page.click('.sheet [data-sheet="close"]'); await page.waitForTimeout(350);
@@ -53,14 +53,14 @@ const posts = () => [
     await page.click('.bar-back'); await page.waitForSelector('.post-card');
     await page.click('[data-tab="bulletins"]'); await page.waitForSelector('#search'); check(sz + ': Bulletins fits', await fits());
     await page.click('[data-tab="contact"]'); await page.waitForSelector('.contact-main'); check(sz + ': Contact fits', await fits());
-    await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]'); check(sz + ': Settings fits', await fits());
+    await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); check(sz + ': Settings fits', await fits());
   }
   await page.click('[data-tab="home"]'); await page.waitForSelector('.post-card');
   const size2 = await page.evaluate(() => document.querySelector('.card-title').getBoundingClientRect().height);
   check('text really is bigger', size2 > size0 * 1.2, Math.round(size0) + ' to ' + Math.round(size2));
   await page.reload(); await page.waitForSelector('.post-card');
   check('the choice is remembered after closing the app', (await page.evaluate(() => document.documentElement.style.zoom)) === '1.28');
-  await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]'); await page.click('[data-setsheet="size"]'); await page.waitForSelector('.sheet .textsize'); await page.click('[data-size="standard"]'); await page.waitForTimeout(300); await page.click('.sheet [data-sheet="close"]'); await page.waitForTimeout(350);
+  await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); await page.click('[data-setsheet="size"]'); await page.waitForSelector('.sheet .textsize'); await page.click('[data-size="standard"]'); await page.waitForTimeout(300); await page.click('.sheet [data-sheet="close"]'); await page.waitForTimeout(350);
   check('back to Standard', (await page.evaluate(() => document.documentElement.style.zoom)) === '');
   check('no script errors', errors.length === 0, errors.join(' | '));
   console.log(log.join('\n')); await browser.close(); server.close();

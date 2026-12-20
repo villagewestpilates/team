@@ -40,7 +40,7 @@ const server = http.createServer((req, res) => {
   // Saved link: open again with no ?k, should still greet from localStorage.
   const again = await shot('2-saved', base, '.hello-name');
   results.push({ savedGreets: await again.textContent('.hello-name') });
-  await again.click('[data-tab="team"]'); await again.waitForTimeout(300);
+  await again.click('[data-tab="home"]').then(() => again.click('[data-tab="team"]')); await again.waitForTimeout(300);
   await again.screenshot({ path: path.join(OUT, '3-tab.png') });
   await shot('4-badlink', base + '?k=thisisnotarealtokenatall12345', '.center h1');
   const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, ignoreHTTPSErrors: true });

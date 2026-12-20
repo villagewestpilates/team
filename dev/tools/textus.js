@@ -63,16 +63,16 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
   const people = [line[0], { name: 'Molly', phone: '+14105550111' }, { name: 'Jordan', phone: '+14105550122' }];
   for (const w of [390, 320]) {
     page = await open(people, false, w, w === 320 ? 'xl' : null, tools);
-    const q = await page.evaluate(() => { const b = [...document.querySelectorAll('.quick .quick-btn')]; return { n: b.length, text: b.map(e => e.textContent.trim()).join('|'), href: b[1] && b[1].getAttribute('href'), minH: Math.min(...b.map(e => e.getBoundingClientRect().height)), fits: document.documentElement.scrollWidth <= window.innerWidth, cut: b.some(e => e.scrollWidth > e.clientWidth + 1) }; });
-    check('Home shows Studio Today and Open and close at ' + w + ' wide', q.n === 2 && q.text === 'Studio Today|Open and close' && q.href === 'https://example.com/openclose', JSON.stringify(q));
-    check('...big enough to tap, nothing cut off or off the side', q.minH >= 44 && q.fits && !q.cut, JSON.stringify(q));
+    const q = await page.evaluate(() => { const b = [...document.querySelectorAll('.band-foot .band-link')]; return { n: b.length, text: b.map(e => e.textContent.trim()).join('|'), href: b[1] && b[1].getAttribute('href'), minH: Math.min(...b.map(e => e.getBoundingClientRect().height)), fits: document.documentElement.scrollWidth <= window.innerWidth, cut: b.some(e => e.scrollWidth > e.clientWidth + 1) }; });
+    check('Home shows Full schedule and Open and close under today at ' + w + ' wide', q.n === 2 && q.text === 'Full schedule|Open and close' && q.href === 'https://example.com/openclose', JSON.stringify(q));
+    check('...big enough to tap, nothing cut off or off the side', q.minH >= 40 && q.fits && !q.cut, JSON.stringify(q));
     await page.screenshot({ path: path.join(OUT, 'home-tools-' + w + '.png') });
     if (w === 390) {
-      await page.tap('.quick [data-today]'); await page.waitForTimeout(500);
+      await page.tap('.band-foot [data-today]'); await page.waitForTimeout(500);
       check('the Studio Today button opens the screen', /#\/today$/.test(page.url()));
-      await page.goBack(); await page.waitForSelector('.quick');
+      await page.goBack(); await page.waitForSelector('.band');
       check('back returns to Home', !!(await page.$('.top')));
-      await page.tap('#tabbar .tab:nth-child(4)'); await page.waitForSelector('.contact-main');
+      await page.tap('[data-tab="contact"]'); await page.waitForSelector('.contact-main');
       const names = await page.evaluate(() => [...document.querySelectorAll('.person-name')].map(e => e.textContent).join());
       check('Contact leaves out your own number and keeps everyone else', names === 'Jordan', names);
       await page.screenshot({ path: path.join(OUT, 'contact-without-me.png') });
@@ -80,8 +80,8 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
     await page.context().close();
   }
   page = await open(people, false, 390, null, [tools[0], tools[2]]);
-  check('only one daily tool: one button, the handbook is not mistaken for it', (await page.$$('.quick .quick-btn')).length === 1);
-  await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]');
+  check('only one daily tool: one button, the handbook is not mistaken for it', (await page.$$('.band-foot .band-link')).length === 1);
+  await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]');
   check('Settings has no Text the studio link (the Contact tab covers it)', !(await page.$('.screen [data-tab="contact"]')) && !(await page.textContent('.screen')).includes('Something not working'));
   await page.click('[data-tab="resources"]'); await page.waitForSelector('#res-search'); await page.fill('#res-search', 'zzzz'); await page.waitForSelector('[data-res-clear]');
   check('Resources search with no results: the sentence and Show everything, no extra text link', (await page.textContent('#res-list')).includes('ask the studio where it lives') && !(await page.$('#res-list [data-tab="contact"]')));

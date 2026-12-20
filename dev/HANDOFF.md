@@ -205,3 +205,10 @@ Wording, owner decision 2026-12-18: the date on a post is a due date. The app sa
 Test people: the server hides anyone flagged `IsTest` from the Team screen, the read counts and email, so they can only be added or switched on in the data Sheet. With the owner's yes on 2026-12-18 there are five, one per view: Test Admin, Test Admin View (admin, editing tools off), Test Poster, Test Apprentice, Test Member. Claude keeps their links outside every repository and can read them again from the Token column of those five rows only. On the live app Claude only looks as a test person: never posts, edits, or marks anything read. After each release, open the live app as each of them and confirm the version and the changed screens, so the owner does not have to.
 
 Still an idea, not approved: tappable open and close checklists.
+
+## v62 (2026-12-20): Phase 1 of the Concept B redesign (owner approved Phase 1, wants pictures before it goes live)
+- Home: wordmark left, your initial right (opens Settings), uppercase date, EB Garamond greeting. A navy band shows today from Arketa, by role: "Your day" for someone teaching today, "The studio today" for admins (counts plus classes needing a look), "Today at the studio" for everyone else. Then Needs your attention, Your apprenticeship / Apprentices, Around the studio.
+- Tabs: Home, Studio (only when the Studio Today resource exists), Bulletins, Resources, Contact. Settings left the tab bar.
+- Apprentices see private sessions without the client's name (screen only; the server still sends names, which is Phase 2 work).
+- isMine() still matches by first name. Temporary until stable ids (Phase 2).
+- dev/tools/preview_b.js renders six Home pictures with made-up people.
