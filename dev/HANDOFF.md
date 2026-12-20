@@ -126,8 +126,9 @@ The tracker is the full list. The ones that shape how to work:
 
 ## 10. Other things in the owner's Google and GitHub accounts
 
-- `villagewestpilates/team-server` (private): server code under `src/`, and `push-test/` from the notification trial.
-- An Apps Script project named "VW notification test (safe to delete)" and the page at `/lab/push/` in this repo. Both are from the trial. Keep them until Android has been tested, then remove them.
+- `villagewestpilates/team-server` (private): server code under `src/`, and audit docs under `docs/`.
+- The notification trial was retired on 2026-12-20 with the owner's approval: `/lab/push/` here and `push-test/` in the server repo were removed. Its Apps Script project is left for the owner to trash in Drive. If notifications come back, start from the git history.
+- The old standalone Studio Today Apps Script page was set to "Only myself" on 2026-12-20 (same address, reversible in its deployment settings).
 - A private page with the three design directions. The link is in the tracker.
 
 ## 11. Setting up a new cloud session
