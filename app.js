@@ -427,7 +427,7 @@
       if (canProgress()) html += '<button class="co-link" data-progress="1">' +
         '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
       if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
-        '<span class="co-link-text"><span class="co-link-title">Co-teaching <span class="nobr">sign-up</span></span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
       if (canWatch()) html += '<button class="co-link" data-watch="1">' +
         '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
       html += '</div></section>';

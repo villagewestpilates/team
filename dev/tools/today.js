@@ -56,10 +56,10 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
   { const n = new Date(Date.now() - 5 * 60000), hh = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(n)) % 24, mm = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', minute: '2-digit' }).format(n).padStart(2, '0');
     upd = label(day(0)) + ' ' + (hh % 12 || 12) + ':' + mm + (hh < 12 ? 'a' : 'p'); }
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
+  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); { const c0 = calls; await page.tap('[data-today]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
   check('a schedule written a few minutes ago carries no warning', !(await page.$('.st-stale')));
   upd = label(day(-3)) + ' 7:00p';
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
+  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); { const c0 = calls; await page.tap('[data-today]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
   check('a schedule three days old says it may be out of date', ((await page.textContent('.st-stale')) || '').startsWith('This schedule may be out of date'));
   upd = null;
   await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
