@@ -40,8 +40,10 @@ ok('the Resources entry for the old page is marked to open in the app, and only 
 // Private client details: Arketa's own role settings are the ceiling, matched on Arketa staff ids, and anything unknown gets nothing.
 // Everyone and everything below is made up. Role ids are read from the server code, so none are written here.
 const ROLES = vm.runInContext('ARKETA_PRIVATES', w.ctx);
-const roleWith = (v, not) => Object.keys(ROLES).find((k) => ROLES[k] === v && !(not || []).includes(k));
-const STAFF_ALL = roleWith('all', ['admin', 'manager']), STAFF_OWN = roleWith('own'), STAFF_NONE = roleWith('none');
+const FULL = vm.runInContext('TODAY_FULL_ROLES', w.ctx);
+const roleWith = (v, not) => Object.keys(ROLES).find((k) => ROLES[k] === v && !(not || []).includes(k) && !FULL[k]);
+const STAFF_ALL = roleWith('all'), STAFF_OWN = roleWith('own'), STAFF_NONE = roleWith('none');
+const STAFF_LEAD = Object.keys(FULL).find((k) => k !== 'admin' && k !== 'manager');
 const link = (id, role) => ({ ArketaStaffId: id, ArketaRole: role });
 const pat = w.person('Pat', 'member', false, link('arketa_pat', STAFF_ALL)),
   apprentice = w.person('Aubrey', 'member', true, link('arketa_aubrey', STAFF_ALL)),
@@ -93,6 +95,38 @@ ok('a team member not linked to Arketa gets nothing', clientFree(molly));
 ok('the role is checked on every request, so a change in the Sheet applies at once', (() => { const t = w.tables.Team.find((x) => x.PersonId === apprentice.PersonId); t.ArketaRole = 'admin'; const up = sess(apprentice)[1].client === secret; t.ArketaRole = STAFF_ALL; return up && clientFree(apprentice); })());
 ok('the cached copy on the server stays complete, so each person is filtered on every request', (cache.today || '').indexOf('Zelda') !== -1);
 ok('the Arketa link is never sent to the phone or shown in the Team view', !/ArketaStaffId|arketa_olive/.test(JSON.stringify(w.call(owner, { action: 'boot', quiet: true }))) && !/arketa_/.test(JSON.stringify(w.call(adam, { action: 'team' }))));
+
+
+// The Lead Instructor role sees the whole schedule; the role table only holds roles that exist.
+const lead = w.person('Lena', 'member', false, link('arketa_lena', STAFF_LEAD));
+ok('the Lead Instructor role is in the table with a full view', !!STAFF_LEAD && ROLES[STAFF_LEAD] === 'all' && sess(lead)[1].client === secret && sess(lead)[4].client === 'Wren Client');
+ok('every role with a full view has an all ceiling', Object.keys(FULL).every((k) => ROLES[k] === 'all'));
+ok('Arketa\'s own-privates instructor roles are own, never all', Object.keys(ROLES).filter((k) => ROLES[k] === 'own').length >= 2);
+ok('a manager-style full view is never given to an unknown role', !FULL.role_nobody_has && clientFree(unknownRole));
+
+// Co-teaching: names on a group class only when the sign-up sheet verifiably puts the apprentice there. All names made up.
+const cot = (who, extra) => w.person(who, 'member', true, Object.assign({ CoTeach: true }, link('arketa_' + who.toLowerCase(), STAFF_ALL), extra || {}));
+const casey = cot('Casey'), noCo = w.person('Devon', 'member', true, link('arketa_devon', STAFF_ALL)), twin1 = cot('Jo'), twin2 = w.person('Jo', 'member', false, { PersonId: 'p_jo2', Name: 'Jo Two', Token: 'jo2token'.padEnd(32, 'j') });
+let claims = [];
+w.ctx.coteachTabs_ = () => [{ tab: 'December 26', ym: '2026-12', label: 'December 2026', names: [], rows: claims }];
+const claim = (time, lead, who, date) => ({ row: 15, date: date || '2026-12-17', time, name: 'Reformer Flow', lead, who });
+const coWeek = (more) => week([{ kind: 'group', name: 'Mat', start: '08:00', dur: 50, instructor: 'Sam', instructorId: 'arketa_sam', cap: 8, booked: 3, roster: ['Quinn Client'] }].concat(more || []));
+const groupRoster = (who) => sess(who).filter((s) => s.kind === 'group').map((s) => (s.roster || []).join('+'));
+serve(coWeek());
+claims = [claim('08:00', 'Lee', 'Casey')];
+ok('an apprentice sees the roster of a group class they verifiably co-teach, and no other', groupRoster(casey).join() === secret + ',' && raw(casey).indexOf('Quinn') === -1 && raw(casey).indexOf('Wren') === -1, groupRoster(casey).join());
+ok('the sheet\'s 12-hour time and full lead name still match', (() => { claims = [claim('8:00 AM', 'Lee Lastname', 'casey')]; const r = groupRoster(casey).join() === secret + ','; return r; })());
+ok('a claim with the wrong lead shows nothing', (() => { claims = [claim('08:00', 'Morgan', 'Casey')]; return clientFree(casey); })());
+ok('a claim on another day or time shows nothing', (() => { claims = [claim('08:00', 'Lee', 'Casey', '2026-12-18'), claim('08:30', 'Lee', 'Casey')]; return clientFree(casey); })());
+ok('an open or blank claim shows nothing', (() => { claims = [claim('08:00', 'Lee', 'Available'), claim('08:00', 'Lee', '')]; return clientFree(casey); })());
+ok('someone else\'s claim shows nothing', (() => { claims = [claim('08:00', 'Lee', 'Robin')]; return clientFree(casey); })());
+ok('a claim matching two group classes at once shows nothing', (() => { serve(coWeek([{ kind: 'group', name: 'Reformer Two', start: '08:00', dur: 50, instructor: 'Lee Other', cap: 8, booked: 2, roster: ['Tess Client'] }])); claims = [claim('08:00', 'Lee', 'Casey')]; const r = clientFree(casey); serve(coWeek()); return r; })());
+ok('a claim never opens a private, even at a matching time', (() => { claims = [claim('09:00', 'Pat', 'Casey')]; return clientFree(casey); })());
+ok('an apprentice with co-teaching off gets nothing from a claim', (() => { claims = [claim('08:00', 'Lee', 'Devon')]; return clientFree(noCo); })());
+ok('a first name shared with another active team member gets nothing', (() => { claims = [claim('08:00', 'Lee', 'Jo')]; return clientFree(twin1); })());
+ok('an apprentice not linked to Arketa gets nothing from a claim', (() => { const t = w.tables.Team.find((x) => x.PersonId === casey.PersonId); const id = t.ArketaStaffId; t.ArketaStaffId = ''; claims = [claim('08:00', 'Lee', 'Casey')]; const r = clientFree(casey); t.ArketaStaffId = id; return r; })());
+ok('if the sign-up sheet cannot be read, nobody gets co-taught names', (() => { claims = [claim('08:00', 'Lee', 'Casey')]; w.ctx.coteachTabs_ = () => { throw new Error('no sheet'); }; const r = clientFree(casey); return r; })());
+ok('non-apprentices never get names from the sheet', (() => { w.ctx.coteachTabs_ = () => [{ rows: [claim('08:00', 'Lee', 'Pat')] }]; return sess(pat)[0].roster === undefined; })());
 
 const fail = out.filter((l) => l.startsWith('FAIL'));
 console.log(out.join('\n')); console.log('today ' + (out.length - fail.length) + ' passed, ' + fail.length + ' failed');
