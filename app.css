@@ -894,3 +894,76 @@ html, body { background: var(--bg); }
 .home-b .vw-sec .post-card .tag { background: none !important; padding: 0; color: var(--muted) !important; font-weight: 500; }
 .home-b .vw-sec .post-card .tag .dot { width: 7px; height: 7px; }
 .home-b .vw-sec .post-card .pill-coral { background: none; padding: 0; font-weight: 600; }
+
+/* Studio Today, quieter (proposal 2026-12-20): cream cells with a tint and a left rule per session type, navy text everywhere,
+   rust kept only for "now" and alerts. The rule colour is what tells the types apart, so the key shows the same rule. */
+.st-cell:not(.st-free) { border-left: 3px solid var(--st-rule, #0C2132); background: var(--st-tint, #F3F0E9); color: #0C2132; border-radius: 4px 10px 10px 4px; }
+.st-g { --st-rule: #0C2132; --st-tint: #E9EDF0; }
+.st-a { --st-rule: #465A50; --st-tint: #ECEFEA; }
+.st-p { --st-rule: #A68B5B; --st-tint: #F4EEE3; }
+.st-d.st-cell, .st-sw.st-d { --st-rule: #A68B5B; --st-tint: #F7F3EC; }
+.st-v { --st-rule: #6F8596; --st-tint: #EEF1F3; }
+.st-m { --st-rule: #0C2132; --st-tint: #FFFFFF; }
+.st-cell .st-t1 { font-size: 14px; letter-spacing: 0; }
+.st-cell .st-t2 { color: #4A5560; }
+.st-cell.st-free { border-color: #DED6C7; color: #8A8073; }
+.st-sw { width: 14px; height: 12px; border-radius: 2px; border-left: 3px solid var(--st-rule); background: var(--st-tint); }
+
+/* Studio Today revision (preview 2026-12-20): team list for managers, no Right now box, inner timeline that opens at Now. */
+.st-team { margin: 14px 0 4px; border-top: 1px solid var(--line); }
+.st-team-h { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 0 4px; }
+.st-team-h h3 { font-family: var(--serif); font-weight: 400; font-size: 21px; margin: 0; color: #0C2132; }
+.st-team-h span { color: var(--muted); font-size: 14px; }
+.st-team-row { display: grid; grid-template-columns: 76px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule-soft); font-size: 14px; }
+.st-team-who { font-weight: 600; color: #0C2132; overflow-wrap: anywhere; }
+.st-team-bl { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.st-blk { color: #3E4852; border-left: 2px solid #C9D1D7; padding-left: 8px; line-height: 1.35; }
+.st-blk b { font-weight: 600; color: #0C2132; font-variant-numeric: tabular-nums; }
+.st-blk-shift { border-left-color: #465A50; }
+.st-blk-planned { border-left-style: dashed; font-style: italic; }
+.st-blk-virtual { border-left-color: #6F8596; }
+.st-blk-now { background: #E9EDF0; border-left-color: #0C2132; border-radius: 0 6px 6px 0; padding-top: 2px; padding-bottom: 2px; }
+.st-blk-past { opacity: .6; }
+.st-team-none { color: var(--muted); font-size: 14px; margin: 6px 0; }
+.st-team-note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; line-height: 1.4; }
+.st-scroll { position: relative; max-height: calc(62vh / var(--z, 1)); overflow-y: auto; -webkit-overflow-scrolling: touch; margin-top: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.st-scroll .st-grid { margin-top: 0; }
+.st-scroll .st-head { position: sticky; top: 0; z-index: 3; background: var(--bg); padding-top: 8px; }
+.st-cell.st-free { border: 1px dashed #E7E0D3; background: transparent; color: #8A8073; }
+.st-past { opacity: .62; }
+.st-tm.st-now { color: #0C2132; }
+.st-back { display: block; margin: 8px auto 0; font: inherit; font-size: 14px; font-weight: 600; color: #0C2132; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; min-height: 40px; }
+.st-back[hidden] { display: none; }
+.st-sw.st-d { background: var(--st-tint); }
+.st-scroll + .st-key, .st-back + .st-key { border-top: 0; }
+.st-scroll .st-head { padding-bottom: 8px; }
+/* Final refinements (2026-12-20 evening) */
+.st-day { font-size: 24px; }
+details.st-team > summary { list-style: none; cursor: pointer; }
+details.st-team > summary::-webkit-details-marker { display: none; }
+details.st-team > summary .st-team-n::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 10px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-3px); }
+details.st-team:not([open]) > summary .st-team-n::after { transform: rotate(-45deg); }
+.st-team-compact .st-team-h { padding-top: 10px; }
+.st-team-compact .st-team-h h3 { font-size: 18px; }
+.st-team-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.st-team-warn { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.st-info { font-size: 13px; color: var(--muted); }
+.st-info > summary { list-style: none; cursor: pointer; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; margin: -4px -6px 0 auto; }
+.st-info > summary::-webkit-details-marker { display: none; }
+.st-info > summary .ic { width: 18px; height: 18px; }
+.st-info[open] { flex-basis: 100%; }
+.st-info p { margin: 4px 0 0; line-height: 1.4; }
+.st-team-foot:has(.st-info[open]) { flex-wrap: wrap; }
+.st-blk-remote { border-left-style: dotted; border-left-color: #6F8596; }
+.st-past { opacity: .74; }
+.st-blk-past { opacity: .74; }
+.st-tm-end { min-height: 18px; padding-top: 0; font-size: 11.5px; color: #9A9083; }
+.st-v.st-cell { border-left-style: dashed; background: transparent; }
+.st-cell .st-t1, .st-cell .st-t2 { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+/* Sessions without a studio: a compact time-specific note, never a third column. */
+.st-roomwarn { margin: 14px 0 4px; padding: 10px 12px; border-left: 3px solid var(--st-now); background: var(--coral-bg); border-radius: 0 10px 10px 0; }
+.st-roomwarn p { margin: 0; font-size: 14px; color: #0C2132; }
+.st-roomwarn-h { font-weight: 600; }
+.st-roomwarn-f { color: var(--muted) !important; font-size: 13px !important; margin-top: 2px !important; }
+.st-free.st-unk { color: var(--coral-text); border-color: var(--coral-line); }
+.st-offsite { margin: 10px 0 0; font-size: 14px; color: var(--muted); }

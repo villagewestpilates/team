@@ -213,3 +213,11 @@ Still an idea, not approved: tappable open and close checklists.
 - Apprentices see private sessions without the client's name (screen only; the server still sends names, which is Phase 2 work).
 - isMine() still matches by first name. Temporary until stable ids (Phase 2).
 - dev/tools/preview_b.js renders six Home pictures with made-up people.
+
+## v64 (2026-12-20): Studio Today refinements (owner approved the design; deploy waits on the owner)
+
+- Two columns only, Group studio and Private studio. A session is placed only by the room the server derives from its Arketa room id (`room: "group"` or `"private"`); the app never guesses a room from the kind of session. Virtual sessions with no room use neither studio and are listed under the timeline. An in-person session with no known room shows a short "Room not set in Arketa" note with its time, and both columns read "Room not set" for that time instead of Free. The owner rejected a permanent third column.
+- Today's Team (management only): one row per person, chronological, split shifts kept, current block highlighted, no client names, collapsible and open by default. "Management" is the server's `me.manager`, true only for an Arketa admin, manager or the studio's Lead Instructor role with a linked staff id. The app's own role and posting rights never grant it. Everyone else sees a compact "On shift" list.
+- Editorial date ("Sunday, December 20"), no colour key, details behind an info icon, the visible warning "Scheduled, not confirmed in the studio." Past sessions are muted but readable. Future days have no Now line.
+- Not in the feed yet, so the app shows nothing for them: management and front desk shifts beyond the one shift calendar, remote work, substitutions, apprentice practice notices, check-ins, and past days. Details in the private repo, `docs/feeds/studio-today.md`.
+- Deploy order: the server first (it adds `room` and `manager`), then merge the front end. With the old server, every session would show "Room not set".

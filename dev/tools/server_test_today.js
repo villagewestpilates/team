@@ -128,5 +128,29 @@ ok('an apprentice not linked to Arketa gets nothing from a claim', (() => { cons
 ok('if the sign-up sheet cannot be read, nobody gets co-taught names', (() => { claims = [claim('08:00', 'Lee', 'Casey')]; w.ctx.coteachTabs_ = () => { throw new Error('no sheet'); }; const r = clientFree(casey); return r; })());
 ok('non-apprentices never get names from the sheet', (() => { w.ctx.coteachTabs_ = () => [{ rows: [claim('08:00', 'Lee', 'Pat')] }]; return sess(pat)[0].roster === undefined; })());
 
+// Studio management flag for Today's Team: Arketa role only, linked by staff id, unknown means no.
+const MG = vm.runInContext('TODAY_FULL_ROLES', w.ctx), LEAD = Object.keys(MG).find((k) => k !== 'admin' && k !== 'manager');
+const mgr = (extra) => w.call(w.person('M' + Math.random().toString(36).slice(2, 8), 'member', false, extra), { action: 'boot', quiet: true }).me.manager;
+ok('an Arketa admin linked by staff id is management', mgr({ ArketaStaffId: 's1', ArketaRole: 'admin' }) === true);
+ok('the Lead Instructor role is management', mgr({ ArketaStaffId: 's2', ArketaRole: LEAD }) === true && !!LEAD);
+ok('any other role is not management', mgr({ ArketaStaffId: 's3', ArketaRole: 'instructor_role' }) === false && mgr({ ArketaStaffId: 's4', ArketaRole: 'apprentice_role' }) === false);
+ok('an unknown role, or a role without a staff id, is not management', mgr({ ArketaStaffId: 's5', ArketaRole: 'nobody' }) === false && mgr({ ArketaRole: 'admin' }) === false);
+ok('app admin or posting rights alone are not management', w.call(adam, { action: 'boot', quiet: true }).me.manager === false);
+
+// Rooms: only Arketa's room id places a session in a studio. The ids are read from the server code, so none are written here.
+const ROOMS = vm.runInContext('TODAY_ROOMS', w.ctx), GROUP_ID = Object.keys(ROOMS).find((k) => ROOMS[k] === 'group'), PRIV_ID = Object.keys(ROOMS).find((k) => ROOMS[k] === 'private');
+w.ctx.coteachTabs_ = () => [];
+serve(JSON.stringify({ updated: 'now', days: [{ date: '2026-12-17', label: 'Thu 12/17', sessions: [
+  { kind: 'group', name: 'Mat', start: '08:00', dur: 50, instructor: 'Lee', roomId: GROUP_ID },
+  { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', roomId: PRIV_ID, client: secret },
+  { kind: 'virtual', name: 'Virtual private', start: '10:00', dur: 55, instructor: 'Pat', roomId: '' },
+  { kind: 'private', name: 'Private', start: '11:00', dur: 55, instructor: 'Pat' },
+  { kind: 'private', name: 'Private', start: '12:00', dur: 55, instructor: 'Pat', roomId: 'someOtherRoom', room: 'group' }] }] }));
+const roomsOf = (who) => sess(who).map((s) => s.room || '-').join();
+ok('the two studios are the only rooms the server knows', Object.keys(ROOMS).length === 2 && !!GROUP_ID && !!PRIV_ID);
+ok('sessions get group or private from the Arketa room id, for every role', roomsOf(books) === 'group,private,-,-,-' && roomsOf(owner) === 'group,private,-,-,-', roomsOf(books));
+ok('a virtual session, a missing id or an unknown id gets no room, and a room written in the file is not trusted', roomsOf(apprentice) === 'group,private,-,-,-');
+ok('the room never opens client details', clientFree(apprentice));
+
 const fail = out.filter((l) => l.startsWith('FAIL'));
 console.log(out.join('\n')); console.log('today ' + (out.length - fail.length) + ' passed, ' + fail.length + ' failed');
