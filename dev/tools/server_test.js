@@ -57,12 +57,12 @@ check('count leaves out deactivated people', JSON.stringify(posts(chris)[0].stat
 r = w.call(adam, { action: 'savePost', post: Object.assign({ title: 'Apprentices only' }, base, { audience: 'apprentices' }) }); const appId = r.postId;
 check('apprentice sees apprentice post, others do not', posts(ash).some(p => p.id === appId) && !posts(molly).some(p => p.id === appId) && !posts(chris).some(p => p.id === appId));
 check('admin sees it but is not asked to read it', posts(adam).find(p => p.id === appId).forMe === false);
-// Apprentice leads (owner, 2026-12-21): the Lead Instructor Arketa role with a staff id gets apprentice posts without being an apprentice.
-{ const lead = w.person('Lena', 'member', false, { ArketaStaffId: 'staffLena', ArketaRole: '26bd1cd92c1f4b4eaeca6d27bbb1e8e0' }), noId = w.person('Nia', 'member', false, { ArketaRole: '26bd1cd92c1f4b4eaeca6d27bbb1e8e0' }), inst = w.person('Ivy', 'member', false, { ArketaStaffId: 'staffIvy', ArketaRole: '35dc4de4c42440208e97079fc0309306' });
-  check('an apprentice lead gets apprentice posts, as theirs to read', (posts(lead).find(p => p.id === appId) || {}).forMe === true);
-  check('the lead role without a staff id, or another role, does not', !posts(noId).some(p => p.id === appId) && !posts(inst).some(p => p.id === appId));
-  check('an apprentice lead is not an apprentice', w.call(lead, { action: 'boot' }).me.apprentice === false);
-  [lead, noId, inst].forEach(x => { w.tables.Team.find(t => t.PersonId === x.PersonId).Deactivated = true; }); }
+// Managers (owner, 2026-12-21): Arketa admin, manager or Lead Instructor with a staff id get apprentice posts without being apprentices.
+{ const lead = w.person('Lena', 'member', false, { ArketaStaffId: 'staffLena', ArketaRole: '26bd1cd92c1f4b4eaeca6d27bbb1e8e0' }), boss = w.person('Bea', 'admin', false, { ArketaStaffId: 'staffBea', ArketaRole: 'admin' }), noId = w.person('Nia', 'member', false, { ArketaRole: '26bd1cd92c1f4b4eaeca6d27bbb1e8e0' }), inst = w.person('Ivy', 'member', false, { ArketaStaffId: 'staffIvy', ArketaRole: '35dc4de4c42440208e97079fc0309306' });
+  check('every manager (Lead Instructor, Arketa admin) gets apprentice posts, as theirs to read', (posts(lead).find(p => p.id === appId) || {}).forMe === true && (posts(boss).find(p => p.id === appId) || {}).forMe === true);
+  check('a manager role without a staff id, or an instructor role, does not', !posts(noId).some(p => p.id === appId) && !posts(inst).some(p => p.id === appId));
+  check('a manager is not made an apprentice', w.call(lead, { action: 'boot' }).me.apprentice === false);
+  [lead, boss, noId, inst].forEach(x => { w.tables.Team.find(t => t.PersonId === x.PersonId).Deactivated = true; }); }
 r = w.call(adam, { action: 'savePost', post: Object.assign({ title: 'Just Molly' }, base, { audience: 'people', audienceIds: [molly.PersonId] }) }); const mollyId = r.postId;
 check('selected-people post only reaches them', posts(molly).some(p => p.id === mollyId) && !posts(ash).some(p => p.id === mollyId));
 check('someone outside the audience cannot mark it read', w.call(ash, { action: 'markRead', postId: mollyId }).ok === false);
