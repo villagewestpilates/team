@@ -15,7 +15,7 @@ const ALL = () => [
   ['How-to videos', 'everyone', 'Setting the alarm', 'https://drive.google.com/file/d/4/view'], ['How-to videos', 'everyone', 'Thermostat', 'https://drive.google.com/file/d/5/view'],
   ['Apprentices', 'apprentices', 'Co-Teaching Sign Up', 'https://docs.google.com/spreadsheets/d/6/edit'], ['Apprentices', 'apprentices', 'Apprentice Meetings recordings', 'https://drive.google.com/drive/folders/7'],
   ['Admins', 'admins', 'Intermediate Class Approval SOP', 'https://docs.google.com/document/d/8/edit']
-].map((r, i) => ({ id: 'r' + i, section: r[0], audience: r[1], title: r[2], url: r[3], about: /Binder/.test(r[2]) ? 'Opening and closing steps, and front desk how-tos' : '', words: /Binder/.test(r[2]) ? 'lock up, end of day' : '' }));
+].map((r, i) => ({ id: 'r' + i, section: r[0], audience: r[1], title: r[2], url: r[3], about: /Binder/.test(r[2]) ? 'Opening and closing steps, and front desk how-tos' : '', words: /Binder/.test(r[2]) ? 'lock up, end of day' : '', kind: r[0] === 'How-to videos' ? 'video' : '' }));
 const CONTACTS = () => [{ name: 'The studio', label: 'Text the studio', phone: '+14435550100', primary: true }, { name: 'Bethany', label: 'Text Bethany', phone: '+14435550101', note: 'Sub cover and schedule changes' }, { name: 'Cole', label: 'Text Cole', phone: '+14435550102', call: true }, { name: 'Adam', label: 'Text Adam', phone: '+12145550103' }];
 const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role === 'admin' || (r.url && (r.audience === 'everyone' || (r.audience === 'apprentices' && apprentice)))));
 
@@ -31,7 +31,7 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
       const req = JSON.parse(route.request().postData() || '{}'); let out = { ok: true };
       if (req.action === 'boot') out = { ok: true, me: { id: 'p0', name: 'Molly Hartman', firstName: 'Molly', role, apprentice }, settings: { beta: true }, categories: [], posts: [], canPost: role !== 'member', people: [], resources: visible(all, role, apprentice), contacts };
       else if (req.action === 'saveContacts') { sent.push({ contacts: req.contacts }); if (req.contacts.filter(c => c.primary).length !== 1) out = { ok: false, message: 'Pick one number as the main studio line.' }; else { contacts = req.contacts; out = { ok: true, contacts }; } }
-      else if (req.action === 'saveResource') { sent.push(req.resource); const d = req.resource; if (d.id) Object.assign(all.find(r => r.id === d.id), { title: d.title, url: d.url, section: d.section, audience: d.audience, archived: d.archived, about: d.about, words: d.words }); else all.push({ id: 'r' + (n++), title: d.title, url: d.url, section: d.section, audience: d.audience }); out = { ok: true, resources: visible(all, role, apprentice) }; }
+      else if (req.action === 'saveResource') { sent.push(req.resource); const d = req.resource; if (d.id) Object.assign(all.find(r => r.id === d.id), { title: d.title, url: d.url, section: d.section, audience: d.audience, archived: d.archived, about: d.about, words: d.words, kind: d.kind }); else all.push({ id: 'r' + (n++), title: d.title, url: d.url, section: d.section, audience: d.audience, kind: d.kind }); out = { ok: true, resources: visible(all, role, apprentice) }; }
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) });
     });
     await page.goto(base + '?k=' + 'k'.repeat(30)); await page.waitForSelector('#tabbar:not([hidden])');
@@ -39,7 +39,7 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   }
   const shot = (page, n) => page.screenshot({ path: path.join(OUT, n + '.png') });
   const toast = page => page.textContent('#toast');
-  const labels = page => page.$$eval('#res-list .section-label', e => e.map(x => x.textContent.trim()));
+  const labels = page => page.$$eval('#res-list .section-label', e => e.map(x => x.childNodes[0].textContent.trim())); // the heading's name, without its count
 
   // Team member, not an apprentice.
   let s = await session('member', false); let pg = s.page;
@@ -50,7 +50,17 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   check('links open in a new tab', await pg.$$eval('a.res-row', e => e.length === 6 && e.every(a => a.target === '_blank' && a.rel.includes('noopener'))));
   check('team member has no edit or add buttons', !(await pg.$('.res-edit')) && !(await pg.$('[data-res-add]')));
   await shot(pg, '01-resources-member');
-  await pg.fill('#res-search', 'alarm'); await pg.waitForTimeout(150);
+  const chips = page => page.$$eval('#res-list .res-cats .chip', e => e.map(x => x.textContent + (x.classList.contains('on') ? '*' : '')));
+  check('category buttons: All first and on, then each category the person can see', (await chips(pg)).join('|') === 'All*|Forms and tools|Documents|How-to videos', (await chips(pg)).join('|'));
+  await pg.click('[data-rcat="How-to videos"]'); await pg.waitForTimeout(150);
+  check('tapping a category shows only that category', (await labels(pg)).join('|') === 'How-to videos' && (await chips(pg)).includes('How-to videos*'));
+  check('a video says Video under its name, with the play icon', (await pg.textContent('a.res-row .res-sub')) === 'Video' && !!(await pg.$('a.res-row svg')));
+  check('the heading counts its rows', (await pg.textContent('#res-list .section-label .n')) === '2');
+  await shot(pg, '01b-resources-category');
+  await pg.click('[data-rcat=""]'); await pg.waitForTimeout(150);
+  check('All brings every category back', (await labels(pg)).length === 3);
+  await pg.click('[data-rcat="Documents"]'); await pg.fill('#res-search', 'alarm'); await pg.waitForTimeout(150);
+  check('search looks in every category and hides the category buttons', !(await pg.$('#res-list .res-cats')));
   check('search finds one and keeps its section heading', (await pg.$$('a.res-row')).length === 1 && (await labels(pg)).join() === 'How-to videos');
   await pg.fill('#res-search', 'closing'); await pg.waitForTimeout(150);
   check('searching for what it is for finds it', (await pg.$$eval('a.res-row .res-title', e => e.map(x => x.textContent))).join() === 'Instructor Front Desk Binder');
@@ -91,11 +101,15 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   await pg.fill('#rf-url', 'https://app.arketa.co/login'); await pg.click('[data-sheet="saveres"]'); await pg.waitForTimeout(500);
   check('adding a link turns it into a real row', (await pg.$$('.res-row.todo-link')).length === 1 && !!(await pg.$('a.res-row[href="https://app.arketa.co/login"]')));
   await pg.click('[data-res-add]'); await pg.waitForSelector('#rf-title');
-  await pg.fill('#rf-title', 'Retail price list'); await pg.fill('#rf-url', 'https://docs.google.com/spreadsheets/d/9/edit'); await pg.fill('#rf-newsec', 'Retail'); await pg.click('[data-raud="admins"]');
+  await pg.fill('#rf-title', 'Retail price list'); await pg.fill('#rf-url', 'https://docs.google.com/spreadsheets/d/9/edit'); await pg.fill('#rf-newsec', 'Retail'); await pg.click('[data-raud="leadership"]'); await pg.click('[data-rkind="spreadsheet"]');
   await pg.click('[data-sheet="saveres"]'); await pg.waitForTimeout(500);
   const last = s.sent[s.sent.length - 1];
-  check('new resource sent with a new section and audience', last.section === 'Retail' && last.audience === 'admins' && !last.id, JSON.stringify(last));
-  check('new section appears with an Admins only tag', (await labels(pg)).includes('Retail') && (await pg.textContent('#res-list')).includes('Retail price listAdmins only'));
+  check('new resource sent with a new category, audience and kind', last.section === 'Retail' && last.audience === 'leadership' && last.kind === 'spreadsheet' && !last.id, JSON.stringify(last));
+  check('new category appears with a Leadership only tag', (await labels(pg)).includes('Retail') && (await pg.textContent('#res-list')).includes('Retail price listLeadership only'));
+  await pg.click('[data-res-edit="r10"]'); await pg.waitForSelector('#rf-title');
+  check('an older "admins" entry opens with Leadership picked', (await pg.getAttribute('#rf-aud .chip.on', 'data-raud')) === 'leadership');
+  check('the editor offers the five audiences and the kinds', (await pg.$$('#rf-aud .chip')).length === 5 && (await pg.$$('#rf-kind .chip')).length === 6);
+  await shot(pg, '04b-resource-form-audiences'); await pg.click('[data-sheet="close"]'); await pg.waitForTimeout(300);
   await pg.click('[data-res-edit="r7"]'); await pg.waitForSelector('#rf-title'); check('edit form is filled in', (await pg.inputValue('#rf-title')) === 'Thermostat');
   await pg.click('[data-sheet="removeres"]'); await pg.waitForTimeout(500);
   check('removed resource is gone', !(await pg.textContent('#res-list')).includes('Thermostat'));

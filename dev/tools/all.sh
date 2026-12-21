@@ -38,6 +38,7 @@ if [ -f src/Code.js ]; then
   node tools/server_test_watch.js | tail -1
   node tools/server_test_today.js | tail -1
   node tools/server_test_stale.js | tail -1
+  node tools/server_test_resources.js | tail -1
 else
   echo "server checks skipped: no src/Code.js (they run in the private team-server repository)"
 fi
