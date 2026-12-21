@@ -1456,7 +1456,8 @@
       '<span class="switch' + (on ? ' on' : '') + '"><span></span></span></button>';
   }
   function audienceCount(d) {
-    if (d.audience === 'apprentices') return state.people.filter(function (x) { return x.apprentice; }).length;
+    // Apprentices posts also reach every manager (server: isManagement_), so the count includes them (owner, 2026-12-21).
+    if (d.audience === 'apprentices') return state.people.filter(function (x) { return x.apprentice || x.manager; }).length;
     if (d.audience === 'people') return d.audienceIds.length;
     return state.people.length;
   }

@@ -235,3 +235,7 @@ Still an idea, not approved: tappable open and close checklists.
 - Freshness: `ST_RUNS` is hourly, for the 15-minute schedule sync. Ships only together with the server pointing at the sync's folder (team-server, `TODAY_FOLDER_ID`); with the old 4-a-day feed it would warn every morning.
 - Who sees the Apprentices section on Home is unchanged and already enforced by the server: the Apprentices group, plus app admins (`progressCanSee_`, `coteachCanSee_`).
 - Checks: `dev/tools/homeband.js` (in `all.sh`).
+
+## v66 (2026-12-21): Apprentices posts reach managers
+
+Owner: a post for the Apprentices group goes to the apprentices and every manager. "Manager" is the server's `isManagement_` (Arketa admin, manager or Lead Instructor with a linked staff id), the same rule as Today's Team. Managers get these posts as theirs to read. The people list carries `manager` so the compose form's "Apprentices (N people)" count includes them. The studio's lead instructor is no longer in the Apprentices group (Team sheet, 2026-12-21); she keeps the Apprentices section on Home as an app admin.
