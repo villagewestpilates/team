@@ -221,3 +221,17 @@ Still an idea, not approved: tappable open and close checklists.
 - Editorial date ("Sunday, December 20"), no colour key, details behind an info icon, the visible warning "Scheduled, not confirmed in the studio." Past sessions are muted but readable. Future days have no Now line.
 - Not in the feed yet, so the app shows nothing for them: management and front desk shifts beyond the one shift calendar, remote work, substitutions, apprentice practice notices, check-ins, and past days. Details in the private repo, `docs/feeds/studio-today.md`.
 - Deploy order: the server first (it adds `room` and `manager`), then merge the front end. With the old server, every session would show "Room not set".
+
+## v65 (2026-12-21): Home and Studio Today polish (owner's list)
+
+- Management band: the count line stays ("7 classes, 4 privates."), with a small "N% utilization" line under it (booked over capacity across today's classes, privates not counted). "N of M spots booked" is gone.
+- The highlighted "needs a look" rows (full with a waitlist, or one or none booked) are gone: the owner said they do not matter day to day. A full class with a waitlist reads "Full +2".
+- "In today" now lists everyone scheduled in the studio: shift calendar shifts plus in-person teaching from Arketa (virtual sessions are left out), one entry per person, joined when times touch, for the whole day. Before, it read only the shift calendar, which carries one person, so instructors were missing.
+- Your own shift is the first row of your band ("Your shift, until 7:30p"). Matched by first name like `isMine()` until shifts carry staff ids.
+- The "Scheduled, not confirmed in the studio" line and its info icon under Today's Team are gone.
+- Bulletin rows lead their quiet line with the author's first name.
+- Resources leaves out the Studio Today entry (Studio is a tab). The entry itself must stay: the Studio tab and the Home band depend on it. Admins in Edit mode still see it.
+- Pull down to refresh now also works on Studio Today, and pulling on Home (or coming back to the app) reloads the schedule too. Before, Home kept the schedule from when the app opened.
+- Freshness: `ST_RUNS` is hourly, for the 15-minute schedule sync. Ships only together with the server pointing at the sync's folder (team-server, `TODAY_FOLDER_ID`); with the old 4-a-day feed it would warn every morning.
+- Who sees the Apprentices section on Home is unchanged and already enforced by the server: the Apprentices group, plus app admins (`progressCanSee_`, `coteachCanSee_`).
+- Checks: `dev/tools/homeband.js` (in `all.sh`).

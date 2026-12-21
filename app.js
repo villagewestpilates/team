@@ -283,7 +283,9 @@
   function compactRow(p, when) {
     var c = cat(p.categoryId);
     // One quiet line under the title: what kind of post it is and when it went out. Weight does the rest: bold is unread.
-    var sub = '<span class="row-kind">' + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '</span>';
+    // The author's first name leads it (owner, 2026-12-21), so a post from a teammate reads as theirs at a glance.
+    var by = String(p.author || '').trim().split(/\s+/)[0];
+    var sub = '<span class="row-kind">' + (by ? '<span class="row-by">' + esc(by) + '</span><span class="sep">·</span>' : '') + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '</span>';
     var status = isUnread(p) ? statusPill(p) : '';
     return '<button class="post-row' + (isUnread(p) ? ' is-unread' : '') + '" data-open="' + esc(p.id) + '">' +
       '<span class="post-row-text">' + (p.pinned ? '<span class="row-pinline"><span class="mini mini-pin">' + icon('pin') + 'Pinned</span></span>' : '') +
@@ -348,10 +350,26 @@
   function stSpots(x) {
     if (x.k === 'p' || x.k === 'd' || x.k === 'v' || !x.s.cap) return '';
     var b = Number(x.s.booked) || 0, c = Number(x.s.cap) || 0, w = Number(x.s.wait) || 0;
-    return b >= c ? 'Full' + (w ? ', ' + w + ' waiting' : '') : b + ' of ' + c;
+    return b >= c ? 'Full' + (w ? ' +' + w : '') : b + ' of ' + c;
   }
   function bandRow(t, n, v, hot) {
     return '<div class="band-row"><span class="band-t">' + esc(t) + '</span><span class="band-n">' + esc(n) + '</span>' + (v ? '<span class="band-v' + (hot ? ' hot' : '') + '">' + esc(v) + '</span>' : '') + '</div>';
+  }
+  /** Everyone scheduled in the studio today: shift calendar shifts plus in-person teaching from Arketa (virtual sessions use no studio).
+   *  One entry per person, overlapping or back-to-back times joined, real gaps kept. Scheduled times, not confirmed presence. */
+  function stInToday(shifts, all) {
+    var people = {}, order = [], add = function (who, a, b) {
+      who = String(who || '').trim(); if (!who || !(b > a)) return;
+      if (!people[who]) { people[who] = []; order.push(who); }
+      people[who].push({ a: a, b: b });
+    };
+    shifts.forEach(function (x) { add(x.who, stMin(x.start), stMin(x.end)); });
+    all.forEach(function (x) { if (x.k !== 'v') add(x.s.instructor, x.a, x.b); });
+    return order.map(function (who) {
+      var bl = people[who].sort(function (x, y) { return x.a - y.a; }), out = [];
+      bl.forEach(function (x) { var cur = out[out.length - 1]; if (cur && x.a - cur.b <= 10) cur.b = Math.max(cur.b, x.b); else out.push({ a: x.a, b: x.b }); });
+      return { who: who, first: out[0].a, text: who + ' ' + out.map(function (x) { return stFmt(x.a) + ' to ' + stFmt(x.b); }).join(', ') };
+    }).sort(function (x, y) { return x.first - y.first; }).map(function (x) { return x.text; }).join('. ');
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function homeBand() {
@@ -367,7 +385,7 @@
         (state.tError ? 'The schedule didn\'t load.' : 'Getting today\'s schedule\u2026') + '</div>' + foot + '</section>';
     }
     var all = stSessions(stDay(0)), ahead = all.filter(function (x) { return x.b > now; });
-    var me = state.me, admin = me.role === 'admin', label, big, rows = '';
+    var me = state.me, admin = me.role === 'admin', label, big, sub = '', rows = '';
     var mine = all.filter(isMine), mineAhead = ahead.filter(isMine);
     var nextDay = function () {
       for (var i = 1; i < 7; i++) { var d = stSessions(stDay(i)); var m = d.filter(isMine); if (m.length) return { off: i, x: m[0] }; }
@@ -379,16 +397,11 @@
       var booked = 0, cap = 0;
       cls.forEach(function (x) { booked += Number(x.s.booked) || 0; cap += Number(x.s.cap) || 0; });
       if (!all.length) big = 'Nothing on the schedule today.';
-      else big = esc(plural(cls.length, 'class', 'classes')) + (pv.length ? ', ' + esc(plural(pv.length, 'private', 'privates')) : '') + '.' + (cap ? ' <em>' + booked + ' of ' + cap + ' spots booked.</em>' : '');
-      var look = ahead.filter(function (x) {
-        if (isMine(x) || !(x.k === 'g' || x.k === 'a') || !x.s.cap) return false;
-        var b = Number(x.s.booked) || 0, c = Number(x.s.cap) || 0;
-        return (b >= c && Number(x.s.wait) > 0) || (c > 2 && b <= 1);
-      });
-      mineAhead.concat(look).sort(function (x, y) { return x.a - y.a; }).forEach(function (x) {
-        rows += isMine(x) ? bandRow(stFmt(x.a), 'You: ' + stName(x), stSpots(x)) : bandRow(stFmt(x.a), stName(x) + (x.s.instructor ? ' with ' + x.s.instructor : ''), stSpots(x), true);
-      });
-      if (all.length && !look.length && ahead.length) rows += bandRow('', 'Nothing needs a look.', '');
+      else big = esc(plural(cls.length, 'class', 'classes')) + (pv.length ? ', ' + esc(plural(pv.length, 'private', 'privates')) : '') + '.';
+      // Booked spots over capacity across today's classes, from Arketa's own counts (owner, 2026-12-21). Privates are not counted.
+      if (cap) sub = Math.round(booked / cap * 100) + '% utilization';
+      // The "needs a look" rows (full with a waitlist, one or none booked) are gone: not useful day to day (owner, 2026-12-21).
+      mineAhead.forEach(function (x) { rows += bandRow(stFmt(x.a), 'You: ' + stName(x), stSpots(x)); });
       if (all.length && !ahead.length) rows += bandRow('', 'That\'s everything for today.', '');
     } else if (mine.length) {
       label = 'Your day';
@@ -403,9 +416,12 @@
       ahead.filter(function (x) { return x.k === 'm'; }).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), ''); });
       if (nx2) rows += bandRow(stDay(nx2.off).label.split(' ')[0], stName(nx2.x) + ' at ' + stFmt(nx2.x.a), '');
     }
-    var shifts = (stDay(0) && stDay(0).shifts || []).filter(function (x) { return x && x.who && x.start && x.end && stMin(x.end) > now; });
-    if (admin && shifts.length) rows += bandRow('In today', shifts.map(function (x) { return x.who + ' ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. '), '');
-    return '<section class="band"><p class="band-label">' + label + '</p><div class="band-big">' + big + '</div>' +
+    var shifts = (stDay(0) && stDay(0).shifts || []).filter(function (x) { return x && x.who && x.start && x.end; });
+    // Your own shift goes first in your list (owner, 2026-12-21). Matched by first name like isMine(), until the feed carries staff ids on shifts.
+    var mineShift = shifts.filter(function (x) { return stMin(x.end) > now && me.firstName && String(x.who).trim().toLowerCase() === String(me.firstName).trim().toLowerCase(); });
+    rows = mineShift.map(function (x) { return bandRow(stFmt(stMin(x.start)), 'Your shift, until ' + stFmt(stMin(x.end)), ''); }).join('') + rows;
+    if (admin) { var inToday = stInToday(shifts, all); if (inToday) rows += bandRow('In today', inToday, ''); }
+    return '<section class="band"><p class="band-label">' + label + '</p><div class="band-big">' + big + '</div>' + (sub ? '<p class="band-sub">' + esc(sub) + '</p>' : '') +
       (rows ? '<div class="band-rows">' + rows + '</div>' : '') + foot +
       (w.updated ? '<p class="band-fresh">From Arketa, ' + esc(w.updated) + '</p>' : '') + '</section>';
   }
@@ -862,11 +878,6 @@
   /** Management (Arketa Admin, Manager or Lead Instructor) gets the full team list, open. The server sets this flag from the person's Arketa role; anyone else gets shifts only. */
   function stManager() { return !!(state.me && state.me.manager === true); }
   function stDayTitle(ds) { try { return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ds + 'T12:00:00Z')); } catch (e) { return ds; } }
-  function stInfo(text) {
-    var d = stEl('details', 'st-info'), s = stEl('summary');
-    s.setAttribute('aria-label', 'About this'); s.innerHTML = icon('info');
-    d.appendChild(s); d.appendChild(stEl('p', '', text)); return d;
-  }
   /** One row per person: shifts from the shift calendar, then what they teach from Arketa. Scheduled times only, never presence. */
   function stTeam(day, S, shifts, now, isToday, full) {
     var people = {}, add = function (who, blk) { who = String(who || '').trim(); if (!who) return; (people[who] = people[who] || []).push(blk); };
@@ -909,22 +920,18 @@
       row.appendChild(bl);
       box.appendChild(row);
     });
-    if (full) {
-      // Missing data stays visible; the background goes behind the info icon.
-      var foot = stEl('div', 'st-team-foot');
-      foot.appendChild(stEl('p', 'st-team-warn', shifts.length ? 'Scheduled, not confirmed in the studio.' : 'No shifts on the shift calendar for this day.'));
-      foot.appendChild(stInfo('Teaching times come from Arketa. Shifts come from the shift calendar. Other non-teaching time, sub requests and apprentice practice notices are not in the schedule yet.'));
-      box.appendChild(foot);
-    }
     return box;
   }
   function loadToday(quiet) {
     if (!quiet) state.tError = '';
-    api('today').then(function (res) {
-      if (res && res.ok && res.week && Array.isArray(res.week.days)) { state.today = res.week; state.tError = ''; }
+    state.tLoadedAt = Date.now();
+    return api('today').then(function (res) {
+      var ok = !!(res && res.ok && res.week && Array.isArray(res.week.days));
+      if (ok) { state.today = res.week; state.tError = ''; }
       else if (!quiet || !state.today) state.tError = (res && res.message) || 'The schedule didn\'t load. Try again.';
       tRedraw();
-    }).catch(function () { if (!quiet || !state.today) state.tError = 'The schedule didn\'t load. Check your connection and try again.'; tRedraw(); });
+      return ok;
+    }).catch(function () { if (!quiet || !state.today) state.tError = 'The schedule didn\'t load. Check your connection and try again.'; tRedraw(); return false; });
   }
   function tRedraw() { if (state.view === 'tab' && state.tab === 'home') { var y0 = window.scrollY; render(); window.scrollTo(0, y0); return; } if (state.view !== 'today') return; if (document.getElementById('st-root') && state.today) drawToday(); else { var y = window.scrollY; render(); window.scrollTo(0, y); } }
   function openToday() {
@@ -976,7 +983,10 @@
   /** Fills the schedule screen. Built with DOM calls, so nothing from the schedule file is ever read as HTML. */
   // Studio Today freshness. The schedule file is written at these times, in minutes after midnight studio time.
   // Change ST_RUNS whenever the schedule feed's timing changes (see team-server docs/feeds/studio-today.md).
-  var ST_RUNS = [600, 780, 960, 1140], ST_GRACE = 60;
+  // Since the switch to the 15-minute Arketa sync (2026-12-21): a file at least every hour, day and night. So the check is hourly:
+  // a warning shows once the newest file is about 90 minutes to 2.5 hours old.
+  var ST_RUNS = [], ST_GRACE = 60;
+  for (var stH = 0; stH < 24; stH++) ST_RUNS.push(stH * 60);
   function etNow(d) {
     var o = {};
     new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: false })
@@ -2238,7 +2248,9 @@
   }
   function resourceList() {
     var admin = state.me.role === 'admin' && editing(), q = state.resSearch.trim().toLowerCase();
-    var list = state.resources.filter(function (r) { return (admin || r.url) && (!q || (r.title + ' ' + r.section + ' ' + (r.about || '') + ' ' + (r.words || '')).toLowerCase().indexOf(q) !== -1); });
+    // Studio Today has its own tab, so Resources leaves it out (owner, 2026-12-21). Admins in Edit mode still see the entry,
+    // because the Studio tab and the Home band depend on it: removing it would remove both.
+    var list = state.resources.filter(function (r) { return (admin || (r.url && r.screen !== 'today')) && (!q || (r.title + ' ' + r.section + ' ' + (r.about || '') + ' ' + (r.words || '')).toLowerCase().indexOf(q) !== -1); });
     if (!list.length) {
       return '<div class="empty"><div class="bubble sm">' + icon(q ? 'search' : 'layout-grid') + '</div><div class="calm-title">' + (q ? 'Nothing matches' : 'No resources yet') + '</div>' +
         '<div class="calm-sub">' + (q ? 'Try a shorter word, or ask the studio where it lives.' : 'Forms, documents, and links will show up here.') + '</div>' + (q ? '<button class="btn btn-outline sm" data-res-clear="1">Show everything</button>' : '') + '</div>';
@@ -2587,6 +2599,8 @@
 
   function refresh(done) {
     state.loadedAt = Date.now();
+    // The schedule is its own request: refresh it too, or the Home band keeps the copy from when the app opened.
+    if (todayRes() && state.view !== 'today') loadToday(true);
     api('boot', { quiet: true }).then(function (res) {
       if (res && res.ok) {
         var typing = document.activeElement && document.activeElement.id === 'search';
@@ -2602,13 +2616,13 @@
     if (document.visibilityState === 'visible' && state.me && Date.now() - state.loadedAt > 60000 && !marking) refresh();
   });
 
-  // Pull down on Home or Bulletins to check for new posts.
+  // Pull down on Home, Bulletins or Studio Today to check for new posts and a newer schedule.
   var ptr = document.createElement('div');
   ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true');
   ptr.innerHTML = icon('refresh-cw');
   document.body.appendChild(ptr);
   var pull = { y: 0, on: false, d: 0, busy: false };
-  function canPull() { return state.me && state.view === 'tab' && (state.tab === 'home' || state.tab === 'bulletins') && window.scrollY <= 0 && !pull.busy; }
+  function canPull() { return state.me && (state.view === 'today' || (state.view === 'tab' && (state.tab === 'home' || state.tab === 'bulletins'))) && window.scrollY <= 0 && !pull.busy; }
   document.addEventListener('touchstart', function (e) {
     pull.on = canPull() && e.touches.length === 1; pull.y = e.touches[0].clientY; pull.d = 0;
   }, { passive: true });
@@ -2628,11 +2642,12 @@
     if (pull.d * 0.45 >= 56) {
       pull.busy = true;
       ptr.classList.add('spin'); ptr.style.transform = 'translate(-50%,56px)'; ptr.style.opacity = 1;
-      refresh(function (ok) {
+      var after = function (ok) {
         pull.busy = false;
         ptr.classList.remove('spin'); ptr.style.transform = ''; ptr.style.opacity = 0;
         if (!ok) toast('Couldn\'t check right now. Try again in a moment.');
-      });
+      };
+      if (state.view === 'today') loadToday(true).then(after); else refresh(after);
     } else { ptr.style.transform = ''; ptr.style.opacity = 0; }
   });
 

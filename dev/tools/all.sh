@@ -2,7 +2,7 @@
 # Runs every check there is and prints one line per group.
 cd "$(dirname "$0")/.."
 OUT="$1"
-mkdir -p "$OUT/s2" "$OUT/s3" "$OUT/s4" "$OUT/s5" "$OUT/s6" "$OUT/look" "$OUT/edit" "$OUT/hdr" "$OUT/party" "$OUT/push" "$OUT/co" "$OUT/pr" "$OUT/wa" "$OUT/reading" "$OUT/vo" "$OUT/td" "$OUT/tx"
+mkdir -p "$OUT/s2" "$OUT/s3" "$OUT/s4" "$OUT/s5" "$OUT/s6" "$OUT/look" "$OUT/edit" "$OUT/hdr" "$OUT/party" "$OUT/push" "$OUT/co" "$OUT/pr" "$OUT/wa" "$OUT/reading" "$OUT/vo" "$OUT/td" "$OUT/tx" "$OUT/hb"
 run() { # name, script, folder
   node "tools/$2" "$OUT/$3" > "$OUT/all-$1.txt" 2>&1
   echo "$1 pass=$(grep -c '^PASS' "$OUT/all-$1.txt") fail=$(grep -c -E '^FAIL|Error|Timeout' "$OUT/all-$1.txt")"
@@ -22,6 +22,7 @@ run co-teaching coteach.js co
 run progress progress.js pr
 run watch-list watch.js wa
 run studio-today today.js td
+run home-band homeband.js hb
 run reading reading.js reading
 run screen-reader voiceover.js vo
 run text-the-studio textus.js tx

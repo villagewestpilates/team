@@ -39,9 +39,9 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   await fake(page); fail = true;
   await page.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await page.waitForSelector('#tabbar:not([hidden])');
   await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row');
-  check('Studio Today is a button inside the app, not a link out', !!(await page.$('button.res-row[data-today]')) && !(await page.$('a.res-row[href*="example.com/old"]')));
+  check('Studio Today is left out of Resources now it has its own tab (owner, 2026-12-21)', !(await page.$('.res-row[data-today]')) && !(await page.$('a.res-row[href*="example.com/old"]')) && !(await page.textContent('#res-list')).includes('Studio Today'));
   check('other resources still open as links', !!(await page.$('a.res-row[href="https://example.com/handbook"]')));
-  await page.tap('[data-today]'); await page.waitForSelector('.st .calm-title');
+  await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st .calm-title');
   check('a schedule that will not load says so, with Try again', (await page.textContent('.st .calm-title')).startsWith('No schedule yet') && !!(await page.$('.st [data-today]')));
   fail = false; await page.tap('.st [data-today]'); await page.waitForSelector('.st-grid');
   check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')) === new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(day(0) + 'T12:00:00Z')));
@@ -60,13 +60,13 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
   { const n = new Date(Date.now() - 5 * 60000), hh = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(n)) % 24, mm = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', minute: '2-digit' }).format(n).padStart(2, '0');
     upd = label(day(0)) + ' ' + (hh % 12 || 12) + ':' + mm + (hh < 12 ? 'a' : 'p'); }
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); { const c0 = calls; await page.tap('[data-today]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); { const c0 = calls; await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
   check('a schedule written a few minutes ago carries no warning', !(await page.$('.st-stale')));
   upd = label(day(-3)) + ' 7:00p';
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); { const c0 = calls; await page.tap('[data-today]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); { const c0 = calls; await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
   check('a schedule three days old says it may be out of date', ((await page.textContent('.st-stale')) || '').startsWith('This schedule may be out of date'));
   upd = null;
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid');
   await page.tap('.st-tab >> nth=1'); await page.waitForTimeout(100);
   check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes') && !(await page.$('.st-status')));
   await page.tap('.st-tab >> nth=2'); await page.waitForTimeout(100);
@@ -80,8 +80,8 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
     check('a virtual private takes no studio and is listed apart', !grid.includes('Virtual') && ((await page.textContent('.st-offsite')) || '').includes('12:00p\u201312:50p Virtual private, Lee'));
   }
   check('the tab bar stays, on Studio', (await page.getAttribute('[data-tab="studio"]', 'aria-current')) === 'page');
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]');
-  check('Back returns to Resources', !(await page.$('.st')));
+  await page.goBack(); await page.waitForTimeout(300);
+  check('Back leaves the schedule', !(await page.$('.st')));
   await page.reload(); await page.waitForSelector('#tabbar:not([hidden])'); await page.evaluate(() => { location.hash = '#/today'; }); await page.waitForSelector('.st-grid');
   check('the screen can be reopened directly', (await page.$$('.st-tab')).length === 7);
   await ctx.close();
@@ -89,7 +89,7 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   const p2 = await big.newPage(); p2.on('pageerror', (e) => errors.push(e.message));
   await fake(p2);
   await p2.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p2.waitForSelector('#tabbar:not([hidden])');
-  await p2.tap('[data-tab="resources"]'); await p2.waitForSelector('[data-today]'); await p2.tap('[data-today]'); await p2.waitForSelector('.st-grid');
+  await p2.tap('[data-tab="studio"]'); await p2.waitForSelector('.st-grid');
   check('small phone: no side scroll', await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await p2.screenshot({ path: path.join(OUT, '02-today-small.png'), fullPage: true });
   await big.close();
@@ -114,6 +114,7 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   const who = await p4.$$eval('.st-team-who', (e) => e.map((x) => x.textContent).join('|'));
   check('one row per person, ordered by first start', who === 'Pat|Lee|Robin', who);
   check('the team list carries no client names', !(await p4.textContent('details.st-team')).includes('Sam'));
+  check('no "not confirmed" note and no info icon under the team list (owner, 2026-12-21)', !(await p4.textContent('details.st-team')).includes('not confirmed') && !(await p4.$('.st-info')) && !(await p4.$('.st-team-foot')));
   await p4.tap('details.st-team summary'); check('it can be collapsed', !(await p4.$eval('details.st-team', (d) => d.open)));
   await mg.close(); boot.me.manager = false;
   check('no script errors', errors.length === 0, errors.join(' | '));
