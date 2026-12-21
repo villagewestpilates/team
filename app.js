@@ -91,12 +91,12 @@
     var a = new Date(dayKey(new Date()) + 'T00:00:00Z'), b = new Date(dayStr + 'T00:00:00Z');
     return Math.round((b - a) / 86400000);
   }
-  /** "Due by Fri" for the coming week, "Due today", otherwise "Due by Nov 20". The owner found "Read by" confusing. */
+  /** "Read by Fri" for the coming week, "Read by today", otherwise "Read by Nov 20". Was "Due by" until posts could also ask for replies, which have their own date (owner, 2026-12-21). */
   function readByText(dayStr) {
     var n = daysFromToday(dayStr);
-    if (n === 0) return 'Due today';
-    if (n > 0 && n < 7) return 'Due by ' + fmt(dayStr, { weekday: 'short' });
-    return 'Due by ' + fmt(dayStr, { month: 'short', day: 'numeric' });
+    if (n === 0) return 'Read by today';
+    if (n > 0 && n < 7) return 'Read by ' + fmt(dayStr, { weekday: 'short' });
+    return 'Read by ' + fmt(dayStr, { month: 'short', day: 'numeric' });
   }
   function readWhen(iso) {
     if (!iso) return 'Read';
@@ -539,7 +539,9 @@
     // A short opening paragraph is set larger, so the one thing to do is the first thing read.
     var lead = /^\s*([^\n]{1,200})\n\s*\n([\s\S]*\S[\s\S]*)$/.exec(String(p.body || ''));
     if (lead && /^\s*[-•*]\s/.test(lead[1])) lead = null;
-    var bodyHtml = lead ? '<p class="post-lead">' + inline(lead[1]) + '</p><div class="orn" aria-hidden="true"><i></i></div>' + renderBody(lead[2]) : renderBody(p.body);
+    // The divider is only for a longer post, where the opening and the rest are really two sections.
+    var twoParts = lead && lead[2].trim().length > 280 && /\n\s*\n/.test(lead[2].trim());
+    var bodyHtml = lead ? '<p class="post-lead">' + inline(lead[1]) + '</p>' + (twoParts ? '<div class="orn" aria-hidden="true"><i></i></div>' : '') + renderBody(lead[2]) : renderBody(p.body);
     var hold = unread && state.holdFor === p.id;
     state.holdFor = '';
     // A Back button sits in the bottom bar, in easy reach of a thumb. The top arrow still works too.
@@ -553,8 +555,7 @@
       '</div></div>';
     } else {
       foot = '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row">' + backBtn +
-        (p.readAt ? '<div class="read-done">' + icon('check') + 'You read this ' + (dayKey(asDate(p.readAt)) === dayKey(new Date()) ? 'today' : 'on ' + fullDate(p.readAt)) + '</div>'
-          : '<button class="back-text" data-back="1">Back</button>') + '</div></div></div>';
+        '<button class="back-text" data-back="1">Back</button></div></div></div>';
     }
 
     return '<div class="screen post-screen' + (foot ? ' has-bar' : '') + '">' +
@@ -562,12 +563,12 @@
         (p.canEdit ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' : '<div class="post-top-gap"></div>') +
       (p.status ? '<div class="sched-note">' + icon(p.status === 'draft' ? 'pencil' : 'clock') + (p.status === 'draft' ? 'Draft. Only you and admins can see it.' : 'Goes out ' + esc(whenFull(p.publishAt)) + '. Only you and admins can see it until then.') + '</div>' : '') +
       '<h1 class="post-title">' + esc(p.title) + '</h1>' +
-      '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
-      (unread || p.readAt ? '<div class="post-status">' + statusPill(p) + '</div>' : '') + extras(p) +
+      '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fmt(p.createdAt, { month: 'short', day: 'numeric' }) + (p.readAt && !unread ? '<span class="sep">·</span><span class="read-mark">' + icon('check') + 'Read</span>' : '') + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
+      (unread ? '<div class="post-status">' + statusPill(p) + '</div>' : '') + extras(p) +
       (p.stats && p.needsRead && editing() ? '<button class="stats" data-readers="' + esc(p.id) + '">' + icon('users') + p.stats.read + ' of ' + p.stats.total + ' read' + icon('chevron-right') + '</button>' : '') +
       (p.photo ? '<button class="photo" data-photo="' + esc(p.id) + '" aria-label="See the photo full size" style="aspect-ratio:' + p.photo.w + '/' + p.photo.h + '"><span class="sk"></span></button>' : '') +
       '<div class="post-body">' + (ASKS_TEXT.test(p.title + '\n' + p.body) ? withTextStudio(bodyHtml) : bodyHtml) + '</div>' +
-      (links ? '<div class="links">' + links + '</div>' : '') + replyLinks(p) +
+      (links ? '<div class="links">' + links + '</div>' : '') + replyLinks(p, unread) +
     '</div>' + foot;
   }
 
@@ -1382,16 +1383,20 @@
   // Only on posts where the poster turned on "Ask for replies". What someone sends is private: they see their own, and the
   // poster and studio managers see them all. The server decides that; these screens only show what it sends back.
   var RP_MAX = 6, RP_VIDEO_MAX = 100 * 1024 * 1024, rpDraft = {}, rpBlobs = {}, rpSeq = 0;
-  function rpFor(id) { return rpDraft[id] || (rpDraft[id] = { note: '', files: [], ok: false, sending: false, line: '', error: '' }); }
-  function rpWho(p) { return p.mine ? 'you and the studio managers' : (String(p.author || '').split(' ')[0] || 'the poster') + ' and the studio managers'; }
+  function rpFor(id) { return rpDraft[id] || (rpDraft[id] = { note: '', noteOpen: false, files: [], sending: false, line: '', error: '' }); }
+  function rpFirst(p) { return String(p.author || '').split(' ')[0] || 'the studio'; }
+  function rpWho(p) { return (p.mine ? 'you' : rpFirst(p)) + ' and studio managers'; }
+  /** A post that asks for something to share says so, in one quiet line. There is no box to tick (owner, 2026-12-21). */
+  function rpShares(p) { return /\binstagram\b|\bsocial( media|s)?\b/i.test(p.title + '\n' + p.body); }
 
-  /** The buttons at the end of a post. */
-  function replyLinks(p) {
+  /** What sits at the end of a post: Reply, or Reply sent, and the replies for whoever may see them. */
+  function replyLinks(p, unread) {
     if (p.status) return '';
     var out = '';
-    if (p.ask && !p.mine) out += '<button class="link-row" data-reply="' + esc(p.id) + '">' + icon('message-circle') + '<span>' + (p.myReplies ? 'See or add to your reply' : 'Send a reply, photo or video') + '</span>' + icon('chevron-right') + '</button>';
-    else if (p.myReplies && !p.mine) out += '<button class="link-row" data-reply="' + esc(p.id) + '">' + icon('message-circle') + '<span>See your reply</span>' + icon('chevron-right') + '</button>';
-    if (p.replies !== undefined && (p.ask || p.replies)) out += '<button class="link-row" data-replies="' + esc(p.id) + '">' + icon('users') + '<span>' + (p.replies ? p.replies + (p.replies === 1 ? ' reply' : ' replies') : 'No replies yet') + '</span>' + icon('chevron-right') + '</button>';
+    if (p.myReplies && !p.mine) out += '<button class="link-row rp-sent" data-reply="' + esc(p.id) + '">' + icon('check') + '<span>Reply sent</span>' + icon('chevron-right') + '</button>';
+    else if (p.ask && !p.mine) out += '<div class="rp-ask"><button class="btn ' + (unread ? 'btn-outline' : 'btn-primary') + '" data-reply="' + esc(p.id) + '">Reply to ' + esc(rpFirst(p)) + '</button>' +
+      (p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') + '</div>';
+    if (p.replies !== undefined && (p.ask || p.replies)) out += '<button class="link-row" data-replies="' + esc(p.id) + '"><span>' + (p.replies ? p.replies + (p.replies === 1 ? ' reply' : ' replies') : 'No replies yet') + '</span>' + icon('chevron-right') + '</button>';
     return out ? '<div class="links">' + out + '</div>' : '';
   }
 
@@ -1411,51 +1416,55 @@
     }).catch(function () { want.error = 'The replies didn\'t load. Check your connection.'; }).then(function () { if (state.replies === want) rpRedraw(id); });
   }
 
-  function rpBar(back) {
-    return '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">' + back + '</button></div></div></div>';
+  function rpBar() {
+    return '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">Back</button></div></div></div>';
   }
   function rpTop(head, p) {
-    return '<div class="screen post-screen"><div class="post-top"><span class="back-spacer"></span><h1 class="compose-head">' + head + '</h1><span class="back-spacer"></span></div><p class="readers-title">' + esc(p ? p.title : '') + '</p>';
+    return '<div class="screen post-screen rp-screen"><p class="rp-over">' + esc(p.title) + '</p><h1 class="post-title">' + esc(head) + '</h1>';
   }
   function rpList(manage) {
     var r = state.replies;
-    if (!r || (!r.list && !r.error)) return '<div class="sk" style="height:120px;border-radius:10px;margin-top:18px"></div>';
+    if (!r || (!r.list && !r.error)) return '<div class="sk" style="height:120px;border-radius:10px;margin-top:28px"></div>';
     if (r.error) return '<div class="empty"><div class="calm-title">' + esc(r.error) + '</div><button class="btn btn-outline sm" data-rp-reload="1">Try again</button></div>';
     return r.list.map(function (x) {
-      return '<article class="rp-card"><div class="rp-head">' + (manage ? '<h2 class="rp-name">' + esc(x.name) + '</h2>' : '') + '<span class="rp-when">' + (manage ? '' : 'Sent ') + esc(whenText(x.at)) + '</span></div>' +
-        (x.note ? '<p class="rp-note">' + esc(x.note) + '</p>' : '') +
-        (x.files.length ? '<div class="rp-grid">' + x.files.map(function (f, i) {
+      return '<article class="rp-item"><div class="rp-head">' + (manage ? '<h2 class="rp-name">' + esc(x.name) + '</h2>' : '') + '<span class="rp-when">' + esc(dayKey(asDate(x.at)) === dayKey(new Date()) ? 'Today' : fmt(x.at, { month: 'short', day: 'numeric' })) + '</span>' +
+        '<button class="rp-remove" data-rp-remove="' + esc(x.id) + '"' + (manage && !x.mine ? ' aria-label="Remove the reply from ' + esc(x.name) + '"' : '') + '>Remove</button></div>' +
+        (x.files.length ? '<div class="rp-grid' + (x.files.length === 1 ? ' one' : '') + '">' + x.files.map(function (f, i) {
           var video = /^video/.test(f.mime);
           return '<button class="rp-tile" data-rp-view="' + esc(f.id) + '" aria-label="Open ' + (video ? 'video ' : 'photo ') + (i + 1) + (manage ? ' from ' + esc(x.name) : '') + '">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="">' : '') + (video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') + '</button>';
         }).join('') + '</div>' : '') +
-        '<div class="rp-foot"><span>' + (x.okPublic ? 'OK to post on Instagram' : '') + '</span><button class="rp-remove" data-rp-remove="' + esc(x.id) + '"' + (manage && !x.mine ? ' aria-label="Remove the reply from ' + esc(x.name) + '"' : '') + '>Remove</button></div></article>';
+        (x.note ? '<p class="rp-note">' + esc(x.note) + '</p>' : '') + '</article>';
     }).join('');
   }
 
   function renderReplies() {
-    var p = byId(state.postId), r = state.replies;
-    return rpTop('Replies', p) + '<p class="fine" style="margin-top:8px">Only ' + esc(rpWho(p)) + ' can see these.</p>' +
-      (r && r.list && !r.list.length ? '<div class="empty"><div class="calm-title">No replies yet</div><p>They\'ll show up here as people send them.</p></div>' : rpList(true)) + '</div>' + rpBar('Back to the post');
+    var p = byId(state.postId), r = state.replies, none = r && r.list && !r.list.length;
+    return rpTop(none ? 'No replies yet' : r && r.list ? r.list.length + (r.list.length === 1 ? ' reply' : ' replies') : 'Replies', p) +
+      '<p class="rp-quiet">Visible to ' + esc(rpWho(p)) + '</p>' + (none ? '' : rpList(true)) + '</div>' + rpBar();
   }
 
-  function renderReply() {
-    var p = byId(state.postId), d = rpFor(p.id), off = d.sending ? ' disabled' : '', r = state.replies;
+  /** Photos first. The note is one line that opens when it is wanted. */
+  function rpForm(p) {
+    var d = rpFor(p.id), off = d.sending ? ' disabled' : '', n = d.files.length, again = !!p.myReplies;
     var tiles = d.files.map(function (f, i) {
       return '<div class="rp-tile">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="' + (f.video ? 'Video ' : 'Photo ') + (i + 1) + '">' : '') + (f.video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') +
         (d.sending ? '' : '<button class="photo-x" data-rp-drop="' + f.n + '" aria-label="Take out ' + (f.video ? 'video ' : 'photo ') + (i + 1) + '">' + icon('x') + '</button>') + '</div>';
     }).join('');
-    return rpTop(p.ask ? 'Your reply' : 'What you sent', p) +
-      (p.ask ? '<p class="fine" style="margin-top:8px">Only ' + esc(rpWho(p)) + ' will see this.</p>' +
-        '<label class="lbl" for="rp-note">Note <span class="opt">optional</span></label><textarea class="input rp-text" id="rp-note" rows="3" maxlength="1000"' + off + '>' + esc(d.note) + '</textarea>' +
-        '<div class="lbl">Photos and videos <span class="opt">up to ' + RP_MAX + '</span></div>' + (tiles ? '<div class="rp-grid">' + tiles + '</div>' : '') +
-        (d.files.length < RP_MAX && !d.sending ? '<button class="photo-pick rp-pick" data-rp-add="1">' + icon('plus') + '<span>' + (tiles ? 'Add another' : 'Add photos or videos') + '</span><small>Videos up to 100 MB, usually about a minute.</small></button>' : '') +
-        '<input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
-        (d.files.length ? '<label class="rp-ok"><input type="checkbox" id="rp-ok"' + (d.ok ? ' checked' : '') + off + '><span>It\'s OK for Village West to post these on Instagram, and everyone in them has said yes.</span></label>' : '') +
-        '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p>' +
-        '<button class="btn btn-primary" data-rp-send="1"' + off + '>' + (d.sending ? 'Sending' : 'Send') + '</button>' +
-        '<p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' : '') +
-      (r && r.list && !r.list.length ? '' : (p.ask && p.myReplies ? '<h2 class="section-label">Already sent</h2>' : '') + (p.myReplies ? rpList(false) : '')) +
-    '</div>' + rpBar('Back to the post');
+    return '<div class="rp-form">' +
+      (n ? '<div class="rp-grid">' + tiles + '</div><div class="rp-count"><span>' + n + ' of ' + RP_MAX + ' added</span>' + (n < RP_MAX && !d.sending ? '<button data-rp-add="1">+ Add more</button>' : '') + '</div>'
+        : '<button class="rp-pick" data-rp-add="1"' + off + '>' + icon('plus') + '<span>Add photos or videos</span><small>Up to 100 MB per video</small></button>') +
+      '<input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
+      (d.noteOpen ? '<label class="rp-hid" for="rp-note">Note</label><textarea class="input rp-text" id="rp-note" rows="3" maxlength="1000" placeholder="Your note"' + off + '>' + esc(d.note) + '</textarea>'
+        : '<button class="rp-line-btn" data-rp-note="1"' + off + '>Add a note <span>(optional)</span></button>') +
+      '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p>' +
+      (again && !n && !d.noteOpen ? '' : '<button class="btn btn-primary" data-rp-send="1"' + off + '>' + (d.sending ? 'Sending' : 'Send reply') + '</button>') +
+      '<p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
+      '<p class="rp-quiet">Visible to ' + esc(rpWho(p)) + '.' + (rpShares(p) ? '<br>Photos may be shared on Instagram.' : '') + '</p></div>';
+  }
+  function renderReply() {
+    var p = byId(state.postId);
+    if (!p.myReplies) return rpTop('Reply to ' + rpFirst(p), p) + (p.ask ? rpForm(p) : '') + '</div>' + rpBar();
+    return rpTop('Your reply', p) + rpList(false) + (p.ask ? '<h2 class="rp-more">Send another</h2>' + rpForm(p) : '') + '</div>' + rpBar();
   }
 
   /* Getting files ready. Photos are redrawn as a JPEG big enough for Instagram, which also drops where they were taken. */
@@ -1540,8 +1549,7 @@
     var d = rpFor(id), lock = null;
     if (d.sending || d.line) return;
     var say = function (m) { d.error = m; rpRedraw(id); };
-    if (!d.note.trim() && !d.files.length) return say('Add a note, a photo or a video first.');
-    if (d.files.length && !d.ok) return say('Tick the box to say it\'s OK to post first.');
+    if (!d.note.trim() && !d.files.length) return say('Add a photo, a video or a note first.');
     d.sending = true; d.error = '';
     var line = function (s) { d.line = s; var el = rpOn(id) && document.getElementById('rp-line'); if (el) el.textContent = s; };
     d.line = d.files.length ? 'Starting\u2026' : ''; rpRedraw(id);
@@ -1553,13 +1561,14 @@
         return rpUpload(id, f, function (part) { line('Sending ' + Math.min(99, Math.round((before + part * f.blob.size) / all * 100)) + '%. Keep the app open.'); }).then(function () { before += f.blob.size; });
       });
     }, Promise.resolve()).then(function () {
-      return api('replySend', { postId: id, note: d.note, okPublic: d.ok, fileIds: d.files.map(function (f) { return f.id; }) }, 45000);
+      return api('replySend', { postId: id, note: d.note, fileIds: d.files.map(function (f) { return f.id; }) }, 45000);
     }).then(function (res) {
       if (!res || !res.ok) { if (res && res.code === 'restart') d.files.forEach(function (f) { f.id = ''; f.done = false; }); throw rpStop(res); }
       delete rpDraft[id];
       state.posts = res.posts || state.posts; saveLocalSnapshot();
-      toast('Sent. Thank you!');
-      if (state.view === 'reply' && state.postId === id) { rpLoad(id, true); render(); window.scrollTo(0, 0); }
+      // Back to the bulletin, where the button now reads "Reply sent".
+      state.replies = null;
+      if (state.view === 'reply' && state.postId === id) goBack(); else { toast('Reply sent'); if (state.view === 'post' && state.postId === id) render(); }
     }).catch(function (err) {
       d.sending = false; d.line = '';
       d.error = err.say || 'That didn\'t send. Check your connection and tap Send again.';
@@ -1569,8 +1578,7 @@
 
   function rpRemoveSheet(rid) {
     var x = ((state.replies || {}).list || []).filter(function (r) { return r.id === rid; })[0]; if (!x) return;
-    sheet('<h2>Remove this reply?</h2><p>' + (x.mine ? (x.files.length ? 'Your photos and videos are deleted for good.' : 'It\'s deleted for good.') + (x.okPublic ? ' If one is already on Instagram, ask the studio to take it down.' : '')
-      : 'It goes away for everyone, including ' + esc(x.name.split(' ')[0]) + '. Save anything you need first.') + '</p>' +
+    sheet('<h2>Remove this reply?</h2><p>' + (x.mine ? 'It\'s deleted for good.' : 'Save anything you need first.') + '</p>' +
       '<button class="btn btn-danger" data-sheet="rpremove" data-arg="' + esc(rid) + '">Remove</button><button class="btn btn-ghost" data-sheet="close">Keep it</button>');
   }
   function rpRemove(rid) {
@@ -1622,7 +1630,7 @@
       if (f.video) { el.controls = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.onerror = function () { toast('This phone can\'t play it here. Save it to watch.'); }; } else el.alt = 'Photo from ' + who.split('-')[0];
       el.src = url; v.appendChild(el);
       var save = document.createElement('button'), name = who + '.' + ({ 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'video/webm': 'webm' }[f.mime] || 'mp4');
-      save.className = 'btn rp-save'; save.textContent = 'Save ' + word;
+      save.className = 'btn rp-save'; save.textContent = 'Save'; save.setAttribute('aria-label', 'Save ' + word);
       save.addEventListener('click', function () {
         var file = null; try { file = new File([blob], name, { type: f.mime }); } catch (e) {}
         // On a phone this opens the share sheet, where "Save Image" or "Save Video" puts it in Photos.
@@ -1634,14 +1642,13 @@
   }
 
   document.addEventListener('change', function (e) {
-    if (e.target.id === 'rp-ok') { var od = rpFor(state.postId), oe = document.getElementById('rp-error'); od.ok = e.target.checked; od.error = ''; if (oe) oe.textContent = ''; return; }
     if (e.target.id !== 'rp-input') return;
     var picked = [].slice.call(e.target.files || []); e.target.value = '';
     if (picked.length) rpAdd(state.postId, picked);
   });
   document.addEventListener('input', function (e) { if (e.target.id === 'rp-note') rpFor(state.postId).note = e.target.value; });
   function replyClick(e) {
-    var t = e.target.closest('[data-reply],[data-replies],[data-rp-reload],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-drop],[data-rp-send]');
+    var t = e.target.closest('[data-reply],[data-replies],[data-rp-reload],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-note],[data-rp-drop],[data-rp-send]');
     if (!t) return false;
     var id = state.postId, d;
     if (t.hasAttribute('data-reply')) rpOpen('reply', t.getAttribute('data-reply'));
@@ -1650,6 +1657,7 @@
     else if (t.hasAttribute('data-rp-view')) rpView(t.getAttribute('data-rp-view'));
     else if (t.hasAttribute('data-rp-remove')) rpRemoveSheet(t.getAttribute('data-rp-remove'));
     else if (t.hasAttribute('data-rp-add')) document.getElementById('rp-input').click();
+    else if (t.hasAttribute('data-rp-note')) { rpFor(id).noteOpen = true; rpRedraw(id); var ta = document.getElementById('rp-note'); if (ta) ta.focus(); }
     else if (t.hasAttribute('data-rp-drop')) { d = rpFor(id); d.files = d.files.filter(function (f) { return String(f.n) !== t.getAttribute('data-rp-drop'); }); d.error = ''; rpRedraw(id); }
     else rpSend(id);
     return true;
@@ -1662,7 +1670,7 @@
     return { id: '', title: '', body: '', categoryId: state.defaultCategory || (state.categories[0] || {}).id || '',
       pinned: false, needsRead: true, readBy: dayKey(new Date(Date.now() + 3 * 86400000)), audience: 'everyone', audienceIds: [], buttonText: '',
       links: [{ label: '', url: '' }, { label: '', url: '' }], eventDate: '', skipEmail: false,
-      askReplies: false, photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
+      askReplies: false, replyBy: '', photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
   }
   function saveDraft() {
     var d = state.draft;
@@ -1680,7 +1688,7 @@
       if (!p || !p.canEdit) return;
       Object.assign(d, { id: p.id, title: p.title, body: p.body, categoryId: p.categoryId, pinned: p.pinned,
         needsRead: true, readBy: p.readBy, audience: p.audience || 'everyone', audienceIds: (p.audienceIds || []).slice(),
-        buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, askReplies: !!p.ask, hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
+        buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, askReplies: !!p.ask, replyBy: p.replyBy || '', hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
       (p.links || []).forEach(function (l, i) { if (i < 2) d.links[i] = { label: l.label, url: l.url }; });
       d.wasStatus = p.status || '';
       if (p.status === 'scheduled') { d.when = 'later'; d.publishLocal = localInput(p.publishAt); }
@@ -1819,10 +1827,10 @@
         '<input class="input" type="datetime-local" id="f-when" data-f="publishLocal" min="' + localInput(new Date().toISOString()) + '" value="' + esc(d.publishLocal) + '" aria-label="Date and time to post">' +
         '<p class="fine" style="margin-top:6px">Studio time (Eastern).</p></div>' : '') +
 
-      '<label class="lbl" for="f-readby">Due by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
-      '<p class="fine" style="margin-top:6px">Everyone taps Mark as read, and you can see who has.</p>' +
+      '<label class="lbl" for="f-readby">Read by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
 
-      '<div class="group">' + toggle('askReplies', d.askReplies, 'Ask for replies', 'People can send a private note, photos or videos. Only the person posting and the studio managers see them.') + '</div>' +
+      '<div class="group">' + toggle('askReplies', d.askReplies, 'Ask for replies', 'Private to you and managers') +
+        (d.askReplies ? '<div class="rp-byrow"><label for="f-replyby">Reply by <span class="opt">optional</span></label><input class="input" type="date" id="f-replyby" data-f="replyBy" min="' + today + '" value="' + esc(d.replyBy) + '"></div>' : '') + '</div>' +
 
       '<button class="more-btn" data-more="1" aria-expanded="' + !!d.more + '">' + (d.more ? 'Fewer options' : 'More options') + icon(d.more ? 'chevron-left' : 'chevron-right') + '</button>' +
       (d.more ? '<div class="more">' +
@@ -1947,8 +1955,8 @@
     if (!d.title.trim()) { toast('Add a title'); return focusField('f-title'); }
     if (!d.body.trim()) { toast('Add the post text'); return focusField('f-body'); }
     var was = byId(d.id), fresh = notOutYet(d) || !was || was.readBy !== d.readBy;
-    if (notOutYet(d) && !d.readBy) { toast('Pick a due date'); return focusField('f-readby'); }
-    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The due date has already passed. Pick a new date.'); return focusField('f-readby'); }
+    if (notOutYet(d) && !d.readBy) { toast('Pick a read by date'); return focusField('f-readby'); }
+    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The read by date has already passed. Pick a new one.'); return focusField('f-readby'); }
     if (d.audience === 'people' && !d.audienceIds.length) return toast('Pick at least one person');
     for (var i = 0; i < 2; i++) {
       var l = d.links[i];
@@ -1958,14 +1966,15 @@
     var later = notOutYet(d) && d.when === 'later';
     var whenIso = later ? studioToIso(d.publishLocal) : '';
     if (later && (!whenIso || new Date(whenIso).getTime() < Date.now() + 120000)) { toast('Pick a date and time in the future'); return focusField('f-when'); }
-    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The due date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
+    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The read by date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
+    if (d.askReplies && d.replyBy && (!was || was.replyBy !== d.replyBy) && d.replyBy < dayKey(later ? new Date(whenIso) : new Date())) { toast(later ? 'The reply date is before the post goes out. Pick a later one.' : 'The reply date has already passed. Pick a new one.'); return focusField('f-replyby'); }
     var who = audienceWords(d);
     if (notOutYet(d)) {
       var lines = '<div class="sum"><span>Goes out</span><b>' + (later ? esc(whenFull(whenIso)) : 'Now') + '</b></div>' +
         '<div class="sum"><span>Category</span><b>' + esc(cat(d.categoryId).name) + '</b></div>' +
         '<div class="sum"><span>Goes to</span><b>' + esc(who) + '</b></div>' +
-        '<div class="sum"><span>Mark as read</span><b>' + (d.readBy ? 'By ' + fullDate(d.readBy) : 'Yes') + '</b></div>' +
-        (d.askReplies ? '<div class="sum"><span>Replies</span><b>Notes, photos and videos</b></div>' : '') +
+        '<div class="sum"><span>Read by</span><b>' + (d.readBy ? fullDate(d.readBy) : 'Any time') + '</b></div>' +
+        (d.askReplies ? '<div class="sum"><span>Replies</span><b>' + (d.replyBy ? 'By ' + fullDate(d.replyBy) : 'Yes') + '</b></div>' : '') +
         '<div class="sum"><span>Notify</span><b>' + esc(emailLine(d, later)) + '</b></div>';
       return sheet('<h2>' + (later ? 'Ready to schedule?' : 'Ready to post?') + '</h2><p class="sheet-title">' + esc(d.title.trim()) + '</p>' + lines +
         '<button class="btn btn-primary" data-sheet="post">' + (later ? 'Schedule it' : 'Post now') + '</button>' +
@@ -2015,7 +2024,7 @@
       change: change || '', removePhoto: !!d.removePhoto, photo: d.photo ? { data: d.photo.data, w: d.photo.w, h: d.photo.h } : null, thumb: d.photo ? d.photo.thumb : '',
       post: { id: d.id, status: asDraft ? 'draft' : '', publishAt: later ? studioToIso(d.publishLocal) : '', authorId: d.authorId, title: d.title, body: d.body, categoryId: d.categoryId, pinned: d.pinned, needsRead: true,
         readBy: d.readBy, audience: d.audience, audienceIds: d.audienceIds, buttonText: d.buttonText,
-        links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail, askReplies: !!d.askReplies }
+        links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail, askReplies: !!d.askReplies, replyBy: d.askReplies ? d.replyBy : '' }
     }, 75000).then(function (res) {
       sending = false;
       closeSheet();

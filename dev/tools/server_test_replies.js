@@ -50,6 +50,9 @@ ok('a post without it takes no replies', w.call(ian, { action: 'replySend', post
 w.call(mia, { action: 'savePost', change: 'small', post: { id: pid, title: 'Send a photo of you and your mom', body: 'Text', audience: 'everyone', links: [] } });
 ok('an edit from an older copy of the app leaves the switch alone', see(ian, pid).ask === true);
 
+{ const id = post(mia, { askReplies: true, replyBy: '2026-12-25' }).postId, off = post(mia, { askReplies: false, replyBy: '2026-12-25' }).postId, bad = post(mia, { askReplies: true, replyBy: '<b>' }).postId;
+  ok('a reply date goes with the switch, and only a real date', see(ian, id).replyBy === '2026-12-25' && see(ian, off).replyBy === undefined && see(ian, bad).replyBy === undefined); }
+
 // Notes
 ok('a note alone can be sent, with no tick', w.call(ian, { action: 'replySend', postId: pid, note: ' My mom is camera shy! ' }).ok);
 w.call(ian, { action: 'replySend', postId: pid, note: 'My mom is camera shy!' });
@@ -70,13 +73,12 @@ ok('a photo goes in one piece', photo.done && photo.turns === 1);
 drive.loseNext = true;
 const video = send(ian, MOV, 'video/quicktime');
 ok('a video goes in pieces and survives a dropped one', video.done && video.turns === 4, JSON.stringify(video));
-ok('photos and videos need the OK to post tick', w.call(ian, { action: 'replySend', postId: pid, fileIds: [photo.fileId] }).code === 'invalid' && w.call(ian, { action: 'replySend', postId: pid, fileIds: [photo.fileId], okPublic: 'yes' }).code === 'invalid');
-ok('nobody can send someone else\'s file', w.call(jo, { action: 'replySend', postId: pid, fileIds: [photo.fileId], okPublic: true }).code === 'restart' && w.call(jo, { action: 'replyChunk', fileId: photo.fileId, start: 0, data: '' }).code === 'restart');
+ok('nobody can send someone else\'s file', w.call(jo, { action: 'replySend', postId: pid, fileIds: [photo.fileId] }).code === 'restart' && w.call(jo, { action: 'replyChunk', fileId: photo.fileId, start: 0, data: '' }).code === 'restart');
 ok('a file is private until it is part of a reply', w.call(mia, { action: 'replyGet', fileId: photo.fileId, start: 0 }).code === 'gone');
-const sent = { action: 'replySend', postId: pid, note: 'Us at the beach', fileIds: [photo.fileId, video.fileId], okPublic: true };
-ok('photo and video go in one reply', w.call(ian, sent).ok && w.call(ian, sent).ok && w.tables.Replies.length === 2 && !!w.tables.Replies[1].OkPublicAt);
+const sent = { action: 'replySend', postId: pid, note: 'Us at the beach', fileIds: [photo.fileId, video.fileId] };
+ok('photo and video go in one reply', w.call(ian, sent).ok && w.call(ian, sent).ok && w.tables.Replies.length === 2);
 const half = send(jo, MOV, 'video/mp4', pid, 1);
-ok('an unfinished file cannot be sent', !half.done && w.call(jo, { action: 'replySend', postId: pid, fileIds: [half.fileId], okPublic: true }).code === 'restart');
+ok('an unfinished file cannot be sent', !half.done && w.call(jo, { action: 'replySend', postId: pid, fileIds: [half.fileId] }).code === 'restart');
 
 // Limits
 ok('other kinds of file are refused', ['application/pdf', 'text/html', 'image/svg+xml', 'constructor'].every(m => w.call(ian, { action: 'replyFile', postId: pid, mime: m, size: 900 }).code === 'invalid'));
@@ -106,9 +108,9 @@ ok('if Drive will not delete, it is not called removed', w.call(ian, { action: '
 drive.down = false;
 ok('the sender\'s own files are deleted for good', w.call(ian, { action: 'replyRemove', replyId: beach }).ok && drive.deleted.length === 4 && !drive.trashed.length && pull(mia, photo.fileId) === null && list(mia).replies.length === 2);
 ok('the note goes too', !w.tables.Replies.some(r => r.Note === 'Us at the beach'));
-const p2 = send(jo, JPG, 'image/jpeg'); w.call(jo, { action: 'replySend', postId: pid, fileIds: [p2.fileId], okPublic: true });
+const p2 = send(jo, JPG, 'image/jpeg'); w.call(jo, { action: 'replySend', postId: pid, fileIds: [p2.fileId] });
 ok('the poster can remove one; its files go to the trash', w.call(mia, { action: 'replyRemove', replyId: list(mia).replies.find(r => r.files.length).id }).ok && drive.trashed.length === 2);
-const p3 = send(jo, JPG, 'image/jpeg'); w.call(jo, { action: 'replySend', postId: pid, fileIds: [p3.fileId], okPublic: true });
+const p3 = send(jo, JPG, 'image/jpeg'); w.call(jo, { action: 'replySend', postId: pid, fileIds: [p3.fileId] });
 w.call(mia, { action: 'savePost', change: 'small', post: { id: pid, title: 'T', body: 'Text', audience: 'everyone', links: [], askReplies: false } });
 ok('switching it off stops new replies and keeps the ones sent', w.call(ian, { action: 'replySend', postId: pid, note: 'late' }).code === 'gone' && list(mia).replies.length === 3 && list(jo).replies.length === 2);
 w.tables.ReplyFiles.forEach(f => { if (!f.ReplyId) f.CreatedAt = new Date(Date.now() - 2 * 86400000); });
