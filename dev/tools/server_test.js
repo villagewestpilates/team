@@ -127,7 +127,7 @@ check('nudge and email link send nothing while email is off', w.call(adam, { act
 const cole = w.person('Cole', 'admin', false, { EditTools: false });
 w.tables.Resources.push({ ResourceId: 'r5', Title: 'Admin doc', Url: 'https://d.co', Section: 'B', Audience: 'admins', SortOrder: 5, Archived: false });
 let bc = w.call(cole, { action: 'boot', quiet: true });
-check('admin without editing tools: still sees admin resources and every live post', bc.ok && bc.me.tools === false && bc.resources.some(r => r.id === 'r5') && bc.posts.some(p => p.id === appId));
+check('admin without editing tools: sees every live post, and leadership resources only through an Arketa role (none here)', bc.ok && bc.me.tools === false && !bc.resources.some(r => r.id === 'r5') && bc.posts.some(p => p.id === appId));
 check('...but gets no unfinished resources, no counts, no edit rights, cannot post', !bc.resources.some(r => r.id === 'r2') && bc.canPost === false && bc.posts.every(p => !p.canEdit && p.stats === undefined) && bc.people.length === 0);
 check('...and the server refuses if they try anyway', w.call(cole, { action: 'savePost', post: Object.assign({ title: 'x' }, base) }).code === 'forbidden' && w.call(cole, { action: 'team' }).code === 'forbidden' && w.call(cole, { action: 'archivePost', postId: appId }).code === 'forbidden' && w.call(cole, { action: 'saveResource', resource: { title: 'x', section: 'y' } }).code === 'forbidden' && w.call(cole, { action: 'readers', postId: appId }).code === 'forbidden');
 r = w.call(chris, { action: 'savePost', post: { title: 'Private draft', body: '', status: 'draft', audience: 'everyone', links: [] } });

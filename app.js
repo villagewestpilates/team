@@ -32,7 +32,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resCat: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -2147,7 +2147,7 @@
   }
 
   function stage4Click(e) {
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -2192,9 +2192,19 @@
       [].forEach.call(document.querySelectorAll('#rf-secs .chip'), function (b) { b.classList.toggle('on', b === t); });
       return true;
     }
+    if (t.hasAttribute('data-rcat')) {
+      state.resCat = t.getAttribute('data-rcat');
+      var rl = document.getElementById('res-list'); if (rl) rl.innerHTML = resourceList();
+      return true;
+    }
     if (t.hasAttribute('data-raud')) {
       state.resForm.audience = t.getAttribute('data-raud');
-      [].forEach.call(document.querySelectorAll('#rf-aud .seg-btn'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
+      [].forEach.call(document.querySelectorAll('#rf-aud .chip'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
+      return true;
+    }
+    if (t.hasAttribute('data-rkind')) {
+      var k = t.getAttribute('data-rkind'); state.resForm.kind = state.resForm.kind === k ? '' : k;
+      [].forEach.call(document.querySelectorAll('#rf-kind .chip'), function (b) { var o = b.getAttribute('data-rkind') === state.resForm.kind; b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); });
       return true;
     }
     if (t.hasAttribute('data-readers')) { if (t.hasAttribute('data-reload')) { loadReaders(state.postId); render(); } else openReaders(t.getAttribute('data-readers')); }
@@ -2232,8 +2242,13 @@
 
   /* ---------- Resources ---------- */
 
-  var AUD_WORDS = { everyone: 'Everyone', apprentices: 'Apprentices', admins: 'Admins' };
+  // Who sees a resource. The server decides from each person's Arketa role; these are only the words for the editor.
+  var AUD_WORDS = { everyone: 'Everyone', studio: 'Studio team', instructors: 'Instructors', apprentices: 'Apprentices', leadership: 'Leadership', admins: 'Leadership' };
+  var AUD_ORDER = ['everyone', 'studio', 'instructors', 'apprentices', 'leadership'];
+  var KIND_WORDS = { video: 'Video', document: 'Document', spreadsheet: 'Spreadsheet', form: 'Form', folder: 'Folder', link: 'Link' };
+  var KIND_ICONS = { video: 'circle-play', document: 'file-text', spreadsheet: 'sheet', form: 'clipboard-list', folder: 'folder', link: 'external-link' };
   function resIcon(r) {
+    if (KIND_ICONS[r.kind]) return KIND_ICONS[r.kind];
     var u = r.url, t = (r.title + ' ' + r.section).toLowerCase();
     if (/docs\.google\.com\/forms|forms\.gle/.test(u) || /\b(form|quiz|sign up)\b/.test(t)) return 'clipboard-list';
     if (/\/spreadsheets\//.test(u)) return 'sheet';
@@ -2256,18 +2271,24 @@
       return '<div class="empty"><div class="bubble sm">' + icon(q ? 'search' : 'layout-grid') + '</div><div class="calm-title">' + (q ? 'Nothing matches' : 'No resources yet') + '</div>' +
         '<div class="calm-sub">' + (q ? 'Try a shorter word, or ask the studio where it lives.' : 'Forms, documents, and links will show up here.') + '</div>' + (q ? '<button class="btn btn-outline sm" data-res-clear="1">Show everything</button>' : '') + '</div>';
     }
-    var html = '';
-    sections().forEach(function (sec) {
+    // Category buttons: only when there is more than one category to choose from, and not while searching (search covers every category).
+    var cats = sections().filter(function (sec) { return list.some(function (r) { return r.section === sec; }); });
+    var cur = !q && cats.indexOf(state.resCat) !== -1 ? state.resCat : '';
+    var html = !q && cats.length > 1 ? '<div class="chips res-cats" role="group" aria-label="Categories">' + [''].concat(cats).map(function (c) {
+      return '<button class="chip' + (cur === c ? ' on' : '') + '" data-rcat="' + esc(c) + '" aria-pressed="' + (cur === c) + '">' + (c ? esc(c) : 'All') + '</button>';
+    }).join('') + '</div>' : '';
+    cats.forEach(function (sec) {
+      if (cur && sec !== cur) return;
       var rows = list.filter(function (r) { return r.section === sec; });
-      if (!rows.length) return;
-      html += '<h2 class="section-label">' + esc(sec) + '</h2><div class="rows-list">' + rows.map(function (r) {
-        var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + AUD_WORDS[r.audience] + ' only</span>' : '';
+      html += '<h2 class="section-label">' + esc(sec) + ' <span class="n">' + rows.length + '</span></h2><div class="rows-list">' + rows.map(function (r) {
+        var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + (AUD_WORDS[r.audience] || 'Leadership') + ' only</span>' : '';
+        var sub = [KIND_WORDS[r.kind] || '', r.about ? esc(r.about) : ''].filter(String).join(' \u00b7 ');
         var edit = admin ? '<button class="res-edit" data-res-edit="' + esc(r.id) + '" aria-label="Edit ' + esc(r.title) + '">' + icon('pencil') + '</button>' : '';
         if (!r.url) { // only admins ever receive these
           return '<div class="res-item"><button class="res-row todo-link" data-res-edit="' + esc(r.id) + '">' + icon('link') +
             '<span class="res-text"><span class="res-title">' + esc(r.title) + '</span><span class="res-sub"><span class="pill pill-coral">Needs a link</span>Hidden from the team until it has one</span></span></button></div>';
         }
-        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (r.about ? '<span class="res-sub">' + esc(r.about) + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
+        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (sub ? '<span class="res-sub">' + sub + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
         // The server marks an entry that now opens a screen inside the app.
         if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
         return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + inner + '</a>' + edit + '</div>';
@@ -2285,7 +2306,7 @@
   function resForm(id) {
     var r = id ? state.resources.filter(function (x) { return x.id === id; })[0] : null;
     var secs = sections();
-    state.resForm = { id: id || '', section: r ? r.section : (secs[0] || ''), audience: r ? r.audience : 'everyone' };
+    state.resForm = { id: id || '', section: r ? r.section : (secs[0] || ''), audience: r ? (r.audience === 'admins' ? 'leadership' : r.audience) : 'everyone', kind: r ? r.kind || '' : '' };
     var f = state.resForm;
     sheet('<h2>' + (r ? 'Edit resource' : 'Add a resource') + '</h2>' +
       '<label class="lbl" for="rf-title" style="margin-top:6px">Name</label><input class="input" id="rf-title" maxlength="80" autocomplete="off" value="' + esc(r ? r.title : '') + '">' +
@@ -2293,9 +2314,11 @@
       '<label class="lbl" for="rf-about">What it\'s for <span class="opt">optional</span></label><input class="input" id="rf-about" maxlength="120" autocomplete="off" placeholder="One line the team sees under the name" value="' + esc(r ? r.about || '' : '') + '">' +
       '<label class="lbl" for="rf-words">Search words <span class="opt">optional</span></label><input class="input" id="rf-words" maxlength="200" autocapitalize="off" autocomplete="off" placeholder="closing, lock up, end of day" value="' + esc(r ? r.words || '' : '') + '">' +
       '<p class="fine" style="margin-top:6px">Other words people might type when looking for this. The team doesn\'t see them.</p>' +
-      '<div class="lbl">Section</div><div class="chips wrap" id="rf-secs">' + secs.map(function (x) { return '<button class="chip' + (f.section === x ? ' on' : '') + '" data-rsec="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
-      '<input class="input" id="rf-newsec" maxlength="40" autocomplete="off" placeholder="Or type a new section" style="margin-top:8px">' +
-      '<div class="lbl">Who sees it</div><div class="seg-group" id="rf-aud">' + ['everyone', 'apprentices', 'admins'].map(function (a) { return '<button class="seg-btn' + (f.audience === a ? ' on' : '') + '" data-raud="' + a + '" aria-pressed="' + (f.audience === a) + '">' + AUD_WORDS[a] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Category</div><div class="chips wrap" id="rf-secs">' + secs.map(function (x) { return '<button class="chip' + (f.section === x ? ' on' : '') + '" data-rsec="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+      '<input class="input" id="rf-newsec" maxlength="40" autocomplete="off" placeholder="Or type a new category" style="margin-top:8px">' +
+      '<div class="lbl">What it is <span class="opt">optional</span></div><div class="chips wrap" id="rf-kind">' + Object.keys(KIND_WORDS).map(function (k) { return '<button class="chip' + (f.kind === k ? ' on' : '') + '" data-rkind="' + k + '" aria-pressed="' + (f.kind === k) + '">' + KIND_WORDS[k] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Who sees it</div><div class="chips wrap" id="rf-aud">' + AUD_ORDER.map(function (a) { return '<button class="chip' + (f.audience === a ? ' on' : '') + '" data-raud="' + a + '" aria-pressed="' + (f.audience === a) + '">' + AUD_WORDS[a] + '</button>'; }).join('') + '</div>' +
+      '<p class="fine" style="margin-top:6px">Set by each person\'s role in Arketa. Studio team: instructors and the front desk iPad. Instructors: everyone who teaches. Apprentices: the Apprentices group and leadership. Leadership: Admin and Lead Instructor.</p>' +
       '<button class="btn btn-primary" data-sheet="saveres" style="margin-top:14px">Save</button>' +
       (r ? '<div class="sheet-links"><button class="red" data-sheet="removeres">Remove this resource</button></div>' : '') +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
@@ -2306,10 +2329,10 @@
     var title = document.getElementById('rf-title').value.trim(), url = document.getElementById('rf-url').value.trim();
     var section = document.getElementById('rf-newsec').value.trim() || f.section;
     if (!title) return toast('Give it a name');
-    if (!section) return toast('Pick a section');
+    if (!section) return toast('Pick a category');
     if (url && !/^https:\/\/\S+$/i.test(url)) return toast('Links need to start with https://');
     resBusy = true;
-    api('saveResource', { resource: { id: f.id, title: title, url: url, section: section, audience: f.audience, archived: !!remove, about: document.getElementById('rf-about').value.trim(), words: document.getElementById('rf-words').value.trim() } }).then(function (res) {
+    api('saveResource', { resource: { id: f.id, title: title, url: url, section: section, audience: f.audience, kind: f.kind || '', archived: !!remove, about: document.getElementById('rf-about').value.trim(), words: document.getElementById('rf-words').value.trim() } }).then(function (res) {
       resBusy = false;
       if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t save. Try again.');
       state.resources = res.resources; saveLocalSnapshot(); closeSheet();
@@ -2417,7 +2440,7 @@
 
   document.addEventListener('input', function (e) {
     if (composeInput(e)) return;
-    if (e.target.id === 'res-search') { state.resSearch = e.target.value; var rl = document.getElementById('res-list'); if (rl) rl.innerHTML = resourceList(); return; }
+    if (e.target.id === 'res-search') { state.resSearch = e.target.value; if (state.resSearch.trim()) state.resCat = ''; /* a search covers every category */ var rl = document.getElementById('res-list'); if (rl) rl.innerHTML = resourceList(); return; }
     if (e.target.id !== 'search') return;
     state.search = e.target.value;
     var list = document.getElementById('list');
