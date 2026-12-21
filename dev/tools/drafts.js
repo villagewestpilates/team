@@ -83,7 +83,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   await page.fill('#f-when', '2020-01-01T09:00'); await page.tap('[data-submit]'); await page.waitForTimeout(250);
   check('a past time is caught', (await toast()) === 'Pick a date and time in the future');
   await page.tap('[data-submit]'); await page.waitForTimeout(250);
-  check('a due date before the post goes out is caught', (await page.fill('#f-when', '2027-01-04T06:00'), await page.tap('[data-submit]'), await page.waitForTimeout(250), (await toast()).startsWith('The due date is before the post goes out')));
+  check('a due date before the post goes out is caught', (await page.fill('#f-when', '2027-01-04T06:00'), await page.tap('[data-submit]'), await page.waitForTimeout(250), (await toast()).startsWith('The read by date is before the post goes out')));
   await page.fill('#f-readby', '2027-01-08'); await shot('03-schedule-form');
   await page.tap('[data-submit]'); await page.waitForSelector('.sheet'); await page.waitForTimeout(200);
   const st = await page.textContent('.sheet');
@@ -100,7 +100,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   await page.tap('[data-tab="bulletins"]'); await page.waitForSelector('.fab'); await page.tap('.fab'); await page.waitForSelector('#f-title');
   await page.fill('#f-title', 'From review'); await page.fill('#f-body', 'Body');
   await page.tap('[data-submit]'); await page.waitForSelector('.sheet');
-  check('review shows the category and a read-by date, with no second scheduling button', (await page.textContent('.sheet')).includes('CategoryAnnouncements') && /Mark as readBy /.test(await page.textContent('.sheet')) && !(await page.$('[data-sheet=\"picklater\"]')));
+  check('review shows the category and a read-by date, with no second scheduling button', (await page.textContent('.sheet')).includes('CategoryAnnouncements') && /Read by[A-Z]/.test(await page.textContent('.sheet')) && !(await page.$('[data-sheet=\"picklater\"]')));
   await page.screenshot({ path: require('path').join(OUT, '06-review-with-schedule.png') });
   await page.tap('[data-sheet=\"close\"]'); await page.tap('[data-when=\"later\"]'); await page.waitForSelector('#f-when'); await page.waitForTimeout(300);
   check('Schedule it shows the date and time, text kept', (await page.inputValue('#f-title')) === 'From review' && !!(await page.$('#f-when')) && (await page.textContent('[data-submit]')) === 'Review and schedule');
