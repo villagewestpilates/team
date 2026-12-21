@@ -960,3 +960,32 @@ details.st-team:not([open]) > summary .st-team-n::after { transform: rotate(-45d
 .st-roomwarn-f { color: var(--muted) !important; font-size: 13px !important; margin-top: 2px !important; }
 .st-free.st-unk { color: var(--coral-text); border-color: var(--coral-line); }
 .st-offsite { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+
+/* ---------- Replies to a bulletin ---------- */
+.links + .links { margin-top: 12px; }
+button.link-row { width: 100%; text-align: left; }
+.rp-text { min-height: 92px; resize: none; }
+.rp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.rp-tile { position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #E9E1D2; }
+.rp-tile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rp-tile .photo-x { top: 0; right: 0; background: none; }
+.rp-tile .photo-x svg.ic { width: 28px; height: 28px; padding: 6px; border-radius: 50%; background: rgba(25, 25, 25, .72); }
+.rp-play { position: absolute; left: 6px; bottom: 6px; width: 30px; height: 30px; border-radius: 50%; background: rgba(25, 25, 25, .72); color: #fff; display: flex; align-items: center; justify-content: center; }
+.rp-play svg.ic { width: 20px; height: 20px; }
+.rp-pick { margin-top: 10px; }
+.rp-ok { display: flex; align-items: flex-start; gap: 12px; margin-top: 18px; padding: 6px 0; font-size: 16px; line-height: 1.45; cursor: pointer; }
+.rp-ok input { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--green); }
+.rp-error { color: var(--coral-text); font-weight: 500; font-size: 15px; margin: 14px 0 12px; }
+.rp-error:empty { margin: 6px 0; }
+.rp-line { color: var(--muted); font-size: 15px; text-align: center; margin-top: 10px; }
+.rp-card { margin-top: 14px; padding: 16px 16px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.rp-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }
+.rp-name { font-size: 17px; font-weight: 600; }
+.rp-when, .rp-foot span { color: var(--muted); font-size: 14px; }
+.rp-note { margin-top: 6px; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.rp-remove { min-height: 44px; padding: 0 4px; color: var(--coral-text); font-weight: 600; font-size: 15px; }
+.rp-viewer video { max-width: 100%; max-height: 100%; }
+.rp-loading { color: #fff; font-size: 16px; padding: 0 32px; text-align: center; }
+.rp-save { position: fixed; left: 50%; bottom: calc(74px + var(--safe-b)); transform: translateX(-50%); width: auto; min-height: 48px; padding: 0 26px; background: #fff; color: var(--green); font-size: 15px; }
+.rp-save:active { transform: translateX(-50%) scale(.985); }

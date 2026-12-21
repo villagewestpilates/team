@@ -32,7 +32,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resCat: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, replies: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resCat: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -567,7 +567,7 @@
       (p.stats && p.needsRead && editing() ? '<button class="stats" data-readers="' + esc(p.id) + '">' + icon('users') + p.stats.read + ' of ' + p.stats.total + ' read' + icon('chevron-right') + '</button>' : '') +
       (p.photo ? '<button class="photo" data-photo="' + esc(p.id) + '" aria-label="See the photo full size" style="aspect-ratio:' + p.photo.w + '/' + p.photo.h + '"><span class="sk"></span></button>' : '') +
       '<div class="post-body">' + (ASKS_TEXT.test(p.title + '\n' + p.body) ? withTextStudio(bodyHtml) : bodyHtml) + '</div>' +
-      (links ? '<div class="links">' + links + '</div>' : '') +
+      (links ? '<div class="links">' + links + '</div>' : '') + replyLinks(p) +
     '</div>' + foot;
   }
 
@@ -1177,6 +1177,12 @@
       html = renderCompose();
     } else if (state.view === 'readers') {
       html = renderReaders();
+    } else if ((state.view === 'reply' || state.view === 'replies') && !byId(state.postId)) {
+      state.view = 'tab'; return render();
+    } else if (state.view === 'reply') {
+      html = renderReply();
+    } else if (state.view === 'replies') {
+      html = renderReplies();
     } else if (state.view === 'done') {
       html = renderDone();
     } else if (state.view === 'coteach') {
@@ -1205,7 +1211,7 @@
     if (anim) { veil.classList.remove('go'); void veil.offsetWidth; veil.classList.add('go'); }
     var held = document.querySelector('#markread[data-hold]');
     if (held) setTimeout(function () { held.disabled = false; held.classList.remove('holding'); }, 3000);
-    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers';
+    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies';
     if (state.view === 'post') loadPhoto(state.postId);
     if (!tabbar.hidden) renderTabbar();
   }
@@ -1371,6 +1377,284 @@
     });
   }
 
+  /* ---------- Replies to a bulletin ---------- */
+
+  // Only on posts where the poster turned on "Ask for replies". What someone sends is private: they see their own, and the
+  // poster and studio managers see them all. The server decides that; these screens only show what it sends back.
+  var RP_MAX = 6, RP_VIDEO_MAX = 100 * 1024 * 1024, rpDraft = {}, rpBlobs = {}, rpSeq = 0;
+  function rpFor(id) { return rpDraft[id] || (rpDraft[id] = { note: '', files: [], ok: false, sending: false, line: '', error: '' }); }
+  function rpWho(p) { return p.mine ? 'you and the studio managers' : (String(p.author || '').split(' ')[0] || 'the poster') + ' and the studio managers'; }
+
+  /** The buttons at the end of a post. */
+  function replyLinks(p) {
+    if (p.status) return '';
+    var out = '';
+    if (p.ask && !p.mine) out += '<button class="link-row" data-reply="' + esc(p.id) + '">' + icon('message-circle') + '<span>' + (p.myReplies ? 'See or add to your reply' : 'Send a reply, photo or video') + '</span>' + icon('chevron-right') + '</button>';
+    else if (p.myReplies && !p.mine) out += '<button class="link-row" data-reply="' + esc(p.id) + '">' + icon('message-circle') + '<span>See your reply</span>' + icon('chevron-right') + '</button>';
+    if (p.replies !== undefined && (p.ask || p.replies)) out += '<button class="link-row" data-replies="' + esc(p.id) + '">' + icon('users') + '<span>' + (p.replies ? p.replies + (p.replies === 1 ? ' reply' : ' replies') : 'No replies yet') + '</span>' + icon('chevron-right') + '</button>';
+    return out ? '<div class="links">' + out + '</div>' : '';
+  }
+
+  function rpOpen(view, id) {
+    state.view = view; state.postId = id;
+    pushRoute('#/' + view + '/' + id);
+    rpLoad(id, view === 'reply');
+    render('fade'); window.scrollTo(0, 0);
+  }
+  function rpOn(id) { return (state.view === 'reply' || state.view === 'replies') && state.postId === id; }
+  function rpRedraw(id) { if (rpOn(id)) { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function rpLoad(id, mine) {
+    state.replies = null;
+    var want = state.replies = { postId: id, mine: mine, list: null, error: '' };
+    api('replies', { postId: id, mine: mine }, 45000).then(function (res) {
+      if (res && res.ok) want.list = res.replies; else want.error = (res && res.message) || 'The replies didn\'t load.';
+    }).catch(function () { want.error = 'The replies didn\'t load. Check your connection.'; }).then(function () { if (state.replies === want) rpRedraw(id); });
+  }
+
+  function rpBar(back) {
+    return '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">' + back + '</button></div></div></div>';
+  }
+  function rpTop(head, p) {
+    return '<div class="screen post-screen"><div class="post-top"><span class="back-spacer"></span><h1 class="compose-head">' + head + '</h1><span class="back-spacer"></span></div><p class="readers-title">' + esc(p ? p.title : '') + '</p>';
+  }
+  function rpList(manage) {
+    var r = state.replies;
+    if (!r || (!r.list && !r.error)) return '<div class="sk" style="height:120px;border-radius:10px;margin-top:18px"></div>';
+    if (r.error) return '<div class="empty"><div class="calm-title">' + esc(r.error) + '</div><button class="btn btn-outline sm" data-rp-reload="1">Try again</button></div>';
+    return r.list.map(function (x) {
+      return '<article class="rp-card"><div class="rp-head">' + (manage ? '<h2 class="rp-name">' + esc(x.name) + '</h2>' : '') + '<span class="rp-when">' + (manage ? '' : 'Sent ') + esc(whenText(x.at)) + '</span></div>' +
+        (x.note ? '<p class="rp-note">' + esc(x.note) + '</p>' : '') +
+        (x.files.length ? '<div class="rp-grid">' + x.files.map(function (f, i) {
+          var video = /^video/.test(f.mime);
+          return '<button class="rp-tile" data-rp-view="' + esc(f.id) + '" aria-label="Open ' + (video ? 'video ' : 'photo ') + (i + 1) + (manage ? ' from ' + esc(x.name) : '') + '">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="">' : '') + (video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') + '</button>';
+        }).join('') + '</div>' : '') +
+        '<div class="rp-foot"><span>' + (x.okPublic ? 'OK to post on Instagram' : '') + '</span><button class="rp-remove" data-rp-remove="' + esc(x.id) + '"' + (manage && !x.mine ? ' aria-label="Remove the reply from ' + esc(x.name) + '"' : '') + '>Remove</button></div></article>';
+    }).join('');
+  }
+
+  function renderReplies() {
+    var p = byId(state.postId), r = state.replies;
+    return rpTop('Replies', p) + '<p class="fine" style="margin-top:8px">Only ' + esc(rpWho(p)) + ' can see these.</p>' +
+      (r && r.list && !r.list.length ? '<div class="empty"><div class="calm-title">No replies yet</div><p>They\'ll show up here as people send them.</p></div>' : rpList(true)) + '</div>' + rpBar('Back to the post');
+  }
+
+  function renderReply() {
+    var p = byId(state.postId), d = rpFor(p.id), off = d.sending ? ' disabled' : '', r = state.replies;
+    var tiles = d.files.map(function (f, i) {
+      return '<div class="rp-tile">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="' + (f.video ? 'Video ' : 'Photo ') + (i + 1) + '">' : '') + (f.video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') +
+        (d.sending ? '' : '<button class="photo-x" data-rp-drop="' + f.n + '" aria-label="Take out ' + (f.video ? 'video ' : 'photo ') + (i + 1) + '">' + icon('x') + '</button>') + '</div>';
+    }).join('');
+    return rpTop(p.ask ? 'Your reply' : 'What you sent', p) +
+      (p.ask ? '<p class="fine" style="margin-top:8px">Only ' + esc(rpWho(p)) + ' will see this.</p>' +
+        '<label class="lbl" for="rp-note">Note <span class="opt">optional</span></label><textarea class="input rp-text" id="rp-note" rows="3" maxlength="1000"' + off + '>' + esc(d.note) + '</textarea>' +
+        '<div class="lbl">Photos and videos <span class="opt">up to ' + RP_MAX + '</span></div>' + (tiles ? '<div class="rp-grid">' + tiles + '</div>' : '') +
+        (d.files.length < RP_MAX && !d.sending ? '<button class="photo-pick rp-pick" data-rp-add="1">' + icon('plus') + '<span>' + (tiles ? 'Add another' : 'Add photos or videos') + '</span><small>Videos up to 100 MB, usually about a minute.</small></button>' : '') +
+        '<input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
+        (d.files.length ? '<label class="rp-ok"><input type="checkbox" id="rp-ok"' + (d.ok ? ' checked' : '') + off + '><span>It\'s OK for Village West to post these on Instagram, and everyone in them has said yes.</span></label>' : '') +
+        '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p>' +
+        '<button class="btn btn-primary" data-rp-send="1"' + off + '>' + (d.sending ? 'Sending' : 'Send') + '</button>' +
+        '<p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' : '') +
+      (r && r.list && !r.list.length ? '' : (p.ask && p.myReplies ? '<h2 class="section-label">Already sent</h2>' : '') + (p.myReplies ? rpList(false) : '')) +
+    '</div>' + rpBar('Back to the post');
+  }
+
+  /* Getting files ready. Photos are redrawn as a JPEG big enough for Instagram, which also drops where they were taken. */
+  function rpDraw(src, w, h, side, q) {
+    var k = Math.min(1, side / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    return { c: c, url: function () { return c.toDataURL('image/jpeg', q); } };
+  }
+  function rpPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        try {
+          var big = rpDraw(img, img.naturalWidth, img.naturalHeight, 2160, 0.88), thumb = rpDraw(img, img.naturalWidth, img.naturalHeight, 360, 0.7).url();
+          big.c.toBlob(function (b) { URL.revokeObjectURL(url); if (b) resolve({ blob: b, mime: 'image/jpeg', w: big.c.width, h: big.c.height, thumb: thumb }); else reject(new Error('blank')); }, 'image/jpeg', 0.88);
+        } catch (err) { URL.revokeObjectURL(url); reject(err); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
+      img.src = url;
+    });
+  }
+  /** A video goes as it is. The still is a nicety: if the phone won't give one, it goes without. */
+  function rpVideo(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file), v = document.createElement('video'), over = false;
+      var mime = /^video\/(mp4|quicktime|webm)$/.test(file.type) ? file.type : /\.mov$/i.test(file.name) ? 'video/quicktime' : /\.webm$/i.test(file.name) ? 'video/webm' : 'video/mp4';
+      function done(thumb) { if (over) return; over = true; clearTimeout(t); resolve({ blob: file, mime: mime, w: v.videoWidth || 0, h: v.videoHeight || 0, thumb: thumb || '', video: true }); v.removeAttribute('src'); URL.revokeObjectURL(url); }
+      var t = setTimeout(done, 5000);
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.onloadeddata = function () { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { done(); } };
+      v.onseeked = function () { try { done(rpDraw(v, v.videoWidth, v.videoHeight, 360, 0.7).url()); } catch (e) { done(); } };
+      v.onerror = function () { done(); };
+      v.src = url;
+    });
+  }
+  function rpAdd(id, picked) {
+    var d = rpFor(id), room = RP_MAX - d.files.length, list = picked.slice(0, room), bad = '';
+    if (picked.length > room) bad = 'You can send up to ' + RP_MAX + ' at a time.';
+    d.error = ''; d.line = 'Getting ' + (list.length === 1 ? 'it' : 'them') + ' ready\u2026'; rpRedraw(id);
+    list.reduce(function (chain, file) {
+      return chain.then(function () {
+        var video = /^video\//.test(file.type) || /\.(mov|mp4|m4v|webm)$/i.test(file.name);
+        if (video && file.size > RP_VIDEO_MAX) { bad = 'That video is ' + Math.round(file.size / 1048576) + ' MB, over the 100 MB limit. Trim it shorter in Photos and try again.'; return; }
+        return (video ? rpVideo(file) : rpPhoto(file)).then(function (f) { f.n = ++rpSeq; d.files.push(f); }, function () { bad = 'One of those isn\'t a photo this phone can open. Try a different one.'; });
+      });
+    }, Promise.resolve()).then(function () { d.line = ''; d.error = bad; rpRedraw(id); });
+  }
+
+  /* Sending. It carries on if they look at another screen, and Send again picks up where it stopped. */
+  function b64Of(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { var s = String(r.result); resolve(s.slice(s.indexOf(',') + 1)); }; r.onerror = function () { reject(r.error); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function rpStop(res) { var e = new Error('refused'); e.say = (res && res.message) || 'That didn\'t send. Try again in a moment.'; e.code = res && res.code; return e; }
+  function rpUpload(id, f, tell) {
+    var tries = 0;
+    function piece() {
+      return b64Of(f.blob.slice(f.at, f.at + f.chunk)).then(function (data) { return api('replyChunk', { fileId: f.id, start: f.at, data: data }, 180000); }).then(function (res) {
+        if (!res || !res.ok) { if (res && res.code === 'restart') f.id = ''; throw rpStop(res); }
+        tries = 0;
+        if (res.done) { f.done = true; tell(1); return; }
+        f.at = res.next; tell(f.at / f.blob.size);
+        return piece();
+      }).catch(function (err) {
+        if ((err.say && err.code !== 'error') || ++tries > 3) throw err;
+        return new Promise(function (go) { setTimeout(go, tries * 1500); }).then(piece);
+      });
+    }
+    if (f.done) { tell(1); return Promise.resolve(); }
+    if (f.id) return piece();
+    return api('replyFile', { postId: id, mime: f.mime, size: f.blob.size, w: f.w, h: f.h, thumb: f.thumb }, 60000).then(function (res) {
+      if (!res || !res.ok) throw rpStop(res);
+      f.id = res.fileId; f.chunk = res.chunk; f.at = 0;
+      return piece();
+    });
+  }
+  function rpSend(id) {
+    var d = rpFor(id), lock = null;
+    if (d.sending || d.line) return;
+    var say = function (m) { d.error = m; rpRedraw(id); };
+    if (!d.note.trim() && !d.files.length) return say('Add a note, a photo or a video first.');
+    if (d.files.length && !d.ok) return say('Tick the box to say it\'s OK to post first.');
+    d.sending = true; d.error = '';
+    var line = function (s) { d.line = s; var el = rpOn(id) && document.getElementById('rp-line'); if (el) el.textContent = s; };
+    d.line = d.files.length ? 'Starting\u2026' : ''; rpRedraw(id);
+    // Keeps the screen on while files go, where the phone allows it. A locked phone pauses the sending.
+    try { if (d.files.length && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (d.sending) lock = l; else l.release(); }, function () {}); } catch (e) {}
+    var all = d.files.reduce(function (n, f) { return n + f.blob.size; }, 0), before = 0;
+    d.files.reduce(function (chain, f) {
+      return chain.then(function () {
+        return rpUpload(id, f, function (part) { line('Sending ' + Math.min(99, Math.round((before + part * f.blob.size) / all * 100)) + '%. Keep the app open.'); }).then(function () { before += f.blob.size; });
+      });
+    }, Promise.resolve()).then(function () {
+      return api('replySend', { postId: id, note: d.note, okPublic: d.ok, fileIds: d.files.map(function (f) { return f.id; }) }, 45000);
+    }).then(function (res) {
+      if (!res || !res.ok) { if (res && res.code === 'restart') d.files.forEach(function (f) { f.id = ''; f.done = false; }); throw rpStop(res); }
+      delete rpDraft[id];
+      state.posts = res.posts || state.posts; saveLocalSnapshot();
+      toast('Sent. Thank you!');
+      if (state.view === 'reply' && state.postId === id) { rpLoad(id, true); render(); window.scrollTo(0, 0); }
+    }).catch(function (err) {
+      d.sending = false; d.line = '';
+      d.error = err.say || 'That didn\'t send. Check your connection and tap Send again.';
+      if (rpOn(id)) rpRedraw(id); else toast('Your reply didn\'t send. Open the bulletin to try again.');
+    }).then(function () { if (lock) lock.release(); });
+  }
+
+  function rpRemoveSheet(rid) {
+    var x = ((state.replies || {}).list || []).filter(function (r) { return r.id === rid; })[0]; if (!x) return;
+    sheet('<h2>Remove this reply?</h2><p>' + (x.mine ? (x.files.length ? 'Your photos and videos are deleted for good.' : 'It\'s deleted for good.') + (x.okPublic ? ' If one is already on Instagram, ask the studio to take it down.' : '')
+      : 'It goes away for everyone, including ' + esc(x.name.split(' ')[0]) + '. Save anything you need first.') + '</p>' +
+      '<button class="btn btn-danger" data-sheet="rpremove" data-arg="' + esc(rid) + '">Remove</button><button class="btn btn-ghost" data-sheet="close">Keep it</button>');
+  }
+  function rpRemove(rid) {
+    var r = state.replies; if (!r || r.busy) return;
+    r.busy = true;
+    api('replyRemove', { replyId: rid }, 60000).then(function (res) {
+      r.busy = false; closeSheet();
+      if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t come off. Try again.');
+      state.posts = res.posts || state.posts; saveLocalSnapshot();
+      r.list = r.list.filter(function (x) { return x.id !== rid; });
+      rpRedraw(r.postId); toast('Removed');
+    }).catch(function () { r.busy = false; closeSheet(); toast('That didn\'t come off. Check your connection and try again.'); });
+  }
+
+  /* Opening one full size. It comes in pieces, then plays or saves from the phone's memory. */
+  function rpFetch(f, tell, alive) {
+    if (rpBlobs[f.id]) return Promise.resolve(rpBlobs[f.id]);
+    var parts = [], tries = 0;
+    function next(at) {
+      if (!alive()) return Promise.reject(new Error('closed'));
+      return api('replyGet', { fileId: f.id, start: at }, 120000).then(function (res) {
+        if (!res || !res.ok) throw rpStop(res);
+        var s = atob(res.data), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        parts.push(u); tries = 0; tell(res.next / res.size);
+        if (res.next < res.size) return next(res.next);
+        var b = new Blob(parts, { type: res.mime });
+        // Videos are big, so only the last one opened is kept in memory.
+        if (f.video) Object.keys(rpBlobs).forEach(function (k) { if (/^video/.test(rpBlobs[k].type)) delete rpBlobs[k]; });
+        return (rpBlobs[f.id] = b);
+      }).catch(function (err) { if (err.say || err.message === 'closed' || ++tries > 2) throw err; return next(at); });
+    }
+    return next(0);
+  }
+  function rpView(fid) {
+    var who = '', f = null;
+    ((state.replies || {}).list || []).forEach(function (x) { x.files.forEach(function (y, i) { if (y.id === fid) { f = { id: y.id, video: /^video/.test(y.mime), mime: y.mime }; who = x.name.split(' ')[0] + '-' + (i + 1); } }); });
+    if (!f) return;
+    var v = document.createElement('div'), word = f.video ? 'video' : 'photo', url = '';
+    v.className = 'viewer rp-viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', f.video ? 'Video' : 'Photo');
+    v.innerHTML = '<button class="viewer-close" aria-label="Close ' + word + '">' + icon('x') + '</button><p class="rp-loading" role="status">Loading</p>';
+    document.body.appendChild(v); modalOn(v.querySelector('button'));
+    var gone = function () { return !document.body.contains(v); };
+    v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('.viewer-close')) { v.remove(); modalOff(); if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 1000); } });
+    var line = v.querySelector('.rp-loading');
+    rpFetch(f, function (part) { line.textContent = 'Loading ' + Math.round(part * 100) + '%'; }, function () { return !gone(); }).then(function (blob) {
+      if (gone()) return;
+      url = URL.createObjectURL(blob); line.remove();
+      var el = document.createElement(f.video ? 'video' : 'img');
+      if (f.video) { el.controls = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.onerror = function () { toast('This phone can\'t play it here. Save it to watch.'); }; } else el.alt = 'Photo from ' + who.split('-')[0];
+      el.src = url; v.appendChild(el);
+      var save = document.createElement('button'), name = who + '.' + ({ 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'video/webm': 'webm' }[f.mime] || 'mp4');
+      save.className = 'btn rp-save'; save.textContent = 'Save ' + word;
+      save.addEventListener('click', function () {
+        var file = null; try { file = new File([blob], name, { type: f.mime }); } catch (e) {}
+        // On a phone this opens the share sheet, where "Save Image" or "Save Video" puts it in Photos.
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(function () {});
+        var a = document.createElement('a'); a.href = url; a.download = name; a.click();
+      });
+      v.appendChild(save);
+    }).catch(function (err) { if (!gone()) line.textContent = err.say || 'That didn\'t load. Check your connection and open it again.'; });
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'rp-ok') { var od = rpFor(state.postId), oe = document.getElementById('rp-error'); od.ok = e.target.checked; od.error = ''; if (oe) oe.textContent = ''; return; }
+    if (e.target.id !== 'rp-input') return;
+    var picked = [].slice.call(e.target.files || []); e.target.value = '';
+    if (picked.length) rpAdd(state.postId, picked);
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'rp-note') rpFor(state.postId).note = e.target.value; });
+  function replyClick(e) {
+    var t = e.target.closest('[data-reply],[data-replies],[data-rp-reload],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-drop],[data-rp-send]');
+    if (!t) return false;
+    var id = state.postId, d;
+    if (t.hasAttribute('data-reply')) rpOpen('reply', t.getAttribute('data-reply'));
+    else if (t.hasAttribute('data-replies')) rpOpen('replies', t.getAttribute('data-replies'));
+    else if (t.hasAttribute('data-rp-reload')) { rpLoad(id, state.view === 'reply'); rpRedraw(id); }
+    else if (t.hasAttribute('data-rp-view')) rpView(t.getAttribute('data-rp-view'));
+    else if (t.hasAttribute('data-rp-remove')) rpRemoveSheet(t.getAttribute('data-rp-remove'));
+    else if (t.hasAttribute('data-rp-add')) document.getElementById('rp-input').click();
+    else if (t.hasAttribute('data-rp-drop')) { d = rpFor(id); d.files = d.files.filter(function (f) { return String(f.n) !== t.getAttribute('data-rp-drop'); }); d.error = ''; rpRedraw(id); }
+    else rpSend(id);
+    return true;
+  }
+
   /* ---------- Writing and editing a post ---------- */
 
   var DRAFT_KEY = 'vwp.draft';
@@ -1378,7 +1662,7 @@
     return { id: '', title: '', body: '', categoryId: state.defaultCategory || (state.categories[0] || {}).id || '',
       pinned: false, needsRead: true, readBy: dayKey(new Date(Date.now() + 3 * 86400000)), audience: 'everyone', audienceIds: [], buttonText: '',
       links: [{ label: '', url: '' }, { label: '', url: '' }], eventDate: '', skipEmail: false,
-      photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
+      askReplies: false, photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
   }
   function saveDraft() {
     var d = state.draft;
@@ -1396,7 +1680,7 @@
       if (!p || !p.canEdit) return;
       Object.assign(d, { id: p.id, title: p.title, body: p.body, categoryId: p.categoryId, pinned: p.pinned,
         needsRead: true, readBy: p.readBy, audience: p.audience || 'everyone', audienceIds: (p.audienceIds || []).slice(),
-        buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
+        buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, askReplies: !!p.ask, hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
       (p.links || []).forEach(function (l, i) { if (i < 2) d.links[i] = { label: l.label, url: l.url }; });
       d.wasStatus = p.status || '';
       if (p.status === 'scheduled') { d.when = 'later'; d.publishLocal = localInput(p.publishAt); }
@@ -1538,6 +1822,8 @@
       '<label class="lbl" for="f-readby">Due by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
       '<p class="fine" style="margin-top:6px">Everyone taps Mark as read, and you can see who has.</p>' +
 
+      '<div class="group">' + toggle('askReplies', d.askReplies, 'Ask for replies', 'People can send a private note, photos or videos. Only the person posting and the studio managers see them.') + '</div>' +
+
       '<button class="more-btn" data-more="1" aria-expanded="' + !!d.more + '">' + (d.more ? 'Fewer options' : 'More options') + icon(d.more ? 'chevron-left' : 'chevron-right') + '</button>' +
       (d.more ? '<div class="more">' +
         '<div class="group">' + toggle('pinned', d.pinned, 'Pin to the top', 'Stays first in Bulletins until you unpin it.') +
@@ -1610,7 +1896,7 @@
     if (t.hasAttribute('data-savedraft')) return saveDraftToServer();
     if (t.hasAttribute('data-when')) { d.when = t.getAttribute('data-when'); if (d.when === 'later' && !d.publishLocal) d.publishLocal = localInput(''); d.dirty = true; saveDraft(); return rerenderCompose(); }
     if (t.hasAttribute('data-archive')) {
-      return sheet('<h2>Remove this post?</h2><p>It disappears from the app for everyone. The record stays in your Sheet.</p>' +
+      return sheet('<h2>Remove this post?</h2><p>It disappears from the app for everyone. The record stays in your Sheet.' + (byId(d.id) && byId(d.id).replies ? ' Its ' + (byId(d.id).replies === 1 ? 'reply is' : byId(d.id).replies + ' replies are') + ' removed too, with any photos and videos, so save what you need first.' : '') + '</p>' +
         '<button class="btn btn-danger" data-sheet="archive">Remove post</button><button class="btn btn-ghost" data-sheet="close">Keep it</button>');
     }
     d.dirty = true;
@@ -1651,6 +1937,7 @@
     if (what === 'post') return sendPost('');
     if (what === 'small' || what === 'real') return sendPost(what);
     if (what === 'archive') return archivePost();
+    if (what === 'rpremove') return rpRemove(arg);
   }
 
   function focusField(id) { var el = document.getElementById(id); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }
@@ -1678,6 +1965,7 @@
         '<div class="sum"><span>Category</span><b>' + esc(cat(d.categoryId).name) + '</b></div>' +
         '<div class="sum"><span>Goes to</span><b>' + esc(who) + '</b></div>' +
         '<div class="sum"><span>Mark as read</span><b>' + (d.readBy ? 'By ' + fullDate(d.readBy) : 'Yes') + '</b></div>' +
+        (d.askReplies ? '<div class="sum"><span>Replies</span><b>Notes, photos and videos</b></div>' : '') +
         '<div class="sum"><span>Notify</span><b>' + esc(emailLine(d, later)) + '</b></div>';
       return sheet('<h2>' + (later ? 'Ready to schedule?' : 'Ready to post?') + '</h2><p class="sheet-title">' + esc(d.title.trim()) + '</p>' + lines +
         '<button class="btn btn-primary" data-sheet="post">' + (later ? 'Schedule it' : 'Post now') + '</button>' +
@@ -1727,7 +2015,7 @@
       change: change || '', removePhoto: !!d.removePhoto, photo: d.photo ? { data: d.photo.data, w: d.photo.w, h: d.photo.h } : null, thumb: d.photo ? d.photo.thumb : '',
       post: { id: d.id, status: asDraft ? 'draft' : '', publishAt: later ? studioToIso(d.publishLocal) : '', authorId: d.authorId, title: d.title, body: d.body, categoryId: d.categoryId, pinned: d.pinned, needsRead: true,
         readBy: d.readBy, audience: d.audience, audienceIds: d.audienceIds, buttonText: d.buttonText,
-        links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail }
+        links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail, askReplies: !!d.askReplies }
     }, 75000).then(function (res) {
       sending = false;
       closeSheet();
@@ -2416,7 +2704,7 @@
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],#markread');
-    if (!t) return composeClick(e);
+    if (!t) return replyClick(e) || composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
     if (t.hasAttribute('data-open')) return openPost(t.getAttribute('data-open'));
@@ -2463,6 +2751,9 @@
     } else if (/^#\/readers\/(.+)$/.test(h) && byId(h.slice(10)) && byId(h.slice(10)).canEdit) {
       state.view = 'readers'; state.postId = h.slice(10);
       if (!state.readers || state.readers.postId !== state.postId) loadReaders(state.postId);
+    } else if ((m = /^#\/(reply|replies)\/(.+)$/.exec(h)) && byId(m[2]) && (m[1] === 'reply' || byId(m[2]).replies !== undefined)) {
+      state.view = m[1]; state.postId = m[2];
+      if (!state.replies || state.replies.postId !== m[2] || state.replies.mine !== (m[1] === 'reply')) rpLoad(m[2], m[1] === 'reply');
     } else if (h === '#/compose' && state.draft && state.canPost) {
       state.view = 'compose';
     } else if (h === '#/coteach' && canCoteach()) {
@@ -2495,7 +2786,7 @@
     if (depth() > 0) history.back(); else goTab(state.tab, false);
   }
   var sw = { on: false, decided: false, x: 0, y: 0, dx: 0, el: null };
-  function canSwipe() { return state.me && (state.view === 'post' || state.view === 'readers') && !document.querySelector('.sheet-wrap,.viewer'); }
+  function canSwipe() { return state.me && (state.view === 'post' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies') && !document.querySelector('.sheet-wrap,.viewer'); }
   document.addEventListener('touchstart', function (e) {
     sw.on = false; sw.decided = false; sw.dx = 0;
     if (!canSwipe() || e.touches.length !== 1) return;

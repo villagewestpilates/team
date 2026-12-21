@@ -37,10 +37,13 @@ ok('the next request then makes it', run(T1 + 9 * DAY + 1000) === true && copies
 const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'Code.js'), 'utf8');
 const post = src.slice(src.indexOf('function doPost'), src.indexOf('function route_'));
 ok('the copy is made only after the person\'s answer is ready', post.indexOf('out = route_(req);') > -1 && post.indexOf('backupIfDue_();') > post.indexOf('out = route_(req);'));
-// Studio Today (2026-12-17) reads one Drive folder, so the server now holds read-only Drive access. Nothing may write to or delete from Drive.
+// Studio Today (2026-12-17) reads one Drive folder, so the server holds read-only Drive access.
 // Two readers of that folder: the schedule itself and the freshness check (2026-12-20).
 const driveUsers = src.split(/\nfunction /).filter((f) => f.indexOf('DriveApp') !== -1).map((f) => f.split('(')[0]).sort().join();
-ok('the only Drive permission is read-only, and only Studio Today uses Drive', (fs.readFileSync(path.join(__dirname, '..', 'src', 'appsscript.json'), 'utf8').match(/auth\/drive[^"]*/g) || []).join() === 'auth/drive.readonly' && driveUsers === 'newestScheduleAt_,studioTodayRaw_' && !/setTrashed|createFile|removeFile|setContent/.test(src), driveUsers);
+// Replies to bulletins (2026-12) add drive.file, which only reaches files this script itself made. Never the full Drive permission.
+ok('Drive access is read-only plus files the app made itself, and only Studio Today reads through DriveApp', (fs.readFileSync(path.join(__dirname, '..', 'src', 'appsscript.json'), 'utf8').match(/auth\/drive[^"]*/g) || []).join() === 'auth/drive.readonly,auth/drive.file' && driveUsers === 'newestScheduleAt_,studioTodayRaw_' && !/setTrashed|createFile|removeFile|setContent/.test(src), driveUsers);
+const removers = src.split(/\nfunction /).filter(f => /driveReq_\('(delete|patch)'/.test(f)).map(f => f.split('(')[0]).join();
+ok('only one function can remove a Drive file, and it only gets ids from the ReplyFiles tab', removers === 'dropDriveFiles_' && (src.match(/dropDriveFiles_\(/g) || []).length === 3 && (src.match(/dropDriveFiles_\(driveIdsOf_\(/g) || []).length === 2, removers);
 
 console.log(out.join('\n'));
 const fails = out.filter(l => l.startsWith('FAIL')).length;
