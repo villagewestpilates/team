@@ -80,7 +80,7 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   check('selected people needs at least one', (await toastText(s.page)) === 'Pick at least one person');
   await s.page.click('[data-person="p1"]'); await s.page.click('[data-person="p5"]');
   await s.page.fill('#f-readby', '2026-11-20'); await s.page.click('[data-submit]'); await s.page.waitForTimeout(200);
-  check('a read-by date that has passed is caught before the review step', (await toastText(s.page)) === 'The due date has already passed. Pick a new date.' && !(await s.page.$('.sheet')));
+  check('a read-by date that has passed is caught before the review step', (await toastText(s.page)) === 'The read by date has already passed. Pick a new one.' && !(await s.page.$('.sheet')));
   await s.page.waitForTimeout(2600);
   await s.page.fill('#f-readby', '2026-11-27');
   await s.page.screenshot({ path: path.join(OUT, '03-compose-filled-full.png'), fullPage: true });
@@ -98,7 +98,7 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   await s.page.screenshot({ path: path.join(OUT, '04-compose-more-full.png'), fullPage: true });
   await s.page.click('[data-submit]'); await s.page.waitForSelector('.sheet'); await s.page.waitForTimeout(250);
   const sheetText = await s.page.textContent('.sheet');
-  check('review sheet names the audience and date', sheetText.includes('Bethany, Molly') && sheetText.includes('By Fri, Nov 27'), sheetText.slice(0, 160));
+  check('review sheet names the audience and date', sheetText.includes('Bethany, Molly') && sheetText.includes('Read byFri, Nov 27'), sheetText.slice(0, 160));
   await shot(s.page, '05-review-sheet');
   check('nothing sent before Post now', s.sent.length === 0);
   await s.page.click('[data-sheet="post"]'); await s.page.waitForSelector('.post-title'); await s.page.waitForSelector('.photo img'); await s.page.waitForTimeout(400);

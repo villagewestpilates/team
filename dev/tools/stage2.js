@@ -114,7 +114,7 @@ const log = [];
   await shot(s.page, '07-home-calm');
   // Reread and back button
   await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row'); check('read posts in Bulletins carry no Read checkmark', !(await s.page.$('.row-read')) && !(await s.page.textContent('.post-row')).includes('Read'));
-  await s.page.click('.post-row'); await s.page.waitForSelector('.read-done'); await s.page.waitForTimeout(400);
+  await s.page.click('.post-row'); await s.page.waitForSelector('.read-mark'); await s.page.waitForTimeout(400);
   check('read post has no Mark as read button', !(await s.page.$('#markread')));
   await shot(s.page, '08-reread');
   await s.page.goBack(); await s.page.waitForSelector('#search');
