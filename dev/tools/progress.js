@@ -50,9 +50,9 @@ const SLOW = { name: 'Sam', hasLog: true, pct: 20, hoursToGo: 240, finish: 'No h
 
   // An apprentice
   s = await session({ role: 'member', apprentice: true, coteach: true, progress: true, reply: { me: JAMIE } }); pg = s.page;
-  check('an apprentice sees Your progress above Co-teaching sign-up on Home', (await pg.$$eval('.co-link .co-link-title', e => e.map(x => x.textContent).join('|'))) === 'Your progress|Co-teaching sign-up');
+  check('an apprentice sees Your progress above Co-teaching on Home', (await pg.$$eval('.co-link .co-link-title', e => e.map(x => x.textContent).join('|'))) === 'Your progress|Co-teaching');
   const gap = await pg.evaluate(() => { const a = document.querySelectorAll('.co-link'); return a[1].getBoundingClientRect().top - a[0].getBoundingClientRect().bottom; });
-  check('the two rows have space between them', gap >= 6, String(gap));
+  check('the two rows are one list with a hairline between them', gap >= 0 && gap < 2, String(gap));
   await shot(pg, 'home-apprentice');
   await pg.click('[data-progress]'); await pg.waitForSelector('.pr-card');
   let t = await text(pg);

@@ -57,6 +57,12 @@ check('count leaves out deactivated people', JSON.stringify(posts(chris)[0].stat
 r = w.call(adam, { action: 'savePost', post: Object.assign({ title: 'Apprentices only' }, base, { audience: 'apprentices' }) }); const appId = r.postId;
 check('apprentice sees apprentice post, others do not', posts(ash).some(p => p.id === appId) && !posts(molly).some(p => p.id === appId) && !posts(chris).some(p => p.id === appId));
 check('admin sees it but is not asked to read it', posts(adam).find(p => p.id === appId).forMe === false);
+// Managers (owner, 2026-12-21): Arketa admin, manager or Lead Instructor with a staff id get apprentice posts without being apprentices.
+{ const lead = w.person('Lena', 'member', false, { ArketaStaffId: 'staffLena', ArketaRole: '26bd1cd92c1f4b4eaeca6d27bbb1e8e0' }), boss = w.person('Bea', 'admin', false, { ArketaStaffId: 'staffBea', ArketaRole: 'admin' }), noId = w.person('Nia', 'member', false, { ArketaRole: '26bd1cd92c1f4b4eaeca6d27bbb1e8e0' }), inst = w.person('Ivy', 'member', false, { ArketaStaffId: 'staffIvy', ArketaRole: '35dc4de4c42440208e97079fc0309306' });
+  check('every manager (Lead Instructor, Arketa admin) gets apprentice posts, as theirs to read', (posts(lead).find(p => p.id === appId) || {}).forMe === true && (posts(boss).find(p => p.id === appId) || {}).forMe === true);
+  check('a manager role without a staff id, or an instructor role, does not', !posts(noId).some(p => p.id === appId) && !posts(inst).some(p => p.id === appId));
+  check('a manager is not made an apprentice', w.call(lead, { action: 'boot' }).me.apprentice === false);
+  [lead, boss, noId, inst].forEach(x => { w.tables.Team.find(t => t.PersonId === x.PersonId).Deactivated = true; }); }
 r = w.call(adam, { action: 'savePost', post: Object.assign({ title: 'Just Molly' }, base, { audience: 'people', audienceIds: [molly.PersonId] }) }); const mollyId = r.postId;
 check('selected-people post only reaches them', posts(molly).some(p => p.id === mollyId) && !posts(ash).some(p => p.id === mollyId));
 check('someone outside the audience cannot mark it read', w.call(ash, { action: 'markRead', postId: mollyId }).ok === false);
@@ -121,7 +127,7 @@ check('nudge and email link send nothing while email is off', w.call(adam, { act
 const cole = w.person('Cole', 'admin', false, { EditTools: false });
 w.tables.Resources.push({ ResourceId: 'r5', Title: 'Admin doc', Url: 'https://d.co', Section: 'B', Audience: 'admins', SortOrder: 5, Archived: false });
 let bc = w.call(cole, { action: 'boot', quiet: true });
-check('admin without editing tools: still sees admin resources and every live post', bc.ok && bc.me.tools === false && bc.resources.some(r => r.id === 'r5') && bc.posts.some(p => p.id === appId));
+check('admin without editing tools: sees every live post, and leadership resources only through an Arketa role (none here)', bc.ok && bc.me.tools === false && !bc.resources.some(r => r.id === 'r5') && bc.posts.some(p => p.id === appId));
 check('...but gets no unfinished resources, no counts, no edit rights, cannot post', !bc.resources.some(r => r.id === 'r2') && bc.canPost === false && bc.posts.every(p => !p.canEdit && p.stats === undefined) && bc.people.length === 0);
 check('...and the server refuses if they try anyway', w.call(cole, { action: 'savePost', post: Object.assign({ title: 'x' }, base) }).code === 'forbidden' && w.call(cole, { action: 'team' }).code === 'forbidden' && w.call(cole, { action: 'archivePost', postId: appId }).code === 'forbidden' && w.call(cole, { action: 'saveResource', resource: { title: 'x', section: 'y' } }).code === 'forbidden' && w.call(cole, { action: 'readers', postId: appId }).code === 'forbidden');
 r = w.call(chris, { action: 'savePost', post: { title: 'Private draft', body: '', status: 'draft', audience: 'everyone', links: [] } });

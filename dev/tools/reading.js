@@ -67,11 +67,11 @@ const LAYOUT = () => {
     await step('contact', async () => { await page.click('[data-tab="contact"]'); await page.waitForSelector('.contact-main'); });
     await step('contact-form', async () => { await page.click('[data-contact-edit]'); });
     await page.goto('http://localhost:8791/?k=' + 'k'.repeat(32)); await page.waitForSelector('.post-card');
-    await step('settings', async () => { await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]'); });
+    await step('settings', async () => { await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); });
     await step('team', async () => { await page.click('[data-settab="team"]'); await page.waitForSelector('[data-person-open]'); });
     await step('person-sheet', async () => { await page.click('[data-person-open="q"]'); await page.waitForSelector('.sheet'); });
     await step('newlink-sheet', async () => { await page.click('[data-sheet="asknewlink"]'); });
-    await page.goto('http://localhost:8791/?k=' + 'k'.repeat(32)); await page.waitForSelector('.post-card'); await page.click('[data-tab="team"]'); await page.click('[data-settab="team"]'); await page.waitForSelector('[data-person-add]');
+    await page.goto('http://localhost:8791/?k=' + 'k'.repeat(32)); await page.waitForSelector('.post-card'); await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.click('[data-settab="team"]'); await page.waitForSelector('[data-person-add]');
     await step('person-form', async () => { await page.click('[data-person-add]'); await page.waitForSelector('.sheet'); });
     await ctx.close();
   }

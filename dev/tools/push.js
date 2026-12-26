@@ -31,7 +31,7 @@ function fakePhone(o) {
       else if (req.action === 'pushKey') out = o.failKey ? { ok: false } : { ok: true, key: 'B' + 'A'.repeat(86) };
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) });
     });
-    await page.goto(base + '?k=' + K); await page.waitForSelector('.tabbar-in'); await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]');
+    await page.goto(base + '?k=' + K); await page.waitForSelector('.tabbar-in'); await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]');
     return { ctx, page, errors, sent };
   }
   const toastText = async p => { await p.waitForSelector('.toast.show', { timeout: 3000 }).catch(() => {}); return (await p.textContent('#toast')).trim(); };

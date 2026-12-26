@@ -108,13 +108,13 @@ const log = [];
   check('just read lists 3', (await s.page.$$('.rows-list .post-row')).length === 3);
   check('markRead sent 3 times', s.calls.filter(c => c === 'markRead').length === 3);
   await shot(s.page, '06-caught-up');
-  await s.page.click('[data-home]'); await s.page.waitForSelector('.calm'); await s.page.waitForTimeout(300);
+  await s.page.click('[data-home]'); await s.page.waitForSelector('.vw-ok'); await s.page.waitForTimeout(300);
   check('home is calm after', (await s.page.textContent('.calm-title')) === 'You\'re all caught up');
   check('badge gone', !(await s.page.$('.tab .count')));
   await shot(s.page, '07-home-calm');
   // Reread and back button
   await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row'); check('read posts in Bulletins carry no Read checkmark', !(await s.page.$('.row-read')) && !(await s.page.textContent('.post-row')).includes('Read'));
-  await s.page.click('.post-row'); await s.page.waitForSelector('.read-done'); await s.page.waitForTimeout(400);
+  await s.page.click('.post-row'); await s.page.waitForSelector('.read-mark'); await s.page.waitForTimeout(400);
   check('read post has no Mark as read button', !(await s.page.$('#markread')));
   await shot(s.page, '08-reread');
   await s.page.goBack(); await s.page.waitForSelector('#search');
@@ -181,7 +181,7 @@ const log = [];
 
   // 4. First-time and empty states.
   s = await session([]);
-  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.calm'); await s.page.waitForTimeout(300);
+  await s.page.goto(base + '?k=' + K); await s.page.waitForSelector('.vw-ok'); await s.page.waitForTimeout(300);
   check('no posts yet', (await s.page.textContent('.calm-title')) === 'Nothing posted yet');
   await shot(s.page, '12-no-posts');
   await s.ctx.close();
@@ -206,7 +206,7 @@ const log = [];
   check('email link opens that post', (await s.page.textContent('.post-title')).startsWith('CPR/AED'));
   await s.page.click('[data-back]'); await s.page.waitForSelector('.post-card'); await s.page.waitForTimeout(300);
   check('320px home no side scroll', await noSideScroll(s.page));
-  check('admin has 5 tabs', (await s.page.$$('.tab')).length === 5);
+  check('admin has 4 tabs, Settings sits behind their initial on Home', (await s.page.$$('.tab')).length === 4 && !!(await s.page.$('.vw-me[data-tab="team"]')));
   await shot(s.page, '14-narrow-home');
   await s.ctx.close();
 

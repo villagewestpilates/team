@@ -8,10 +8,13 @@ const label = (ds) => { const d = new Date(ds + 'T17:00:00Z'); return ['Sun', 'M
 let upd = null;
 const week = () => ({ updated: upd || label(day(0)) + ' 9:58a', days: [0, 1, 2, 3, 4, 5, 6].map((o) => ({ date: day(o), label: label(day(o)), shifts: o === 0 ? [{ who: 'Robin', start: '09:00', end: '13:00' }] : [],
   sessions: o === 1 ? [] : [
-    { kind: 'group', name: 'Reformer Flow', start: '00:05', dur: 50, instructor: 'Pat', cap: 8, booked: 6, wait: 1 },
-    { kind: 'apparatus', name: 'Tower', start: '00:10', dur: 50, instructor: 'Lee', cap: 4, booked: 0 },
-    { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', client: 'Sam <b>T</b>' },
-    { kind: 'group', name: 'Evening Mat', start: '23:00', dur: 55, instructor: 'Lee', cap: 8, booked: 3 }] })) });
+    { kind: 'group', name: 'Reformer Flow', start: '00:05', dur: 50, instructor: 'Pat', cap: 8, booked: 6, wait: 1, room: 'group' },
+    { kind: 'apparatus', name: 'Tower', start: '00:10', dur: 50, instructor: 'Lee', cap: 4, booked: 0, room: 'private' },
+    { kind: 'private', name: 'Private', start: '09:00', dur: 55, instructor: 'Pat', client: 'Sam <b>T</b>', room: 'private' },
+    { kind: 'group', name: 'Evening Mat', start: '23:00', dur: 55, instructor: 'Lee', cap: 8, booked: 3, room: 'group' }].concat(o === 2 ? [
+    // A later day with a virtual private (no studio) and an in-person private whose room Arketa does not give.
+    { kind: 'virtual', name: 'Virtual private', start: '12:00', dur: 50, instructor: 'Lee', client: 'Vic' },
+    { kind: 'private', name: 'Private', start: '14:00', dur: 55, instructor: 'Pat', client: 'Uma' }] : []) })) });
 let fail = false, calls = 0;
 const boot = { ok: true, me: { id: 'p1', name: 'Molly Test', firstName: 'Molly', role: 'member' }, settings: {}, categories: [{ id: 'c', name: 'Announcements', color: '#3F5FC0' }], posts: [], canPost: false, people: [], defaultCategory: 'c',
   resources: [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Forms and tools', audience: 'everyone', about: 'Who is in the studio this week', words: '', screen: 'today' },
@@ -33,45 +36,52 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  await fake(page);
+  await fake(page); fail = true;
   await page.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await page.waitForSelector('#tabbar:not([hidden])');
   await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row');
-  check('Studio Today is a button inside the app, not a link out', !!(await page.$('button.res-row[data-today]')) && !(await page.$('a.res-row[href*="example.com/old"]')));
+  check('Studio Today is left out of Resources now it has its own tab (owner, 2026-12-21)', !(await page.$('.res-row[data-today]')) && !(await page.$('a.res-row[href*="example.com/old"]')) && !(await page.textContent('#res-list')).includes('Studio Today'));
   check('other resources still open as links', !!(await page.$('a.res-row[href="https://example.com/handbook"]')));
-  fail = true; await page.tap('[data-today]'); await page.waitForSelector('.st .calm-title');
+  await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st .calm-title');
   check('a schedule that will not load says so, with Try again', (await page.textContent('.st .calm-title')).startsWith('No schedule yet') && !!(await page.$('.st [data-today]')));
   fail = false; await page.tap('.st [data-today]'); await page.waitForSelector('.st-grid');
-  check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')).startsWith(label(day(0))));
+  check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')) === new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(day(0) + 'T12:00:00Z')));
   check('the summary counts classes and privates', /^3 classes, 1 private\. Last class end/.test(await page.textContent('.st-sum')), await page.textContent('.st-sum'));
-  check('who is in shows', (await page.textContent('.st-shift')) === 'Robin in 9:00a to 1:00p');
-  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
+  check('a team member sees a compact On shift list, not a paragraph', ((await page.textContent('.st-team-compact')) || '').includes('Robin9:00a\u20131:00p Shift') && !(await page.$('.st-shift')), await page.textContent('.st-team-compact'));
+  check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
   check('an empty class is flagged', (await page.textContent('.st-zero')) === '0 booked');
-  check('group and apparatus at once is flagged', (await page.textContent('.st-grid')).includes('Both in use'));
+  check('the Right now box and Both in use are gone (owner, 2026-12-20)', !(await page.$('.st-status')) && !(await page.textContent('.st-grid')).includes('Both in use'));
   check('text from the schedule is never read as HTML', (await page.textContent('.st-grid')).includes('Pat with Sam <b>T</b>') && !(await page.$('.st-grid b')));
-  check('right now line shows for today', !!(await page.$('.st-status')) && !!(await page.$('.st-pill')));
-  check('the key lists only what is on the day', (await page.$$eval('.st-key div', (d) => d.map((x) => x.textContent).join('|'))) === 'Group class|Apparatus and Pilates + Play|Private');
+  check('one Now line shows for today, inside a timeline that opens near Now', (await page.$$('.st-nowline')).length === 1 && !!(await page.$('.st-pill')) && (await page.$eval('.st-scroll', (b) => b.scrollTop >= 0)));
+  check('a team member does not get the manager list', !(await page.$('details.st-team')));
+  check('no colour key (owner, 2026-12-20)', !(await page.$('.st-key')));
   check('the note to text first uses the Contact number', (await page.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
   check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
   await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
   { const n = new Date(Date.now() - 5 * 60000), hh = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(n)) % 24, mm = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', minute: '2-digit' }).format(n).padStart(2, '0');
     upd = label(day(0)) + ' ' + (hh % 12 || 12) + ':' + mm + (hh < 12 ? 'a' : 'p'); }
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
-  // Reopening draws the cached week first, so wait for the refreshed one before judging the warning.
-  await page.waitForFunction((t) => ((document.querySelector('.st-upd') || {}).textContent || '').endsWith(t), upd.slice(upd.lastIndexOf(' ') + 1) + 'm');
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); { const c0 = calls; await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
   check('a schedule written a few minutes ago carries no warning', !(await page.$('.st-stale')));
   upd = label(day(-3)) + ' 7:00p';
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); { const c0 = calls; await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }
   check('a schedule three days old says it may be out of date', ((await page.textContent('.st-stale')) || '').startsWith('This schedule may be out of date'));
   upd = null;
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]'); await page.tap('[data-today]'); await page.waitForSelector('.st-grid');
+  await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid');
   await page.tap('.st-tab >> nth=1'); await page.waitForTimeout(100);
-  check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes this day') && !(await page.$('.st-status')));
+  check('another day can be picked, and an empty day says so', (await page.getAttribute('.st-tab >> nth=1', 'aria-pressed')) === 'true' && (await page.textContent('.st-none')).startsWith('No classes') && !(await page.$('.st-status')));
   await page.tap('.st-tab >> nth=2'); await page.waitForTimeout(100);
   check('a later day has no right now line', !!(await page.$('.st-grid')) && !(await page.$('.st-status')) && !(await page.$('.st-pill')));
-  check('the tab bar stays, on Resources', (await page.getAttribute('[data-tab="resources"]', 'aria-current')) === 'page');
-  await page.goBack(); await page.waitForSelector('button.res-row[data-today]');
-  check('Back returns to Resources', !(await page.$('.st')));
+  {
+    const heads = await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'));
+    const grid = await page.textContent('.st-grid'), warn = (await page.textContent('.st-roomwarn')) || '';
+    check('always two studio columns, never a third', heads === 'Group studio|Private studio', heads);
+    check('an in-person private with no room is a short, timed warning', warn.startsWith('Room not set in Arketa') && warn.includes('2:00p\u20132:55p Private, Pat') && !warn.includes('Uma'), warn);
+    check('neither studio is shown free while a room is unknown', (await page.$$('.st-unk')).length === 2 && (await page.$$eval('.st-unk', (c) => c.every((x) => x.textContent === 'Room not set 2:00p to 2:55p'))) && (await page.$$eval('.st-free:not(.st-unk)', (c) => c.map((x) => x.textContent))).filter((t) => / to 2:00p$|^Free (from )?2:55p/.test(t)).length === 4);
+    check('a virtual private takes no studio and is listed apart', !grid.includes('Virtual') && ((await page.textContent('.st-offsite')) || '').includes('12:00p\u201312:50p Virtual private, Lee'));
+  }
+  check('the tab bar stays, on Studio', (await page.getAttribute('[data-tab="studio"]', 'aria-current')) === 'page');
+  await page.goBack(); await page.waitForTimeout(300);
+  check('Back leaves the schedule', !(await page.$('.st')));
   await page.reload(); await page.waitForSelector('#tabbar:not([hidden])'); await page.evaluate(() => { location.hash = '#/today'; }); await page.waitForSelector('.st-grid');
   check('the screen can be reopened directly', (await page.$$('.st-tab')).length === 7);
   await ctx.close();
@@ -79,9 +89,34 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   const p2 = await big.newPage(); p2.on('pageerror', (e) => errors.push(e.message));
   await fake(p2);
   await p2.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p2.waitForSelector('#tabbar:not([hidden])');
-  await p2.tap('[data-tab="resources"]'); await p2.waitForSelector('[data-today]'); await p2.tap('[data-today]'); await p2.waitForSelector('.st-grid');
+  await p2.tap('[data-tab="studio"]'); await p2.waitForSelector('.st-grid');
   check('small phone: no side scroll', await p2.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await p2.screenshot({ path: path.join(OUT, '02-today-small.png'), fullPage: true });
+  await big.close();
+  // Apprentices see Private without the client's name (2026-12-20).
+  boot.me.apprentice = true;
+  const ap = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
+  const p3 = await ap.newPage(); p3.on('pageerror', (e) => errors.push(e.message));
+  await fake(p3);
+  await p3.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p3.waitForSelector('#tabbar:not([hidden])');
+  await p3.evaluate(() => { location.hash = '#/today'; }); await p3.waitForSelector('.st-grid');
+  const g = await p3.textContent('.st-grid');
+  check('an apprentice sees the private session but not the client', g.includes('Private') && !g.includes('Sam'), g.slice(0, 120));
+  await ap.close(); boot.me.apprentice = false;
+  // Management (server flag from the Arketa role) gets Today's Team, open, one row per person in order of first start.
+  boot.me.manager = true;
+  const mg = await browser.newContext({ viewport: { width: 375, height: 760 }, hasTouch: true, isMobile: true });
+  const p4 = await mg.newPage(); p4.on('pageerror', (e) => errors.push(e.message));
+  await fake(p4);
+  await p4.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p4.waitForSelector('#tabbar:not([hidden])');
+  await p4.evaluate(() => { location.hash = '#/today'; }); await p4.waitForSelector('details.st-team');
+  check('management sees Today\u2019s Team, open by default', (await p4.textContent('details.st-team summary h3')) === 'Today\u2019s Team' && (await p4.$eval('details.st-team', (d) => d.open)));
+  const who = await p4.$$eval('.st-team-who', (e) => e.map((x) => x.textContent).join('|'));
+  check('one row per person, ordered by first start', who === 'Pat|Lee|Robin', who);
+  check('the team list carries no client names', !(await p4.textContent('details.st-team')).includes('Sam'));
+  check('no "not confirmed" note and no info icon under the team list (owner, 2026-12-21)', !(await p4.textContent('details.st-team')).includes('not confirmed') && !(await p4.$('.st-info')) && !(await p4.$('.st-team-foot')));
+  await p4.tap('details.st-team summary'); check('it can be collapsed', !(await p4.$eval('details.st-team', (d) => d.open)));
+  await mg.close(); boot.me.manager = false;
   check('no script errors', errors.length === 0, errors.join(' | '));
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch((e) => { console.log(log.join('\n')); console.log('Error ' + e.message.split('\n')[0]); process.exit(1); });

@@ -60,7 +60,7 @@ const MONTHS = () => [
 
   // An apprentice
   s = await session('member', true); pg = s.page;
-  check('an apprentice sees the co-teaching row on Home', (await pg.textContent('[data-coteach] .co-link-title')) === 'Co-teaching sign-up');
+  check('an apprentice sees the co-teaching row on Home', (await pg.textContent('[data-coteach] .co-link-title')) === 'Co-teaching');
   await shot(pg, '01-home-apprentice');
   await pg.click('[data-coteach]'); await pg.waitForSelector('.co-row');
   check('it opens with a title and keeps the tab bar', (await pg.textContent('.page-title')) === 'Co-teaching' && !(await pg.$eval('#tabbar', e => e.hidden)) && (await pg.evaluate(() => location.hash)) === '#/coteach');
@@ -111,7 +111,7 @@ const MONTHS = () => [
   check('an admin sees who is booked for the month, with the count met or not', (await pg.$$eval('.co-over', e => e.length)) === 2 && (await pg.$$eval('.co-over:first-of-type .co-person', e => e.map(x => x.querySelector('b').textContent + ' ' + x.querySelector('.co-count').textContent + (x.querySelector('.co-count.met') ? ' met' : '')).join('|'))) === 'Aubrey 2 of 2 met|Bea 0 of 2' && (await pg.textContent('.co-over')).includes('Fri, Nov 20, 9:30 AM Mat with Lead One (taught)') && (await pg.textContent('.co-over')).includes('Nothing claimed yet'), await pg.textContent('.co-over'));
   await shot(pg, '03-coteach-admin');
   // Switching it on for one apprentice from the Team screen
-  await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-person-open="p1"]');
+  await pg.click('[data-tab="home"]').then(() => pg.click('[data-tab="team"]')); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-person-open="p1"]');
   await pg.click('[data-person-open="p1"]'); await pg.click('[data-sheet="editperson"]'); await pg.waitForSelector('[data-pco]');
   check('an apprentice has a Co-teaching sign-up switch, off to start', (await pg.$eval('[data-pco]', e => !e.hidden && e.getAttribute('aria-checked') === 'false' && e.textContent.includes('Co-teaching sign-up'))));
   await pg.click('[data-pco]'); await pg.click('[data-sheet="saveperson"]'); await pg.waitForFunction(() => document.querySelector('#app').textContent.includes('Co-teaching') || document.querySelector('.sheet-wrap'));

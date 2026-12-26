@@ -32,7 +32,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, replies: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resCat: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -91,12 +91,12 @@
     var a = new Date(dayKey(new Date()) + 'T00:00:00Z'), b = new Date(dayStr + 'T00:00:00Z');
     return Math.round((b - a) / 86400000);
   }
-  /** "Due by Fri" for the coming week, "Due today", otherwise "Due by Nov 20". The owner found "Read by" confusing. */
+  /** "Read by Fri" for the coming week, "Read by today", otherwise "Read by Nov 20". Was "Due by" until posts could also ask for replies, which have their own date (owner, 2026-12-21). */
   function readByText(dayStr) {
     var n = daysFromToday(dayStr);
-    if (n === 0) return 'Due today';
-    if (n > 0 && n < 7) return 'Due by ' + fmt(dayStr, { weekday: 'short' });
-    return 'Due by ' + fmt(dayStr, { month: 'short', day: 'numeric' });
+    if (n === 0) return 'Read by today';
+    if (n > 0 && n < 7) return 'Read by ' + fmt(dayStr, { weekday: 'short' });
+    return 'Read by ' + fmt(dayStr, { month: 'short', day: 'numeric' });
   }
   function readWhen(iso) {
     if (!iso) return 'Read';
@@ -231,14 +231,15 @@
     if (h >= 17 && h < 21) return { word: 'Good evening', icon: 'sunset', cls: 'tod-evening' };
     return { word: 'Good evening', icon: 'moon', cls: 'tod-night' };
   }
-  function stampDay() { return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()) + ' \u00b7 ' + new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(new Date()); }
+  function stampDay() { return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()) + ', ' + new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(new Date()); }
   function header() {
     var me = state.me, t = timeOfDay();
-    return '<header class="top"><h1 class="sr-only">Home</h1>' +
-      '<div class="top-brand">' + (state.settings.beta ? '<span class="beta">Beta</span>' : '') +
-      '<img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13"></div>' +
-      '<p class="stamp-day">' + stampDay() + '</p>' +
-      '<p class="hello"><span class="hello-small">' + t.word + ',</span> <em class="hello-name">' + esc(me.firstName) + '</em></p>' +
+    var initial = String(me.firstName || me.name || '?').trim().charAt(0).toUpperCase() || '?';
+    return '<header class="top vw-top"><h1 class="sr-only">Home</h1>' +
+      '<div class="vw-bar"><img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13">' +
+      '<button class="vw-me" data-tab="team" aria-label="Settings">' + esc(initial) + '</button></div>' +
+      '<p class="stamp-day vw-date">' + stampDay() + '</p>' +
+      '<p class="hello vw-hello"><span class="hello-small">' + t.word + ',</span> <em class="hello-name">' + esc(me.firstName) + '</em></p>' +
     '</header>';
   }
 
@@ -266,7 +267,7 @@
   }
 
   /** Big card for a post that still needs to be read. */
-  function unreadCard(p) {
+  function unreadCard(p, i) {
     return '<article class="card post-card" data-open="' + esc(p.id) + '" onclick="">' +
       '<div class="card-top">' + catTag(p) + statusPill(p) + '</div>' +
       '<div class="card-main"><div class="card-main-text"><h3 class="card-title">' + esc(p.title) + '</h3>' +
@@ -274,7 +275,7 @@
       '<p class="preview">' + esc(preview(p.body)) + '</p></div>' +
       (p.thumb ? '<img class="thumb" src="' + esc(p.thumb) + '" alt="">' : '') + '</div>' +
       '<div class="meta">' + metaLine(p) + '</div>' +
-      '<button class="btn btn-primary" data-open="' + esc(p.id) + '">Open and read' + icon('arrow-right') + '</button>' +
+      (i ? '' : '<button class="btn btn-primary" data-open="' + esc(p.id) + '">Open and read' + icon('arrow-right') + '</button>') +
     '</article>';
   }
 
@@ -282,7 +283,9 @@
   function compactRow(p, when) {
     var c = cat(p.categoryId);
     // One quiet line under the title: what kind of post it is and when it went out. Weight does the rest: bold is unread.
-    var sub = '<span class="row-kind">' + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '</span>';
+    // The author's first name leads it (owner, 2026-12-21), so a post from a teammate reads as theirs at a glance.
+    var by = String(p.author || '').trim().split(/\s+/)[0];
+    var sub = '<span class="row-kind">' + (by ? '<span class="row-by">' + esc(by) + '</span><span class="sep">·</span>' : '') + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '</span>';
     var status = isUnread(p) ? statusPill(p) : '';
     return '<button class="post-row' + (isUnread(p) ? ' is-unread' : '') + '" data-open="' + esc(p.id) + '">' +
       '<span class="post-row-text">' + (p.pinned ? '<span class="row-pinline"><span class="mini mini-pin">' + icon('pin') + 'Pinned</span></span>' : '') +
@@ -325,36 +328,132 @@
     return html + '</div>';
   }
 
+  /* The navy "today" band on Home, built from the Studio Today schedule. Shows only what is still ahead. */
+  function todayRes() { return state.resources.filter(function (r) { return r.screen === 'today'; })[0]; }
+  function openCloseRes() { return state.resources.filter(function (r) { return r.screen !== 'today' && r.url && /open/i.test(r.title) && /clos/i.test(r.title); })[0]; }
+  function stDate(off) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + (off || 0) * 864e5)); } catch (e) { return ''; }
+  }
+  function stDay(off) { var ds = stDate(off); return ((state.today && state.today.days) || []).filter(function (d) { return d && d.date === ds; })[0] || null; }
+  function stSessions(day) {
+    return ((day && day.sessions) || []).filter(function (x) { return x && x.start; }).map(function (x) {
+      var a = stMin(x.start); return { s: x, a: a, b: a + (Number(x.dur) || 50), k: stKind(x.kind) };
+    }).sort(function (x, y) { return x.a - y.a; });
+  }
+  function isMine(x) { var me = state.me; return !!(x.s.instructor && me.firstName && String(x.s.instructor).trim().toLowerCase() === String(me.firstName).trim().toLowerCase()); }
+  function stName(x) {
+    var n = ({ p: 'Private', d: 'Duet', v: 'Virtual private', m: 'Apprentice meeting' })[x.k] || String(x.s.name || 'Class');
+    // Client names only for the person teaching it and for admins.
+    if ((x.k === 'p' || x.k === 'd' || x.k === 'v') && x.s.client && (isMine(x) || state.me.role === 'admin')) n += ' with ' + String(x.s.client);
+    return n;
+  }
+  function stSpots(x) {
+    if (x.k === 'p' || x.k === 'd' || x.k === 'v' || !x.s.cap) return '';
+    var b = Number(x.s.booked) || 0, c = Number(x.s.cap) || 0, w = Number(x.s.wait) || 0;
+    return b >= c ? 'Full' + (w ? ' +' + w : '') : b + ' of ' + c;
+  }
+  function bandRow(t, n, v, hot) {
+    return '<div class="band-row"><span class="band-t">' + esc(t) + '</span><span class="band-n">' + esc(n) + '</span>' + (v ? '<span class="band-v' + (hot ? ' hot' : '') + '">' + esc(v) + '</span>' : '') + '</div>';
+  }
+  /** Everyone scheduled in the studio today: shift calendar shifts plus in-person teaching from Arketa (virtual sessions use no studio).
+   *  One entry per person, overlapping or back-to-back times joined, real gaps kept. Scheduled times, not confirmed presence. */
+  function stInToday(shifts, all) {
+    var people = {}, order = [], add = function (who, a, b) {
+      who = String(who || '').trim(); if (!who || !(b > a)) return;
+      if (!people[who]) { people[who] = []; order.push(who); }
+      people[who].push({ a: a, b: b });
+    };
+    shifts.forEach(function (x) { add(x.who, stMin(x.start), stMin(x.end)); });
+    all.forEach(function (x) { if (x.k !== 'v') add(x.s.instructor, x.a, x.b); });
+    return order.map(function (who) {
+      var bl = people[who].sort(function (x, y) { return x.a - y.a; }), out = [];
+      bl.forEach(function (x) { var cur = out[out.length - 1]; if (cur && x.a - cur.b <= 10) cur.b = Math.max(cur.b, x.b); else out.push({ a: x.a, b: x.b }); });
+      return { who: who, first: out[0].a, text: who + ' ' + out.map(function (x) { return stFmt(x.a) + ' to ' + stFmt(x.b); }).join(', ') };
+    }).sort(function (x, y) { return x.first - y.first; }).map(function (x) { return x.text; }).join('. ');
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function homeBand() {
+    if (!todayRes()) return '';
+    var w = state.today, now = stNow();
+    var foot = '<div class="band-foot"><button class="band-link" data-today="1">' + icon('calendar') + 'Full schedule</button>';
+    var oc = openCloseRes();
+    if (oc) foot += '<a class="band-link" href="' + esc(safeUrl(oc.url)) + '" target="_blank" rel="noopener">' + icon('clipboard-list') + 'Open and close</a>';
+    foot += '</div>';
+    if (!w) {
+      if (!state.tError && !state.tHomeAsked) { state.tHomeAsked = true; loadToday(true); }
+      return '<section class="band" aria-busy="' + (state.tError ? 'false' : 'true') + '"><p class="band-label">Today at the studio</p><div class="band-big">' +
+        (state.tError ? 'The schedule didn\'t load.' : 'Getting today\'s schedule\u2026') + '</div>' + foot + '</section>';
+    }
+    var all = stSessions(stDay(0)), ahead = all.filter(function (x) { return x.b > now; });
+    var me = state.me, admin = me.role === 'admin', label, big, sub = '', rows = '';
+    var mine = all.filter(isMine), mineAhead = ahead.filter(isMine);
+    var nextDay = function () {
+      for (var i = 1; i < 7; i++) { var d = stSessions(stDay(i)); var m = d.filter(isMine); if (m.length) return { off: i, x: m[0] }; }
+      return null;
+    };
+    if (admin) {
+      label = 'The studio today';
+      var cls = all.filter(function (x) { return x.k === 'g' || x.k === 'a'; }), pv = all.filter(function (x) { return x.k === 'p' || x.k === 'd' || x.k === 'v'; });
+      var booked = 0, cap = 0;
+      cls.forEach(function (x) { booked += Number(x.s.booked) || 0; cap += Number(x.s.cap) || 0; });
+      if (!all.length) big = 'Nothing on the schedule today.';
+      else big = esc(plural(cls.length, 'class', 'classes')) + (pv.length ? ', ' + esc(plural(pv.length, 'private', 'privates')) : '') + '.';
+      // Booked spots over capacity across today's classes, from Arketa's own counts (owner, 2026-12-21). Privates are not counted.
+      if (cap) sub = Math.round(booked / cap * 100) + '% utilization';
+      // The "needs a look" rows (full with a waitlist, one or none booked) are gone: not useful day to day (owner, 2026-12-21).
+      mineAhead.forEach(function (x) { rows += bandRow(stFmt(x.a), 'You: ' + stName(x), stSpots(x)); });
+      if (all.length && !ahead.length) rows += bandRow('', 'That\'s everything for today.', '');
+    } else if (mine.length) {
+      label = 'Your day';
+      if (mineAhead.length) big = esc(plural(mineAhead.length, 'session', 'sessions')) + ', <em>next at ' + stFmt(mineAhead[0].a) + '</em>';
+      else { var nx = nextDay(); big = 'You\'re done for today.' + (nx ? ' <em>Next: ' + esc(nx.off === 1 ? 'tomorrow' : stDay(nx.off).label.split(' ')[0]) + ' at ' + stFmt(nx.x.a) + '.</em>' : ''); }
+      mineAhead.slice(0, 4).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), stSpots(x)); });
+    } else {
+      label = 'Today at the studio';
+      var nx2 = me.apprentice ? nextDay() : null;
+      if (ahead.length) big = esc(plural(ahead.length, 'session', 'sessions')) + ' still ahead, <em>next at ' + stFmt(ahead[0].a) + '</em>';
+      else big = all.length ? 'That\'s everything for today.' : 'Nothing on the schedule today.';
+      ahead.filter(function (x) { return x.k === 'm'; }).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), ''); });
+      if (nx2) rows += bandRow(stDay(nx2.off).label.split(' ')[0], stName(nx2.x) + ' at ' + stFmt(nx2.x.a), '');
+    }
+    var shifts = (stDay(0) && stDay(0).shifts || []).filter(function (x) { return x && x.who && x.start && x.end; });
+    // Your own shift goes first in your list (owner, 2026-12-21). Matched by first name like isMine(), until the feed carries staff ids on shifts.
+    var mineShift = shifts.filter(function (x) { return stMin(x.end) > now && me.firstName && String(x.who).trim().toLowerCase() === String(me.firstName).trim().toLowerCase(); });
+    rows = mineShift.map(function (x) { return bandRow(stFmt(stMin(x.start)), 'Your shift, until ' + stFmt(stMin(x.end)), ''); }).join('') + rows;
+    if (admin) { var inToday = stInToday(shifts, all); if (inToday) rows += bandRow('In today', inToday, ''); }
+    return '<section class="band"><p class="band-label">' + label + '</p><div class="band-big">' + big + '</div>' + (sub ? '<p class="band-sub">' + esc(sub) + '</p>' : '') +
+      (rows ? '<div class="band-rows">' + rows + '</div>' : '') + foot +
+      (w.updated ? '<p class="band-fresh">From Arketa, ' + esc(w.updated) + '</p>' : '') + '</section>';
+  }
+
   function renderHome() {
     var unread = unreadQueue();
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
-    var html = '<div class="screen">' + header() + quickTools();
+    var html = '<div class="screen home-b">' + header() + (todayRes() ? homeBand() : quickTools());
 
     if (unread.length) {
-      html += unread.map(unreadCard).join('');
-    } else if (!state.posts.length) {
-      html += '<section class="calm"><div class="bubble sm">' + icon('newspaper') + '</div>' +
-        '<div><div class="calm-title">Nothing posted yet</div>' +
-        '<div class="calm-sub">New posts from the studio will show up here.</div></div></section>';
+      html += '<section class="vw-sec"><div class="vw-h"><h2>Needs your attention</h2><span>' + unread.length + '</span></div>' +
+        unread.map(function (p, i) { return unreadCard(p, i); }).join('') + '</section>';
     } else {
-      html += '<section class="calm"><div class="bubble sm">' + icon('check') + '</div>' +
-        '<div><div class="calm-title">You\'re all caught up</div>' +
-        '<div class="calm-sub">Nothing new to read right now.</div></div></section>';
+      html += '<p class="vw-ok">' + icon('check') + '<span class="calm-title">' + (state.posts.length ? 'You\'re all caught up' : 'Nothing posted yet') + '</span></p>';
     }
 
-    if (canCoteach() || canProgress() || canWatch()) html += '<h2 class="section-label">Apprentices</h2>';
-    if (canProgress()) html += '<button class="co-link" data-progress="1">' + icon('list') +
-      '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
-    if (canCoteach()) html += '<button class="co-link" data-coteach="1">' + icon('clipboard-list') +
-      '<span class="co-link-text"><span class="co-link-title">Co-teaching <span class="nobr">sign-up</span></span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
-    if (canWatch()) html += '<button class="co-link" data-watch="1">' + icon('circle-play') +
-      '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
+    if (canCoteach() || canProgress() || canWatch()) {
+      html += '<section class="vw-sec"><div class="vw-h"><h2>' + (state.me.apprentice ? 'Your apprenticeship' : 'Apprentices') + '</h2></div><div class="vw-list">';
+      if (canProgress()) html += '<button class="co-link" data-progress="1">' +
+        '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
+      if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
+        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+      if (canWatch()) html += '<button class="co-link" data-watch="1">' +
+        '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
+      html += '</div></section>';
+    }
 
     var waiting = pendingPosts().length;
     if (waiting) html += '<button class="link-btn pending-link" data-tab="bulletins">' + icon('pencil') + waiting + (waiting === 1 ? ' draft or scheduled post' : ' drafts and scheduled posts') + icon('chevron-right') + '</button>';
     if (fyi.length) {
-      html += '<h2 class="section-label">Good to know</h2><div class="rows-list">' +
-        fyi.slice(0, 5).map(function (p) { return compactRow(p); }).join('') + '</div>';
+      html += '<section class="vw-sec"><div class="vw-h"><h2>Around the studio</h2></div><div class="rows-list">' +
+        fyi.slice(0, 5).map(function (p) { return compactRow(p); }).join('') + '</div></section>';
     }
     return html + '</div>';
   }
@@ -440,7 +539,9 @@
     // A short opening paragraph is set larger, so the one thing to do is the first thing read.
     var lead = /^\s*([^\n]{1,200})\n\s*\n([\s\S]*\S[\s\S]*)$/.exec(String(p.body || ''));
     if (lead && /^\s*[-•*]\s/.test(lead[1])) lead = null;
-    var bodyHtml = lead ? '<p class="post-lead">' + inline(lead[1]) + '</p><div class="orn" aria-hidden="true"><i></i></div>' + renderBody(lead[2]) : renderBody(p.body);
+    // The divider is only for a longer post, where the opening and the rest are really two sections.
+    var twoParts = lead && lead[2].trim().length > 280 && /\n\s*\n/.test(lead[2].trim());
+    var bodyHtml = lead ? '<p class="post-lead">' + inline(lead[1]) + '</p>' + (twoParts ? '<div class="orn" aria-hidden="true"><i></i></div>' : '') + renderBody(lead[2]) : renderBody(p.body);
     var hold = unread && state.holdFor === p.id;
     state.holdFor = '';
     // A Back button sits in the bottom bar, in easy reach of a thumb. The top arrow still works too.
@@ -454,8 +555,7 @@
       '</div></div>';
     } else {
       foot = '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row">' + backBtn +
-        (p.readAt ? '<div class="read-done">' + icon('check') + 'You read this ' + (dayKey(asDate(p.readAt)) === dayKey(new Date()) ? 'today' : 'on ' + fullDate(p.readAt)) + '</div>'
-          : '<button class="back-text" data-back="1">Back</button>') + '</div></div></div>';
+        '<button class="back-text" data-back="1">Back</button></div></div></div>';
     }
 
     return '<div class="screen post-screen' + (foot ? ' has-bar' : '') + '">' +
@@ -463,12 +563,12 @@
         (p.canEdit ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' : '<div class="post-top-gap"></div>') +
       (p.status ? '<div class="sched-note">' + icon(p.status === 'draft' ? 'pencil' : 'clock') + (p.status === 'draft' ? 'Draft. Only you and admins can see it.' : 'Goes out ' + esc(whenFull(p.publishAt)) + '. Only you and admins can see it until then.') + '</div>' : '') +
       '<h1 class="post-title">' + esc(p.title) + '</h1>' +
-      '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fullDate(p.createdAt) + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
-      (unread || p.readAt ? '<div class="post-status">' + statusPill(p) + '</div>' : '') + extras(p) +
+      '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fmt(p.createdAt, { month: 'short', day: 'numeric' }) + (p.readAt && !unread ? '<span class="sep">·</span><span class="read-mark">' + icon('check') + 'Read</span>' : '') + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
+      (unread ? '<div class="post-status">' + statusPill(p) + '</div>' : '') + extras(p) +
       (p.stats && p.needsRead && editing() ? '<button class="stats" data-readers="' + esc(p.id) + '">' + icon('users') + p.stats.read + ' of ' + p.stats.total + ' read' + icon('chevron-right') + '</button>' : '') +
       (p.photo ? '<button class="photo" data-photo="' + esc(p.id) + '" aria-label="See the photo full size" style="aspect-ratio:' + p.photo.w + '/' + p.photo.h + '"><span class="sk"></span></button>' : '') +
       '<div class="post-body">' + (ASKS_TEXT.test(p.title + '\n' + p.body) ? withTextStudio(bodyHtml) : bodyHtml) + '</div>' +
-      (links ? '<div class="links">' + links + '</div>' : '') +
+      (links ? '<div class="links">' + links + '</div>' : '') + replyLinks(p, unread) +
     '</div>' + foot;
   }
 
@@ -516,7 +616,7 @@
 
   /* ---------- Other tabs (later stages) ---------- */
 
-  var TAB_ICONS = { home: 'house', bulletins: 'newspaper', resources: 'layout-grid', contact: 'message-circle', team: 'settings' };
+  var TAB_ICONS = { home: 'house', studio: 'calendar', bulletins: 'newspaper', resources: 'layout-grid', contact: 'message-circle', team: 'settings' };
   function renderSoon() {
     var names = { resources: 'Resources', contact: 'Contact', team: 'Team' };
     return '<div class="center"><div class="bubble">' + icon(TAB_ICONS[state.tab]) + '</div>' +
@@ -774,19 +874,69 @@
 
   // The schedule comes from the server, which reads the studio's newest schedule file. It opens from Resources.
   // It used to be its own Google page, which would not open on a phone signed in to more than one Google account.
-  var ST_DOWN = ['apparatus', 'play', 'meeting'], ST_PRIV = ['private', 'duet', 'virtual'];
-  var stSel = '', stTimer = null, stTicks = 0;
+  var ST_PRIV = ['private', 'duet', 'virtual'];
+  var stSel = '', stTimer = null, stTicks = 0, stPlaced = '';
+  /** Management (Arketa Admin, Manager or Lead Instructor) gets the full team list, open. The server sets this flag from the person's Arketa role; anyone else gets shifts only. */
+  function stManager() { return !!(state.me && state.me.manager === true); }
+  function stDayTitle(ds) { try { return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ds + 'T12:00:00Z')); } catch (e) { return ds; } }
+  /** One row per person: shifts from the shift calendar, then what they teach from Arketa. Scheduled times only, never presence. */
+  function stTeam(day, S, shifts, now, isToday, full) {
+    var people = {}, add = function (who, blk) { who = String(who || '').trim(); if (!who) return; (people[who] = people[who] || []).push(blk); };
+    shifts.forEach(function (x) { add(x.who, { a: stMin(x.start), b: stMin(x.end), what: x.remote ? 'Remote' : 'Shift', kind: x.remote ? 'remote' : 'shift' }); });
+    if (full) {
+      (day.practice || []).forEach(function (x) { if (x && x.who && x.start && x.end) add(x.who, { a: stMin(x.start), b: stMin(x.end), what: 'Practice (planned)', kind: 'planned' }); });
+      S.forEach(function (s) {
+        if (!s.instructor) return;
+        var what = ({ private: 'Private', duet: 'Duet', virtual: 'Virtual private', meeting: 'Apprentice meeting' })[s.kind] || String(s.name || 'Class');
+        add(s.instructor, { a: s.a, b: s.b, what: what + (s.sub ? ' (sub)' : ''), kind: s.kind === 'virtual' ? 'virtual' : 'teach' });
+      });
+    }
+    var rows = Object.keys(people).map(function (who) {
+      var bl = people[who].sort(function (x, y) { return x.a - y.a || x.b - y.b; }), out = [], cur = null;
+      bl.forEach(function (x) {
+        // Back-to-back teaching (10 minutes or less apart) reads as one block; real gaps stay split. Shifts, remote, planned and virtual stay their own blocks.
+        if (cur && x.kind === 'teach' && cur.kind === 'teach' && x.a - cur.b <= 10) { cur.b = Math.max(cur.b, x.b); cur.what.push(x.what); return; }
+        cur = { a: x.a, b: x.b, what: [x.what], kind: x.kind }; out.push(cur);
+      });
+      return { who: who, first: out[0].a, blocks: out };
+    }).sort(function (x, y) { return x.first - y.first || (x.who < y.who ? -1 : 1); });
+    if (!full && !rows.length) return null;
+    var box = full ? stEl('details', 'st-team') : stEl('section', 'st-team st-team-compact');
+    if (full) box.open = true;
+    var h = stEl(full ? 'summary' : 'div', 'st-team-h');
+    h.appendChild(stEl('h3', '', full ? (isToday ? 'Today\u2019s Team' : stDayTitle(day.date).split(',')[0] + '\u2019s Team') : 'On shift'));
+    if (full) h.appendChild(stEl('span', 'st-team-n', rows.length ? String(rows.length) : ''));
+    box.appendChild(h);
+    if (full && !rows.length) box.appendChild(stEl('p', 'st-team-none', 'Nobody is scheduled this day.'));
+    rows.forEach(function (r) {
+      var row = stEl('div', 'st-team-row');
+      row.appendChild(stEl('span', 'st-team-who', r.who));
+      var bl = stEl('span', 'st-team-bl');
+      r.blocks.forEach(function (x) {
+        var c = stEl('span', 'st-blk st-blk-' + x.kind + (now >= 0 && x.a <= now && now < x.b ? ' st-blk-now' : now >= 0 && x.b <= now ? ' st-blk-past' : ''));
+        c.appendChild(stEl('b', '', stFmt(x.a) + '\u2013' + stFmt(x.b)));
+        c.appendChild(document.createTextNode(' ' + x.what.join(', ')));
+        bl.appendChild(c);
+      });
+      row.appendChild(bl);
+      box.appendChild(row);
+    });
+    return box;
+  }
   function loadToday(quiet) {
     if (!quiet) state.tError = '';
-    api('today').then(function (res) {
-      if (res && res.ok && res.week && Array.isArray(res.week.days)) { state.today = res.week; state.tError = ''; }
+    state.tLoadedAt = Date.now();
+    return api('today').then(function (res) {
+      var ok = !!(res && res.ok && res.week && Array.isArray(res.week.days));
+      if (ok) { state.today = res.week; state.tError = ''; }
       else if (!quiet || !state.today) state.tError = (res && res.message) || 'The schedule didn\'t load. Try again.';
       tRedraw();
-    }).catch(function () { if (!quiet || !state.today) state.tError = 'The schedule didn\'t load. Check your connection and try again.'; tRedraw(); });
+      return ok;
+    }).catch(function () { if (!quiet || !state.today) state.tError = 'The schedule didn\'t load. Check your connection and try again.'; tRedraw(); return false; });
   }
-  function tRedraw() { if (state.view !== 'today') return; if (document.getElementById('st-root') && state.today) drawToday(); else { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function tRedraw() { if (state.view === 'tab' && state.tab === 'home') { var y0 = window.scrollY; render(); window.scrollTo(0, y0); return; } if (state.view !== 'today') return; if (document.getElementById('st-root') && state.today) drawToday(); else { var y = window.scrollY; render(); window.scrollTo(0, y); } }
   function openToday() {
-    state.view = 'today'; state.tab = 'resources'; state.flow = null;
+    state.view = 'today'; state.tab = 'studio'; state.flow = null;
     if (location.hash !== '#/today') pushRoute('#/today');
     loadToday(!!state.today);
     render('fade');
@@ -830,12 +980,14 @@
   }
   function stKind(k) { return ({ group: 'g', apparatus: 'a', play: 'a', private: 'p', duet: 'd', virtual: 'v', meeting: 'm' })[k] || 'g'; }
   function stEl(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-  var ST_KEY = [['g', 'Group class'], ['a', 'Apparatus and Pilates + Play'], ['p', 'Private'], ['d', 'Duet'], ['v', 'Virtual private'], ['m', 'Apprentice meeting']];
 
   /** Fills the schedule screen. Built with DOM calls, so nothing from the schedule file is ever read as HTML. */
   // Studio Today freshness. The schedule file is written at these times, in minutes after midnight studio time.
   // Change ST_RUNS whenever the schedule feed's timing changes (see team-server docs/feeds/studio-today.md).
-  var ST_RUNS = [600, 780, 960, 1140], ST_GRACE = 60;
+  // Since the switch to the 15-minute Arketa sync (2026-12-21): a file at least every hour, day and night. So the check is hourly:
+  // a warning shows once the newest file is about 90 minutes to 2.5 hours old.
+  var ST_RUNS = [], ST_GRACE = 60;
+  for (var stH = 0; stH < 24; stH++) ST_RUNS.push(stH * 60);
   function etNow(d) {
     var o = {};
     new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: false })
@@ -864,6 +1016,7 @@
     days.forEach(function (d, j) { if (d.date === stSel) i = j; });
     if (i < 0) days.forEach(function (d, j) { if (d.date === today) i = j; });
     if (i < 0) i = 0;
+    var oldBox = root.querySelector('.st-scroll'), keepTop = oldBox ? oldBox.scrollTop : -1;
     root.textContent = '';
     if (!days.length) { root.appendChild(stEl('p', 'st-none', 'No schedule yet. Try again in a few minutes.')); return; }
     var day = days[i];
@@ -885,28 +1038,26 @@
       tabs.appendChild(b);
     });
     root.appendChild(tabs);
-    var head = stEl('h2', 'st-day', day.label), hol = stHoliday(day.date);
+    var head = stEl('h2', 'st-day', stDayTitle(day.date)), hol = stHoliday(day.date);
     if (hol) head.appendChild(stEl('span', 'st-hol', hol));
     root.appendChild(head);
 
     var S = (day.sessions || []).map(function (s, n) { var o = {}; for (var k in s) o[k] = s[k]; o.id = n; o.a = stMin(s.start); o.b = o.a + s.dur; return o; });
     var shifts = (day.shifts || []).filter(function (x) { return x && x.who && x.start && x.end; });
     if (!S.length) {
-      if (shifts.length) root.appendChild(stEl('p', 'st-shift', shifts.map(function (x) { return x.who + ' in ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. ')));
-      root.appendChild(stEl('p', 'st-none', 'No classes this day. The studio is empty.'));
+      var t0 = stTeam(day, S, shifts, day.date === today ? stNow() : -1, day.date === today, stManager());
+      if (t0) root.appendChild(t0);
+      root.appendChild(stEl('p', 'st-none', 'No classes or privates booked this day.'));
       return;
     }
-    var isPriv = function (s) { return ST_PRIV.indexOf(s.kind) !== -1; }, isDown = function (s) { return ST_DOWN.indexOf(s.kind) !== -1; };
-    var down = S.filter(isDown);
-    S.forEach(function (s) {
-      if (s.kind === 'group') s.room = 'g';
-      else if (isDown(s)) s.room = 'p';
-      else s.room = down.some(function (d) { return d.a < s.b && s.a < d.b; }) ? 'g' : 'p';
-    });
-    S.forEach(function (s) {
-      var next = S.filter(function (o) { return o.a >= s.b && o.a - s.b <= 15; }).map(function (o) { return o.a; });
-      s.x = next.length ? Math.min.apply(null, next) : s.b;
-    });
+    var isPriv = function (s) { return ST_PRIV.indexOf(s.kind) !== -1; };
+    // Rooms come only from Arketa's room assignment (the server turns the room id into group or private). A virtual session
+    // with no room uses neither studio. A session in the studio with no known room is listed as a warning, and neither studio
+    // is shown as free while it runs. Blocks run to their real end time.
+    S.forEach(function (s) { s.col = s.room === 'group' ? 'g' : s.room === 'private' ? 'p' : ''; s.x = s.b; });
+    var offSite = S.filter(function (s) { return !s.col && s.kind === 'virtual'; });
+    var unknown = S.filter(function (s) { return !s.col && s.kind !== 'virtual'; });
+    var onGrid = S.filter(function (s) { return !!s.col || s.kind !== 'virtual'; });
     var now = day.date === today ? stNow() : -1;
     var meets = S.filter(function (s) { return s.kind === 'meeting'; }).length;
     var classes = S.filter(function (s) { return !isPriv(s) && s.kind !== 'meeting'; }).length;
@@ -915,93 +1066,104 @@
     root.appendChild(stEl('p', 'st-sum', [classes ? classes + (classes === 1 ? ' class' : ' classes') : '', privs ? privs + (privs === 1 ? ' private' : ' privates') : '',
       meets ? (meets === 1 ? 'apprentice meeting' : meets + ' apprentice meetings') : ''].filter(Boolean).join(', ') + '. ' +
       (last.kind === 'meeting' ? 'Apprentice meeting' : 'Last ' + (isPriv(last) ? 'private' : 'class')) + (now >= last.b ? ' ended at ' : ' ends at ') + stFmt(last.b) + 'm'));
-    if (shifts.length) root.appendChild(stEl('p', 'st-shift', shifts.map(function (x) { return x.who + ' in ' + stFmt(stMin(x.start)) + ' to ' + stFmt(stMin(x.end)); }).join('. ')));
+    var team = stTeam(day, S, shifts, now, day.date === today, stManager());
+    if (team) root.appendChild(team);
+    var when = function (s) { return stFmt(s.a) + '\u2013' + stFmt(s.b) + ' ' + (isPriv(s) ? (s.kind === 'duet' ? 'Duet' : s.kind === 'virtual' ? 'Virtual private' : 'Private') : String(s.name || '')) + (s.instructor ? ', ' + s.instructor : ''); };
+    if (unknown.length) {
+      var warn = stEl('div', 'st-roomwarn');
+      warn.appendChild(stEl('p', 'st-roomwarn-h', 'Room not set in Arketa'));
+      unknown.forEach(function (s) { warn.appendChild(stEl('p', 'st-roomwarn-i', when(s))); });
+      warn.appendChild(stEl('p', 'st-roomwarn-f', 'Neither studio is shown as free then.'));
+      root.appendChild(warn);
+    }
+    if (!onGrid.length) {
+      root.appendChild(stEl('p', 'st-offsite', 'Virtual, no studio used: ' + offSite.map(when).join('; ')));
+      return;
+    }
 
     var pts = [];
-    S.forEach(function (s) { [s.a, s.x].forEach(function (v) { if (pts.indexOf(v) === -1) pts.push(v); }); });
+    onGrid.forEach(function (s) { [s.a, s.x].forEach(function (v) { if (pts.indexOf(v) === -1) pts.push(v); }); });
     pts.sort(function (x, y) { return x - y; });
     var end = pts[pts.length - 1], slices = [{ label: 'until ' + stFmt(pts[0]), a: 0, b: pts[0] }];
     for (var n = 0; n < pts.length - 1; n++) slices.push({ label: stFmt(pts[n]), a: pts[n], b: pts[n + 1] });
     slices.push({ label: stFmt(end) + ' on', a: end, b: 1440 });
-    slices.forEach(function (sl) { sl.act = S.filter(function (s) { return s.a <= sl.a && sl.a < s.x; }); });
+    slices.forEach(function (sl) { sl.act = onGrid.filter(function (s) { return s.a <= sl.a && sl.a < s.x; }); });
 
-    if (now >= 0) {
-      var st = stEl('div', 'st-status');
-      var line = function (room, label) {
-        var R = S.filter(function (s) { return s.room === room; }), act = R.filter(function (s) { return s.a <= now && now < s.x; });
-        var d = stEl('div'); d.appendChild(stEl('b', '', label + ': '));
-        if (act.length) {
-          var cur = Math.max.apply(null, act.map(function (s) { return s.x; })), real = Math.max.apply(null, act.map(function (s) { return s.b; })), go = true;
-          while (go) { go = false; R.forEach(function (o) { if (o.a <= cur && o.x > cur) { cur = o.x; real = Math.max(real, o.b); go = true; } }); }
-          if (real > now) { d.appendChild(stEl('span', '', 'in use until ' + stFmt(real))); return d; }
-        }
-        var nx = R.filter(function (s) { return s.a > now; }).map(function (s) { return s.a; });
-        d.appendChild(stEl('span', '', nx.length ? 'free until ' + stFmt(Math.min.apply(null, nx)) : 'free for the rest of the day'));
-        return d;
-      };
-      st.appendChild(stEl('div', 'st-sn', 'Right now'));
-      var lg = line('g', 'Group studio'), lp = line('p', 'Private studio');
-      if (lg.lastChild.textContent === lp.lastChild.textContent) { var both = stEl('div'); both.appendChild(stEl('b', '', 'Both studios: ')); both.appendChild(stEl('span', '', lg.lastChild.textContent)); st.appendChild(both); }
-      else { st.appendChild(lg); st.appendChild(lp); }
-      root.appendChild(st);
-    }
-
-    var grid = stEl('div', 'st-grid');
+    var span = 6, grid = stEl('div', 'st-grid');
     var place = function (node, col, span, row, rows) { node.style.gridColumn = col + ' / span ' + span; node.style.gridRow = row + ' / span ' + rows; grid.appendChild(node); };
-    place(stEl('div'), 1, 1, 1, 1);
-    place(stEl('div', 'st-head', 'Group studio'), 2, 6, 1, 1);
-    place(stEl('div', 'st-head', 'Private studio'), 8, 6, 1, 1);
+    var cols = [['g', 2, 'Group studio'], ['p', 2 + span, 'Private studio']];
+    place(stEl('div', 'st-head'), 1, 1, 1, 1);
+    cols.forEach(function (c) { place(stEl('div', 'st-head', c[2]), c[1], span, 1, 1); });
     slices.forEach(function (sl, n) {
       var t = stEl('div', 'st-tm'), cur = now >= 0 && sl.a <= now && now < sl.b, open = sl.a === 0 || sl.b === 1440;
-      var starts = S.some(function (s) { return s.a === sl.a; });
-      t.appendChild(stEl('span', '', cur && (open || !starts) ? stFmt(now) : (sl.a === 0 || starts ? sl.label : '')));
+      var starts = onGrid.some(function (s) { return s.a === sl.a; }), ends = !starts && sl.a > 0 && onGrid.some(function (s) { return s.b === sl.a; });
+      if (ends && !cur) t.classList.add('st-tm-end');
+      t.appendChild(stEl('span', '', cur && (open || !starts) ? stFmt(now) : (sl.a === 0 || starts || ends ? sl.label : '')));
       if (now >= 0 && sl.b <= now) t.classList.add('st-past');
       if (cur) { t.classList.add('st-now'); t.appendChild(stEl('span', 'st-pill', 'Now')); var nl = stEl('div', 'st-nowline'); nl.appendChild(stEl('i')); place(nl, 1, 13, n + 2, 1); }
-      if (sl.act.some(function (s) { return s.room === 'g' && s.kind === 'group'; }) && sl.act.some(function (s) { return s.room === 'p' && s.kind === 'apparatus'; })) t.appendChild(stEl('span', 'st-full', 'Both in use'));
       place(t, 1, 1, n + 2, 1);
     });
-    [['g', 2], ['p', 8]].forEach(function (rc) {
+    cols.forEach(function (rc) {
       var room = rc[0], col0 = rc[1];
-      var R = S.filter(function (s) { return s.room === room; }).sort(function (x, y) { return x.a - y.a; }), laneEnd = [];
+      var R = S.filter(function (s) { return s.col === room; }).sort(function (x, y) { return x.a - y.a; }), laneEnd = [];
       R.forEach(function (s) {
         var l = -1;
         laneEnd.forEach(function (e, n) { if (l < 0 && e <= s.a) l = n; });
         if (l < 0) { l = laneEnd.length; laneEnd.push(0); }
         laneEnd[l] = s.x; s.lane = l;
       });
-      var lanes = Math.min(3, Math.max(1, laneEnd.length)), w = 6 / lanes;
+      var lanes = Math.min(3, Math.max(1, laneEnd.length)), w = span / lanes;
       R.forEach(function (s) {
         var first = -1;
         slices.forEach(function (sl, n) { if (first < 0 && sl.a === s.a) first = n; });
         var rows = slices.filter(function (sl) { return s.a <= sl.a && sl.a < s.x; }).length;
         var alone = !R.some(function (o) { return o !== s && o.a < s.x && s.a < o.x; });
         var c = stEl('div', 'st-cell st-' + stKind(s.kind));
-        c.appendChild(stEl('p', 'st-t1', stFmt(s.a) + ' ' + String(s.name || '').toUpperCase()));
+        c.appendChild(stEl('p', 'st-t1', String(s.name || '') + (s.kind === 'virtual' && !/virtual/i.test(String(s.name || '')) ? ' (virtual)' : '')));
         var sub = s.instructor || 'No instructor';
-        if (isPriv(s)) { if (s.client) sub += ' with ' + s.client; }
+        if (isPriv(s)) { if (s.client && !(state.me.apprentice && state.me.role !== 'admin')) sub += ' with ' + s.client; }
         else if (s.cap) sub += ', ' + s.booked + '/' + s.cap + (s.wait ? ' +' + s.wait : '');
         c.appendChild(stEl('p', 'st-t2', sub));
         if (!isPriv(s) && s.cap && s.booked === 0) c.appendChild(stEl('span', 'st-zero', '0 booked'));
-        if (now >= 0 && s.x <= now) c.classList.add('st-past');
-        if (alone) place(c, col0, 6, first + 2, rows); else place(c, col0 + Math.min(s.lane, lanes - 1) * w, w, first + 2, rows);
+        if (now >= 0 && s.b <= now) c.classList.add('st-past');
+        c.setAttribute('aria-label', stFmt(s.a) + ' to ' + stFmt(s.b) + ', ' + c.textContent);
+        if (alone) place(c, col0, span, first + 2, rows); else place(c, col0 + Math.min(s.lane, lanes - 1) * w, w, first + 2, rows);
       });
+      // Each stretch with nothing in this room is Free, unless a session with no known room is running: then it says so.
+      var roomState = function (sl) { return sl.act.some(function (s) { return s.col === room; }) ? 'busy' : sl.act.some(function (s) { return !s.col; }) ? 'unk' : 'free'; };
       var n = 0;
       while (n < slices.length) {
-        if (slices[n].act.some(function (s) { return s.room === room; })) { n++; continue; }
+        var st = roomState(slices[n]);
+        if (st === 'busy') { n++; continue; }
         var j = n;
-        while (j + 1 < slices.length && !slices[j + 1].act.some(function (s) { return s.room === room; })) j++;
-        var b = slices[j].b;
-        var free = stEl('div', 'st-cell st-free', slices[n].a === 0 ? (b >= 1440 ? 'Free all day' : 'Free until ' + stFmt(b)) : b >= 1440 ? 'Free from ' + stFmt(slices[n].a) : 'Free ' + stFmt(slices[n].a) + ' to ' + stFmt(b));
-        if (now >= 0 && b <= now) free.classList.add('st-past');
-        place(free, col0, 6, n + 2, j - n + 1);
+        while (j + 1 < slices.length && roomState(slices[j + 1]) === st) j++;
+        var a0 = slices[n].a, b = slices[j].b, cell;
+        if (st === 'unk') cell = stEl('div', 'st-cell st-free st-unk', 'Room not set ' + stFmt(a0) + ' to ' + stFmt(b));
+        else {
+          // Short turnovers (15 minutes or less between sessions) stay blank rather than claiming the room is free.
+          if (a0 > 0 && b < 1440 && b - a0 <= 15) { n = j + 1; continue; }
+          cell = stEl('div', 'st-cell st-free', a0 === 0 ? (b >= 1440 ? 'Free all day' : 'Free until ' + stFmt(b)) : b >= 1440 ? 'Free from ' + stFmt(a0) : 'Free ' + stFmt(a0) + ' to ' + stFmt(b));
+        }
+        if (now >= 0 && b <= now) cell.classList.add('st-past');
+        place(cell, col0, span, n + 2, j - n + 1);
         n = j + 1;
       }
     });
-    root.appendChild(grid);
-    var used = {}, key = stEl('div', 'st-key');
-    S.forEach(function (s) { used[stKind(s.kind)] = true; });
-    ST_KEY.forEach(function (k) { if (!used[k[0]]) return; var d = stEl('div'); d.appendChild(stEl('span', 'st-sw st-' + k[0])); d.appendChild(document.createTextNode(k[1])); key.appendChild(d); });
-    root.appendChild(key);
+    var box = stEl('div', 'st-scroll'), back = stEl('button', 'st-back', 'Back to now');
+    box.appendChild(grid);
+    root.appendChild(box);
+    if (offSite.length) root.appendChild(stEl('p', 'st-offsite', 'Virtual, no studio used: ' + offSite.map(when).join('; ')));
+    if (now >= 0) {
+      back.type = 'button'; back.hidden = true;
+      var nowEl = grid.querySelector('.st-nowline');
+      var toNow = function (smooth) { if (!nowEl) return; var top = Math.max(0, nowEl.offsetTop - 70); if (smooth && box.scrollTo) box.scrollTo({ top: top, behavior: 'smooth' }); else box.scrollTop = top; };
+      var check = function () { if (!nowEl) return; var y = nowEl.offsetTop - box.scrollTop; back.hidden = y > 40 && y < box.clientHeight - 20; };
+      back.addEventListener('click', function () { toNow(true); });
+      box.addEventListener('scroll', check, { passive: true });
+      root.appendChild(back);
+      if (keepTop >= 0 && stPlaced === day.date) box.scrollTop = keepTop; else { toNow(false); stPlaced = day.date; }
+      check();
+    }
   }
 
   /* ---------- Rendering and navigation ---------- */
@@ -1016,6 +1178,12 @@
       html = renderCompose();
     } else if (state.view === 'readers') {
       html = renderReaders();
+    } else if ((state.view === 'reply' || state.view === 'replies') && !byId(state.postId)) {
+      state.view = 'tab'; return render();
+    } else if (state.view === 'reply') {
+      html = renderReply();
+    } else if (state.view === 'replies') {
+      html = renderReplies();
     } else if (state.view === 'done') {
       html = renderDone();
     } else if (state.view === 'coteach') {
@@ -1044,14 +1212,15 @@
     if (anim) { veil.classList.remove('go'); void veil.offsetWidth; veil.classList.add('go'); }
     var held = document.querySelector('#markread[data-hold]');
     if (held) setTimeout(function () { held.disabled = false; held.classList.remove('holding'); }, 3000);
-    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers';
+    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies';
     if (state.view === 'post') loadPhoto(state.postId);
     if (!tabbar.hidden) renderTabbar();
   }
 
   function renderTabbar() {
-    var tabs = [['home', 'Home'], ['bulletins', 'Bulletins'], ['resources', 'Resources'], ['contact', 'Contact']];
-    tabs.push(['team', 'Settings']);
+    var tabs = [['home', 'Home']];
+    if (todayRes()) tabs.push(['studio', 'Studio']);
+    tabs.push(['bulletins', 'Bulletins'], ['resources', 'Resources'], ['contact', 'Contact']);
     var n = unreadQueue().length;
     tabbar.innerHTML = '<div class="tabbar-in">' + tabs.map(function (t) {
       var on = state.tab === t[0];
@@ -1071,6 +1240,7 @@
   }
 
   function goTab(tab, push) {
+    if (tab === 'studio') return openToday();
     state.view = 'tab'; state.tab = tab; state.flow = null;
     if (tab === 'team') { state.team = null; state.setTab = 'me'; }
     if (push !== false) pushRoute('#/' + tab); else replaceRoute('#/' + tab);
@@ -1208,6 +1378,291 @@
     });
   }
 
+  /* ---------- Replies to a bulletin ---------- */
+
+  // Only on posts where the poster turned on "Ask for replies". What someone sends is private: they see their own, and the
+  // poster and studio managers see them all. The server decides that; these screens only show what it sends back.
+  var RP_MAX = 6, RP_VIDEO_MAX = 100 * 1024 * 1024, rpDraft = {}, rpBlobs = {}, rpSeq = 0;
+  function rpFor(id) { return rpDraft[id] || (rpDraft[id] = { note: '', noteOpen: false, files: [], sending: false, line: '', error: '' }); }
+  function rpFirst(p) { return String(p.author || '').split(' ')[0] || 'the studio'; }
+  function rpWho(p) { return (p.mine ? 'you' : rpFirst(p)) + ' and studio managers'; }
+  /** A post that asks for something to share says so, in one quiet line. There is no box to tick (owner, 2026-12-21). */
+  function rpShares(p) { return /\binstagram\b|\bsocial( media|s)?\b/i.test(p.title + '\n' + p.body); }
+
+  /** What sits at the end of a post: Reply, or Reply sent, and the replies for whoever may see them. */
+  function replyLinks(p, unread) {
+    if (p.status) return '';
+    var out = '';
+    if (p.myReplies && !p.mine) out += '<button class="link-row rp-sent" data-reply="' + esc(p.id) + '">' + icon('check') + '<span>Reply sent</span>' + icon('chevron-right') + '</button>';
+    else if (p.ask && !p.mine) out += '<div class="rp-ask"><button class="btn ' + (unread ? 'btn-outline' : 'btn-primary') + '" data-reply="' + esc(p.id) + '">Reply to ' + esc(rpFirst(p)) + '</button>' +
+      (p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') + '</div>';
+    if (p.replies !== undefined && (p.ask || p.replies)) out += '<button class="link-row" data-replies="' + esc(p.id) + '"><span>' + (p.replies ? p.replies + (p.replies === 1 ? ' reply' : ' replies') : 'No replies yet') + '</span>' + icon('chevron-right') + '</button>';
+    return out ? '<div class="links">' + out + '</div>' : '';
+  }
+
+  function rpOpen(view, id) {
+    state.view = view; state.postId = id;
+    pushRoute('#/' + view + '/' + id);
+    rpLoad(id, view === 'reply');
+    render('fade'); window.scrollTo(0, 0);
+  }
+  function rpOn(id) { return (state.view === 'reply' || state.view === 'replies') && state.postId === id; }
+  function rpRedraw(id) { if (rpOn(id)) { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function rpLoad(id, mine) {
+    state.replies = null;
+    var want = state.replies = { postId: id, mine: mine, list: null, error: '' };
+    api('replies', { postId: id, mine: mine }, 45000).then(function (res) {
+      if (res && res.ok) want.list = res.replies; else want.error = (res && res.message) || 'The replies didn\'t load.';
+    }).catch(function () { want.error = 'The replies didn\'t load. Check your connection.'; }).then(function () { if (state.replies === want) rpRedraw(id); });
+  }
+
+  function rpBar() {
+    return '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">Back</button></div></div></div>';
+  }
+  function rpTop(head, p) {
+    return '<div class="screen post-screen rp-screen"><p class="rp-over">' + esc(p.title) + '</p><h1 class="post-title">' + esc(head) + '</h1>';
+  }
+  function rpList(manage) {
+    var r = state.replies;
+    if (!r || (!r.list && !r.error)) return '<div class="sk" style="height:120px;border-radius:10px;margin-top:28px"></div>';
+    if (r.error) return '<div class="empty"><div class="calm-title">' + esc(r.error) + '</div><button class="btn btn-outline sm" data-rp-reload="1">Try again</button></div>';
+    return r.list.map(function (x) {
+      return '<article class="rp-item"><div class="rp-head">' + (manage ? '<h2 class="rp-name">' + esc(x.name) + '</h2>' : '') + '<span class="rp-when">' + esc(dayKey(asDate(x.at)) === dayKey(new Date()) ? 'Today' : fmt(x.at, { month: 'short', day: 'numeric' })) + '</span>' +
+        '<button class="rp-remove" data-rp-remove="' + esc(x.id) + '"' + (manage && !x.mine ? ' aria-label="Remove the reply from ' + esc(x.name) + '"' : '') + '>Remove</button></div>' +
+        (x.files.length ? '<div class="rp-grid' + (x.files.length === 1 ? ' one' : '') + '">' + x.files.map(function (f, i) {
+          var video = /^video/.test(f.mime);
+          return '<button class="rp-tile" data-rp-view="' + esc(f.id) + '" aria-label="Open ' + (video ? 'video ' : 'photo ') + (i + 1) + (manage ? ' from ' + esc(x.name) : '') + '">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="">' : '') + (video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') + '</button>';
+        }).join('') + '</div>' : '') +
+        (x.note ? '<p class="rp-note">' + esc(x.note) + '</p>' : '') + '</article>';
+    }).join('');
+  }
+
+  function renderReplies() {
+    var p = byId(state.postId), r = state.replies, none = r && r.list && !r.list.length;
+    return rpTop(none ? 'No replies yet' : r && r.list ? r.list.length + (r.list.length === 1 ? ' reply' : ' replies') : 'Replies', p) +
+      '<p class="rp-quiet">Visible to ' + esc(rpWho(p)) + '</p>' + (none ? '' : rpList(true)) + '</div>' + rpBar();
+  }
+
+  /** Photos first. The note is one line that opens when it is wanted. */
+  function rpForm(p) {
+    var d = rpFor(p.id), off = d.sending ? ' disabled' : '', n = d.files.length, again = !!p.myReplies;
+    var tiles = d.files.map(function (f, i) {
+      return '<div class="rp-tile">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="' + (f.video ? 'Video ' : 'Photo ') + (i + 1) + '">' : '') + (f.video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') +
+        (d.sending ? '' : '<button class="photo-x" data-rp-drop="' + f.n + '" aria-label="Take out ' + (f.video ? 'video ' : 'photo ') + (i + 1) + '">' + icon('x') + '</button>') + '</div>';
+    }).join('');
+    return '<div class="rp-form">' +
+      (n ? '<div class="rp-grid">' + tiles + '</div><div class="rp-count"><span>' + n + ' of ' + RP_MAX + ' added</span>' + (n < RP_MAX && !d.sending ? '<button data-rp-add="1">+ Add more</button>' : '') + '</div>'
+        : '<button class="rp-pick" data-rp-add="1"' + off + '>' + icon('plus') + '<span>Add photos or videos</span><small>Up to 100 MB per video</small></button>') +
+      '<input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
+      (d.noteOpen ? '<label class="rp-hid" for="rp-note">Note</label><textarea class="input rp-text" id="rp-note" rows="3" maxlength="1000" placeholder="Your note"' + off + '>' + esc(d.note) + '</textarea>'
+        : '<button class="rp-line-btn" data-rp-note="1"' + off + '>Add a note <span>(optional)</span></button>') +
+      '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p>' +
+      (again && !n && !d.noteOpen ? '' : '<button class="btn btn-primary" data-rp-send="1"' + off + '>' + (d.sending ? 'Sending' : 'Send reply') + '</button>') +
+      '<p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
+      '<p class="rp-quiet">Visible to ' + esc(rpWho(p)) + '.' + (rpShares(p) ? '<br>Photos may be shared on Instagram.' : '') + '</p></div>';
+  }
+  function renderReply() {
+    var p = byId(state.postId);
+    if (!p.myReplies) return rpTop('Reply to ' + rpFirst(p), p) + (p.ask ? rpForm(p) : '') + '</div>' + rpBar();
+    return rpTop('Your reply', p) + rpList(false) + (p.ask ? '<h2 class="rp-more">Send another</h2>' + rpForm(p) : '') + '</div>' + rpBar();
+  }
+
+  /* Getting files ready. Photos are redrawn as a JPEG big enough for Instagram, which also drops where they were taken. */
+  function rpDraw(src, w, h, side, q) {
+    var k = Math.min(1, side / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    return { c: c, url: function () { return c.toDataURL('image/jpeg', q); } };
+  }
+  function rpPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        try {
+          var big = rpDraw(img, img.naturalWidth, img.naturalHeight, 2160, 0.88), thumb = rpDraw(img, img.naturalWidth, img.naturalHeight, 360, 0.7).url();
+          big.c.toBlob(function (b) { URL.revokeObjectURL(url); if (b) resolve({ blob: b, mime: 'image/jpeg', w: big.c.width, h: big.c.height, thumb: thumb }); else reject(new Error('blank')); }, 'image/jpeg', 0.88);
+        } catch (err) { URL.revokeObjectURL(url); reject(err); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
+      img.src = url;
+    });
+  }
+  /** A video goes as it is. The still is a nicety: if the phone won't give one, it goes without. */
+  function rpVideo(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file), v = document.createElement('video'), over = false;
+      var mime = /^video\/(mp4|quicktime|webm)$/.test(file.type) ? file.type : /\.mov$/i.test(file.name) ? 'video/quicktime' : /\.webm$/i.test(file.name) ? 'video/webm' : 'video/mp4';
+      function done(thumb) { if (over) return; over = true; clearTimeout(t); resolve({ blob: file, mime: mime, w: v.videoWidth || 0, h: v.videoHeight || 0, thumb: thumb || '', video: true }); v.removeAttribute('src'); URL.revokeObjectURL(url); }
+      var t = setTimeout(done, 5000);
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.onloadeddata = function () { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { done(); } };
+      v.onseeked = function () { try { done(rpDraw(v, v.videoWidth, v.videoHeight, 360, 0.7).url()); } catch (e) { done(); } };
+      v.onerror = function () { done(); };
+      v.src = url;
+    });
+  }
+  function rpAdd(id, picked) {
+    var d = rpFor(id), room = RP_MAX - d.files.length, list = picked.slice(0, room), bad = '';
+    if (picked.length > room) bad = 'You can send up to ' + RP_MAX + ' at a time.';
+    d.error = ''; d.line = 'Getting ' + (list.length === 1 ? 'it' : 'them') + ' ready\u2026'; rpRedraw(id);
+    list.reduce(function (chain, file) {
+      return chain.then(function () {
+        var video = /^video\//.test(file.type) || /\.(mov|mp4|m4v|webm)$/i.test(file.name);
+        if (video && file.size > RP_VIDEO_MAX) { bad = 'That video is ' + Math.round(file.size / 1048576) + ' MB, over the 100 MB limit. Trim it shorter in Photos and try again.'; return; }
+        return (video ? rpVideo(file) : rpPhoto(file)).then(function (f) { f.n = ++rpSeq; d.files.push(f); }, function () { bad = 'One of those isn\'t a photo this phone can open. Try a different one.'; });
+      });
+    }, Promise.resolve()).then(function () { d.line = ''; d.error = bad; rpRedraw(id); });
+  }
+
+  /* Sending. It carries on if they look at another screen, and Send again picks up where it stopped. */
+  function b64Of(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { var s = String(r.result); resolve(s.slice(s.indexOf(',') + 1)); }; r.onerror = function () { reject(r.error); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function rpStop(res) { var e = new Error('refused'); e.say = (res && res.message) || 'That didn\'t send. Try again in a moment.'; e.code = res && res.code; return e; }
+  function rpUpload(id, f, tell) {
+    var tries = 0;
+    function piece() {
+      return b64Of(f.blob.slice(f.at, f.at + f.chunk)).then(function (data) { return api('replyChunk', { fileId: f.id, start: f.at, data: data }, 180000); }).then(function (res) {
+        if (!res || !res.ok) { if (res && res.code === 'restart') f.id = ''; throw rpStop(res); }
+        tries = 0;
+        if (res.done) { f.done = true; tell(1); return; }
+        f.at = res.next; tell(f.at / f.blob.size);
+        return piece();
+      }).catch(function (err) {
+        if ((err.say && err.code !== 'error') || ++tries > 3) throw err;
+        return new Promise(function (go) { setTimeout(go, tries * 1500); }).then(piece);
+      });
+    }
+    if (f.done) { tell(1); return Promise.resolve(); }
+    if (f.id) return piece();
+    return api('replyFile', { postId: id, mime: f.mime, size: f.blob.size, w: f.w, h: f.h, thumb: f.thumb }, 60000).then(function (res) {
+      if (!res || !res.ok) throw rpStop(res);
+      f.id = res.fileId; f.chunk = res.chunk; f.at = 0;
+      return piece();
+    });
+  }
+  function rpSend(id) {
+    var d = rpFor(id), lock = null;
+    if (d.sending || d.line) return;
+    var say = function (m) { d.error = m; rpRedraw(id); };
+    if (!d.note.trim() && !d.files.length) return say('Add a photo, a video or a note first.');
+    d.sending = true; d.error = '';
+    var line = function (s) { d.line = s; var el = rpOn(id) && document.getElementById('rp-line'); if (el) el.textContent = s; };
+    d.line = d.files.length ? 'Starting\u2026' : ''; rpRedraw(id);
+    // Keeps the screen on while files go, where the phone allows it. A locked phone pauses the sending.
+    try { if (d.files.length && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (d.sending) lock = l; else l.release(); }, function () {}); } catch (e) {}
+    var all = d.files.reduce(function (n, f) { return n + f.blob.size; }, 0), before = 0;
+    d.files.reduce(function (chain, f) {
+      return chain.then(function () {
+        return rpUpload(id, f, function (part) { line('Sending ' + Math.min(99, Math.round((before + part * f.blob.size) / all * 100)) + '%. Keep the app open.'); }).then(function () { before += f.blob.size; });
+      });
+    }, Promise.resolve()).then(function () {
+      return api('replySend', { postId: id, note: d.note, fileIds: d.files.map(function (f) { return f.id; }) }, 45000);
+    }).then(function (res) {
+      if (!res || !res.ok) { if (res && res.code === 'restart') d.files.forEach(function (f) { f.id = ''; f.done = false; }); throw rpStop(res); }
+      delete rpDraft[id];
+      state.posts = res.posts || state.posts; saveLocalSnapshot();
+      // Back to the bulletin, where the button now reads "Reply sent".
+      state.replies = null;
+      if (state.view === 'reply' && state.postId === id) goBack(); else { toast('Reply sent'); if (state.view === 'post' && state.postId === id) render(); }
+    }).catch(function (err) {
+      d.sending = false; d.line = '';
+      d.error = err.say || 'That didn\'t send. Check your connection and tap Send again.';
+      if (rpOn(id)) rpRedraw(id); else toast('Your reply didn\'t send. Open the bulletin to try again.');
+    }).then(function () { if (lock) lock.release(); });
+  }
+
+  function rpRemoveSheet(rid) {
+    var x = ((state.replies || {}).list || []).filter(function (r) { return r.id === rid; })[0]; if (!x) return;
+    sheet('<h2>Remove this reply?</h2><p>' + (x.mine ? 'It\'s deleted for good.' : 'Save anything you need first.') + '</p>' +
+      '<button class="btn btn-danger" data-sheet="rpremove" data-arg="' + esc(rid) + '">Remove</button><button class="btn btn-ghost" data-sheet="close">Keep it</button>');
+  }
+  function rpRemove(rid) {
+    var r = state.replies; if (!r || r.busy) return;
+    r.busy = true;
+    api('replyRemove', { replyId: rid }, 60000).then(function (res) {
+      r.busy = false; closeSheet();
+      if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t come off. Try again.');
+      state.posts = res.posts || state.posts; saveLocalSnapshot();
+      r.list = r.list.filter(function (x) { return x.id !== rid; });
+      rpRedraw(r.postId); toast('Removed');
+    }).catch(function () { r.busy = false; closeSheet(); toast('That didn\'t come off. Check your connection and try again.'); });
+  }
+
+  /* Opening one full size. It comes in pieces, then plays or saves from the phone's memory. */
+  function rpFetch(f, tell, alive) {
+    if (rpBlobs[f.id]) return Promise.resolve(rpBlobs[f.id]);
+    var parts = [], tries = 0;
+    function next(at) {
+      if (!alive()) return Promise.reject(new Error('closed'));
+      return api('replyGet', { fileId: f.id, start: at }, 120000).then(function (res) {
+        if (!res || !res.ok) throw rpStop(res);
+        var s = atob(res.data), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        parts.push(u); tries = 0; tell(res.next / res.size);
+        if (res.next < res.size) return next(res.next);
+        var b = new Blob(parts, { type: res.mime });
+        // Videos are big, so only the last one opened is kept in memory.
+        if (f.video) Object.keys(rpBlobs).forEach(function (k) { if (/^video/.test(rpBlobs[k].type)) delete rpBlobs[k]; });
+        return (rpBlobs[f.id] = b);
+      }).catch(function (err) { if (err.say || err.message === 'closed' || ++tries > 2) throw err; return next(at); });
+    }
+    return next(0);
+  }
+  function rpView(fid) {
+    var who = '', f = null;
+    ((state.replies || {}).list || []).forEach(function (x) { x.files.forEach(function (y, i) { if (y.id === fid) { f = { id: y.id, video: /^video/.test(y.mime), mime: y.mime }; who = x.name.split(' ')[0] + '-' + (i + 1); } }); });
+    if (!f) return;
+    var v = document.createElement('div'), word = f.video ? 'video' : 'photo', url = '';
+    v.className = 'viewer rp-viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', f.video ? 'Video' : 'Photo');
+    v.innerHTML = '<button class="viewer-close" aria-label="Close ' + word + '">' + icon('x') + '</button><p class="rp-loading" role="status">Loading</p>';
+    document.body.appendChild(v); modalOn(v.querySelector('button'));
+    var gone = function () { return !document.body.contains(v); };
+    v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('.viewer-close')) { v.remove(); modalOff(); if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 1000); } });
+    var line = v.querySelector('.rp-loading');
+    rpFetch(f, function (part) { line.textContent = 'Loading ' + Math.round(part * 100) + '%'; }, function () { return !gone(); }).then(function (blob) {
+      if (gone()) return;
+      url = URL.createObjectURL(blob); line.remove();
+      var el = document.createElement(f.video ? 'video' : 'img');
+      if (f.video) { el.controls = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.onerror = function () { toast('This phone can\'t play it here. Save it to watch.'); }; } else el.alt = 'Photo from ' + who.split('-')[0];
+      el.src = url; v.appendChild(el);
+      var save = document.createElement('button'), name = who + '.' + ({ 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'video/webm': 'webm' }[f.mime] || 'mp4');
+      save.className = 'btn rp-save'; save.textContent = 'Save'; save.setAttribute('aria-label', 'Save ' + word);
+      save.addEventListener('click', function () {
+        var file = null; try { file = new File([blob], name, { type: f.mime }); } catch (e) {}
+        // On a phone this opens the share sheet, where "Save Image" or "Save Video" puts it in Photos.
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(function () {});
+        var a = document.createElement('a'); a.href = url; a.download = name; a.click();
+      });
+      v.appendChild(save);
+    }).catch(function (err) { if (!gone()) line.textContent = err.say || 'That didn\'t load. Check your connection and open it again.'; });
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target.id !== 'rp-input') return;
+    var picked = [].slice.call(e.target.files || []); e.target.value = '';
+    if (picked.length) rpAdd(state.postId, picked);
+  });
+  document.addEventListener('input', function (e) { if (e.target.id === 'rp-note') rpFor(state.postId).note = e.target.value; });
+  function replyClick(e) {
+    var t = e.target.closest('[data-reply],[data-replies],[data-rp-reload],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-note],[data-rp-drop],[data-rp-send]');
+    if (!t) return false;
+    var id = state.postId, d;
+    if (t.hasAttribute('data-reply')) rpOpen('reply', t.getAttribute('data-reply'));
+    else if (t.hasAttribute('data-replies')) rpOpen('replies', t.getAttribute('data-replies'));
+    else if (t.hasAttribute('data-rp-reload')) { rpLoad(id, state.view === 'reply'); rpRedraw(id); }
+    else if (t.hasAttribute('data-rp-view')) rpView(t.getAttribute('data-rp-view'));
+    else if (t.hasAttribute('data-rp-remove')) rpRemoveSheet(t.getAttribute('data-rp-remove'));
+    else if (t.hasAttribute('data-rp-add')) document.getElementById('rp-input').click();
+    else if (t.hasAttribute('data-rp-note')) { rpFor(id).noteOpen = true; rpRedraw(id); var ta = document.getElementById('rp-note'); if (ta) ta.focus(); }
+    else if (t.hasAttribute('data-rp-drop')) { d = rpFor(id); d.files = d.files.filter(function (f) { return String(f.n) !== t.getAttribute('data-rp-drop'); }); d.error = ''; rpRedraw(id); }
+    else rpSend(id);
+    return true;
+  }
+
   /* ---------- Writing and editing a post ---------- */
 
   var DRAFT_KEY = 'vwp.draft';
@@ -1215,7 +1670,7 @@
     return { id: '', title: '', body: '', categoryId: state.defaultCategory || (state.categories[0] || {}).id || '',
       pinned: false, needsRead: true, readBy: dayKey(new Date(Date.now() + 3 * 86400000)), audience: 'everyone', audienceIds: [], buttonText: '',
       links: [{ label: '', url: '' }, { label: '', url: '' }], eventDate: '', skipEmail: false,
-      photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
+      askReplies: false, replyBy: '', photo: null, hasPhoto: false, removePhoto: false, more: false, dirty: false, authorId: state.me.id, when: 'now', publishLocal: '', wasStatus: '' };
   }
   function saveDraft() {
     var d = state.draft;
@@ -1233,7 +1688,7 @@
       if (!p || !p.canEdit) return;
       Object.assign(d, { id: p.id, title: p.title, body: p.body, categoryId: p.categoryId, pinned: p.pinned,
         needsRead: true, readBy: p.readBy, audience: p.audience || 'everyone', audienceIds: (p.audienceIds || []).slice(),
-        buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
+        buttonText: p.buttonText, eventDate: p.eventDate, skipEmail: !!p.skipEmail, askReplies: !!p.ask, replyBy: p.replyBy || '', hasPhoto: !!p.photo, authorId: p.authorId || state.me.id });
       (p.links || []).forEach(function (l, i) { if (i < 2) d.links[i] = { label: l.label, url: l.url }; });
       d.wasStatus = p.status || '';
       if (p.status === 'scheduled') { d.when = 'later'; d.publishLocal = localInput(p.publishAt); }
@@ -1293,7 +1748,8 @@
       '<span class="switch' + (on ? ' on' : '') + '"><span></span></span></button>';
   }
   function audienceCount(d) {
-    if (d.audience === 'apprentices') return state.people.filter(function (x) { return x.apprentice; }).length;
+    // Apprentices posts also reach every manager (server: isManagement_), so the count includes them (owner, 2026-12-21).
+    if (d.audience === 'apprentices') return state.people.filter(function (x) { return x.apprentice || x.manager; }).length;
     if (d.audience === 'people') return d.audienceIds.length;
     return state.people.length;
   }
@@ -1371,8 +1827,10 @@
         '<input class="input" type="datetime-local" id="f-when" data-f="publishLocal" min="' + localInput(new Date().toISOString()) + '" value="' + esc(d.publishLocal) + '" aria-label="Date and time to post">' +
         '<p class="fine" style="margin-top:6px">Studio time (Eastern).</p></div>' : '') +
 
-      '<label class="lbl" for="f-readby">Due by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
-      '<p class="fine" style="margin-top:6px">Everyone taps Mark as read, and you can see who has.</p>' +
+      '<label class="lbl" for="f-readby">Read by</label><input class="input" type="date" id="f-readby" data-f="readBy" min="' + today + '" value="' + esc(d.readBy) + '">' +
+
+      '<div class="group">' + toggle('askReplies', d.askReplies, 'Ask for replies', 'Private to you and managers') +
+        (d.askReplies ? '<div class="rp-byrow"><label for="f-replyby">Reply by <span class="opt">optional</span></label><input class="input" type="date" id="f-replyby" data-f="replyBy" min="' + today + '" value="' + esc(d.replyBy) + '"></div>' : '') + '</div>' +
 
       '<button class="more-btn" data-more="1" aria-expanded="' + !!d.more + '">' + (d.more ? 'Fewer options' : 'More options') + icon(d.more ? 'chevron-left' : 'chevron-right') + '</button>' +
       (d.more ? '<div class="more">' +
@@ -1446,7 +1904,7 @@
     if (t.hasAttribute('data-savedraft')) return saveDraftToServer();
     if (t.hasAttribute('data-when')) { d.when = t.getAttribute('data-when'); if (d.when === 'later' && !d.publishLocal) d.publishLocal = localInput(''); d.dirty = true; saveDraft(); return rerenderCompose(); }
     if (t.hasAttribute('data-archive')) {
-      return sheet('<h2>Remove this post?</h2><p>It disappears from the app for everyone. The record stays in your Sheet.</p>' +
+      return sheet('<h2>Remove this post?</h2><p>It disappears from the app for everyone. The record stays in your Sheet.' + (byId(d.id) && byId(d.id).replies ? ' Its ' + (byId(d.id).replies === 1 ? 'reply is' : byId(d.id).replies + ' replies are') + ' removed too, with any photos and videos, so save what you need first.' : '') + '</p>' +
         '<button class="btn btn-danger" data-sheet="archive">Remove post</button><button class="btn btn-ghost" data-sheet="close">Keep it</button>');
     }
     d.dirty = true;
@@ -1487,6 +1945,7 @@
     if (what === 'post') return sendPost('');
     if (what === 'small' || what === 'real') return sendPost(what);
     if (what === 'archive') return archivePost();
+    if (what === 'rpremove') return rpRemove(arg);
   }
 
   function focusField(id) { var el = document.getElementById(id); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }
@@ -1496,8 +1955,8 @@
     if (!d.title.trim()) { toast('Add a title'); return focusField('f-title'); }
     if (!d.body.trim()) { toast('Add the post text'); return focusField('f-body'); }
     var was = byId(d.id), fresh = notOutYet(d) || !was || was.readBy !== d.readBy;
-    if (notOutYet(d) && !d.readBy) { toast('Pick a due date'); return focusField('f-readby'); }
-    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The due date has already passed. Pick a new date.'); return focusField('f-readby'); }
+    if (notOutYet(d) && !d.readBy) { toast('Pick a read by date'); return focusField('f-readby'); }
+    if (fresh && d.readBy && d.readBy < dayKey(new Date())) { toast('The read by date has already passed. Pick a new one.'); return focusField('f-readby'); }
     if (d.audience === 'people' && !d.audienceIds.length) return toast('Pick at least one person');
     for (var i = 0; i < 2; i++) {
       var l = d.links[i];
@@ -1507,13 +1966,15 @@
     var later = notOutYet(d) && d.when === 'later';
     var whenIso = later ? studioToIso(d.publishLocal) : '';
     if (later && (!whenIso || new Date(whenIso).getTime() < Date.now() + 120000)) { toast('Pick a date and time in the future'); return focusField('f-when'); }
-    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The due date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
+    if (later && d.readBy < dayKey(new Date(whenIso))) { toast('The read by date is before the post goes out. Pick a later one.'); return focusField('f-readby'); }
+    if (d.askReplies && d.replyBy && (!was || was.replyBy !== d.replyBy) && d.replyBy < dayKey(later ? new Date(whenIso) : new Date())) { toast(later ? 'The reply date is before the post goes out. Pick a later one.' : 'The reply date has already passed. Pick a new one.'); return focusField('f-replyby'); }
     var who = audienceWords(d);
     if (notOutYet(d)) {
       var lines = '<div class="sum"><span>Goes out</span><b>' + (later ? esc(whenFull(whenIso)) : 'Now') + '</b></div>' +
         '<div class="sum"><span>Category</span><b>' + esc(cat(d.categoryId).name) + '</b></div>' +
         '<div class="sum"><span>Goes to</span><b>' + esc(who) + '</b></div>' +
-        '<div class="sum"><span>Mark as read</span><b>' + (d.readBy ? 'By ' + fullDate(d.readBy) : 'Yes') + '</b></div>' +
+        '<div class="sum"><span>Read by</span><b>' + (d.readBy ? fullDate(d.readBy) : 'Any time') + '</b></div>' +
+        (d.askReplies ? '<div class="sum"><span>Replies</span><b>' + (d.replyBy ? 'By ' + fullDate(d.replyBy) : 'Yes') + '</b></div>' : '') +
         '<div class="sum"><span>Notify</span><b>' + esc(emailLine(d, later)) + '</b></div>';
       return sheet('<h2>' + (later ? 'Ready to schedule?' : 'Ready to post?') + '</h2><p class="sheet-title">' + esc(d.title.trim()) + '</p>' + lines +
         '<button class="btn btn-primary" data-sheet="post">' + (later ? 'Schedule it' : 'Post now') + '</button>' +
@@ -1563,7 +2024,7 @@
       change: change || '', removePhoto: !!d.removePhoto, photo: d.photo ? { data: d.photo.data, w: d.photo.w, h: d.photo.h } : null, thumb: d.photo ? d.photo.thumb : '',
       post: { id: d.id, status: asDraft ? 'draft' : '', publishAt: later ? studioToIso(d.publishLocal) : '', authorId: d.authorId, title: d.title, body: d.body, categoryId: d.categoryId, pinned: d.pinned, needsRead: true,
         readBy: d.readBy, audience: d.audience, audienceIds: d.audienceIds, buttonText: d.buttonText,
-        links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail }
+        links: d.links, eventDate: isPromo(d.categoryId) ? d.eventDate : '', skipEmail: d.skipEmail, askReplies: !!d.askReplies, replyBy: d.askReplies ? d.replyBy : '' }
     }, 75000).then(function (res) {
       sending = false;
       closeSheet();
@@ -1983,7 +2444,7 @@
   }
 
   function stage4Click(e) {
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rsec],[data-raud],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -2028,9 +2489,19 @@
       [].forEach.call(document.querySelectorAll('#rf-secs .chip'), function (b) { b.classList.toggle('on', b === t); });
       return true;
     }
+    if (t.hasAttribute('data-rcat')) {
+      state.resCat = t.getAttribute('data-rcat');
+      var rl = document.getElementById('res-list'); if (rl) rl.innerHTML = resourceList();
+      return true;
+    }
     if (t.hasAttribute('data-raud')) {
       state.resForm.audience = t.getAttribute('data-raud');
-      [].forEach.call(document.querySelectorAll('#rf-aud .seg-btn'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
+      [].forEach.call(document.querySelectorAll('#rf-aud .chip'), function (b) { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', String(b === t)); });
+      return true;
+    }
+    if (t.hasAttribute('data-rkind')) {
+      var k = t.getAttribute('data-rkind'); state.resForm.kind = state.resForm.kind === k ? '' : k;
+      [].forEach.call(document.querySelectorAll('#rf-kind .chip'), function (b) { var o = b.getAttribute('data-rkind') === state.resForm.kind; b.classList.toggle('on', o); b.setAttribute('aria-pressed', String(o)); });
       return true;
     }
     if (t.hasAttribute('data-readers')) { if (t.hasAttribute('data-reload')) { loadReaders(state.postId); render(); } else openReaders(t.getAttribute('data-readers')); }
@@ -2068,8 +2539,13 @@
 
   /* ---------- Resources ---------- */
 
-  var AUD_WORDS = { everyone: 'Everyone', apprentices: 'Apprentices', admins: 'Admins' };
+  // Who sees a resource. The server decides from each person's Arketa role; these are only the words for the editor.
+  var AUD_WORDS = { everyone: 'Everyone', studio: 'Studio team', instructors: 'Instructors', apprentices: 'Apprentices', leadership: 'Leadership', admins: 'Leadership' };
+  var AUD_ORDER = ['everyone', 'studio', 'instructors', 'apprentices', 'leadership'];
+  var KIND_WORDS = { video: 'Video', document: 'Document', spreadsheet: 'Spreadsheet', form: 'Form', folder: 'Folder', link: 'Link' };
+  var KIND_ICONS = { video: 'circle-play', document: 'file-text', spreadsheet: 'sheet', form: 'clipboard-list', folder: 'folder', link: 'external-link' };
   function resIcon(r) {
+    if (KIND_ICONS[r.kind]) return KIND_ICONS[r.kind];
     var u = r.url, t = (r.title + ' ' + r.section).toLowerCase();
     if (/docs\.google\.com\/forms|forms\.gle/.test(u) || /\b(form|quiz|sign up)\b/.test(t)) return 'clipboard-list';
     if (/\/spreadsheets\//.test(u)) return 'sheet';
@@ -2085,23 +2561,31 @@
   }
   function resourceList() {
     var admin = state.me.role === 'admin' && editing(), q = state.resSearch.trim().toLowerCase();
-    var list = state.resources.filter(function (r) { return (admin || r.url) && (!q || (r.title + ' ' + r.section + ' ' + (r.about || '') + ' ' + (r.words || '')).toLowerCase().indexOf(q) !== -1); });
+    // Studio Today has its own tab, so Resources leaves it out (owner, 2026-12-21). Admins in Edit mode still see the entry,
+    // because the Studio tab and the Home band depend on it: removing it would remove both.
+    var list = state.resources.filter(function (r) { return (admin || (r.url && r.screen !== 'today')) && (!q || (r.title + ' ' + r.section + ' ' + (r.about || '') + ' ' + (r.words || '')).toLowerCase().indexOf(q) !== -1); });
     if (!list.length) {
       return '<div class="empty"><div class="bubble sm">' + icon(q ? 'search' : 'layout-grid') + '</div><div class="calm-title">' + (q ? 'Nothing matches' : 'No resources yet') + '</div>' +
         '<div class="calm-sub">' + (q ? 'Try a shorter word, or ask the studio where it lives.' : 'Forms, documents, and links will show up here.') + '</div>' + (q ? '<button class="btn btn-outline sm" data-res-clear="1">Show everything</button>' : '') + '</div>';
     }
-    var html = '';
-    sections().forEach(function (sec) {
+    // Category buttons: only when there is more than one category to choose from, and not while searching (search covers every category).
+    var cats = sections().filter(function (sec) { return list.some(function (r) { return r.section === sec; }); });
+    var cur = !q && cats.indexOf(state.resCat) !== -1 ? state.resCat : '';
+    var html = !q && cats.length > 1 ? '<div class="chips res-cats" role="group" aria-label="Categories">' + [''].concat(cats).map(function (c) {
+      return '<button class="chip' + (cur === c ? ' on' : '') + '" data-rcat="' + esc(c) + '" aria-pressed="' + (cur === c) + '">' + (c ? esc(c) : 'All') + '</button>';
+    }).join('') + '</div>' : '';
+    cats.forEach(function (sec) {
+      if (cur && sec !== cur) return;
       var rows = list.filter(function (r) { return r.section === sec; });
-      if (!rows.length) return;
-      html += '<h2 class="section-label">' + esc(sec) + '</h2><div class="rows-list">' + rows.map(function (r) {
-        var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + AUD_WORDS[r.audience] + ' only</span>' : '';
+      html += '<h2 class="section-label">' + esc(sec) + ' <span class="n">' + rows.length + '</span></h2><div class="rows-list">' + rows.map(function (r) {
+        var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + (AUD_WORDS[r.audience] || 'Leadership') + ' only</span>' : '';
+        var sub = [KIND_WORDS[r.kind] || '', r.about ? esc(r.about) : ''].filter(String).join(' \u00b7 ');
         var edit = admin ? '<button class="res-edit" data-res-edit="' + esc(r.id) + '" aria-label="Edit ' + esc(r.title) + '">' + icon('pencil') + '</button>' : '';
         if (!r.url) { // only admins ever receive these
           return '<div class="res-item"><button class="res-row todo-link" data-res-edit="' + esc(r.id) + '">' + icon('link') +
             '<span class="res-text"><span class="res-title">' + esc(r.title) + '</span><span class="res-sub"><span class="pill pill-coral">Needs a link</span>Hidden from the team until it has one</span></span></button></div>';
         }
-        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (r.about ? '<span class="res-sub">' + esc(r.about) + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
+        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (sub ? '<span class="res-sub">' + sub + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
         // The server marks an entry that now opens a screen inside the app.
         if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
         return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + inner + '</a>' + edit + '</div>';
@@ -2119,7 +2603,7 @@
   function resForm(id) {
     var r = id ? state.resources.filter(function (x) { return x.id === id; })[0] : null;
     var secs = sections();
-    state.resForm = { id: id || '', section: r ? r.section : (secs[0] || ''), audience: r ? r.audience : 'everyone' };
+    state.resForm = { id: id || '', section: r ? r.section : (secs[0] || ''), audience: r ? (r.audience === 'admins' ? 'leadership' : r.audience) : 'everyone', kind: r ? r.kind || '' : '' };
     var f = state.resForm;
     sheet('<h2>' + (r ? 'Edit resource' : 'Add a resource') + '</h2>' +
       '<label class="lbl" for="rf-title" style="margin-top:6px">Name</label><input class="input" id="rf-title" maxlength="80" autocomplete="off" value="' + esc(r ? r.title : '') + '">' +
@@ -2127,9 +2611,11 @@
       '<label class="lbl" for="rf-about">What it\'s for <span class="opt">optional</span></label><input class="input" id="rf-about" maxlength="120" autocomplete="off" placeholder="One line the team sees under the name" value="' + esc(r ? r.about || '' : '') + '">' +
       '<label class="lbl" for="rf-words">Search words <span class="opt">optional</span></label><input class="input" id="rf-words" maxlength="200" autocapitalize="off" autocomplete="off" placeholder="closing, lock up, end of day" value="' + esc(r ? r.words || '' : '') + '">' +
       '<p class="fine" style="margin-top:6px">Other words people might type when looking for this. The team doesn\'t see them.</p>' +
-      '<div class="lbl">Section</div><div class="chips wrap" id="rf-secs">' + secs.map(function (x) { return '<button class="chip' + (f.section === x ? ' on' : '') + '" data-rsec="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
-      '<input class="input" id="rf-newsec" maxlength="40" autocomplete="off" placeholder="Or type a new section" style="margin-top:8px">' +
-      '<div class="lbl">Who sees it</div><div class="seg-group" id="rf-aud">' + ['everyone', 'apprentices', 'admins'].map(function (a) { return '<button class="seg-btn' + (f.audience === a ? ' on' : '') + '" data-raud="' + a + '" aria-pressed="' + (f.audience === a) + '">' + AUD_WORDS[a] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Category</div><div class="chips wrap" id="rf-secs">' + secs.map(function (x) { return '<button class="chip' + (f.section === x ? ' on' : '') + '" data-rsec="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+      '<input class="input" id="rf-newsec" maxlength="40" autocomplete="off" placeholder="Or type a new category" style="margin-top:8px">' +
+      '<div class="lbl">What it is <span class="opt">optional</span></div><div class="chips wrap" id="rf-kind">' + Object.keys(KIND_WORDS).map(function (k) { return '<button class="chip' + (f.kind === k ? ' on' : '') + '" data-rkind="' + k + '" aria-pressed="' + (f.kind === k) + '">' + KIND_WORDS[k] + '</button>'; }).join('') + '</div>' +
+      '<div class="lbl">Who sees it</div><div class="chips wrap" id="rf-aud">' + AUD_ORDER.map(function (a) { return '<button class="chip' + (f.audience === a ? ' on' : '') + '" data-raud="' + a + '" aria-pressed="' + (f.audience === a) + '">' + AUD_WORDS[a] + '</button>'; }).join('') + '</div>' +
+      '<p class="fine" style="margin-top:6px">Set by each person\'s role in Arketa. Studio team: instructors and the front desk iPad. Instructors: everyone who teaches. Apprentices: the Apprentices group and leadership. Leadership: Admin and Lead Instructor.</p>' +
       '<button class="btn btn-primary" data-sheet="saveres" style="margin-top:14px">Save</button>' +
       (r ? '<div class="sheet-links"><button class="red" data-sheet="removeres">Remove this resource</button></div>' : '') +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
@@ -2140,10 +2626,10 @@
     var title = document.getElementById('rf-title').value.trim(), url = document.getElementById('rf-url').value.trim();
     var section = document.getElementById('rf-newsec').value.trim() || f.section;
     if (!title) return toast('Give it a name');
-    if (!section) return toast('Pick a section');
+    if (!section) return toast('Pick a category');
     if (url && !/^https:\/\/\S+$/i.test(url)) return toast('Links need to start with https://');
     resBusy = true;
-    api('saveResource', { resource: { id: f.id, title: title, url: url, section: section, audience: f.audience, archived: !!remove, about: document.getElementById('rf-about').value.trim(), words: document.getElementById('rf-words').value.trim() } }).then(function (res) {
+    api('saveResource', { resource: { id: f.id, title: title, url: url, section: section, audience: f.audience, kind: f.kind || '', archived: !!remove, about: document.getElementById('rf-about').value.trim(), words: document.getElementById('rf-words').value.trim() } }).then(function (res) {
       resBusy = false;
       if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t save. Try again.');
       state.resources = res.resources; saveLocalSnapshot(); closeSheet();
@@ -2227,7 +2713,7 @@
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],#markread');
-    if (!t) return composeClick(e);
+    if (!t) return replyClick(e) || composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
     if (t.hasAttribute('data-open')) return openPost(t.getAttribute('data-open'));
@@ -2251,7 +2737,7 @@
 
   document.addEventListener('input', function (e) {
     if (composeInput(e)) return;
-    if (e.target.id === 'res-search') { state.resSearch = e.target.value; var rl = document.getElementById('res-list'); if (rl) rl.innerHTML = resourceList(); return; }
+    if (e.target.id === 'res-search') { state.resSearch = e.target.value; if (state.resSearch.trim()) state.resCat = ''; /* a search covers every category */ var rl = document.getElementById('res-list'); if (rl) rl.innerHTML = resourceList(); return; }
     if (e.target.id !== 'search') return;
     state.search = e.target.value;
     var list = document.getElementById('list');
@@ -2274,6 +2760,9 @@
     } else if (/^#\/readers\/(.+)$/.test(h) && byId(h.slice(10)) && byId(h.slice(10)).canEdit) {
       state.view = 'readers'; state.postId = h.slice(10);
       if (!state.readers || state.readers.postId !== state.postId) loadReaders(state.postId);
+    } else if ((m = /^#\/(reply|replies)\/(.+)$/.exec(h)) && byId(m[2]) && (m[1] === 'reply' || byId(m[2]).replies !== undefined)) {
+      state.view = m[1]; state.postId = m[2];
+      if (!state.replies || state.replies.postId !== m[2] || state.replies.mine !== (m[1] === 'reply')) rpLoad(m[2], m[1] === 'reply');
     } else if (h === '#/compose' && state.draft && state.canPost) {
       state.view = 'compose';
     } else if (h === '#/coteach' && canCoteach()) {
@@ -2283,7 +2772,7 @@
       state.view = 'progress'; state.tab = 'home'; state.flow = null;
       if (!state.progress) loadProgress();
     } else if (h === '#/today') {
-      state.view = 'today'; state.tab = 'resources'; state.flow = null;
+      state.view = 'today'; state.tab = 'studio'; state.flow = null;
       if (!state.today) loadToday();
     } else if (h === '#/watch' && canWatch()) {
       state.view = 'watch'; state.tab = 'home'; state.flow = null;
@@ -2306,7 +2795,7 @@
     if (depth() > 0) history.back(); else goTab(state.tab, false);
   }
   var sw = { on: false, decided: false, x: 0, y: 0, dx: 0, el: null };
-  function canSwipe() { return state.me && (state.view === 'post' || state.view === 'readers') && !document.querySelector('.sheet-wrap,.viewer'); }
+  function canSwipe() { return state.me && (state.view === 'post' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies') && !document.querySelector('.sheet-wrap,.viewer'); }
   document.addEventListener('touchstart', function (e) {
     sw.on = false; sw.decided = false; sw.dx = 0;
     if (!canSwipe() || e.touches.length !== 1) return;
@@ -2434,6 +2923,8 @@
 
   function refresh(done) {
     state.loadedAt = Date.now();
+    // The schedule is its own request: refresh it too, or the Home band keeps the copy from when the app opened.
+    if (todayRes() && state.view !== 'today') loadToday(true);
     api('boot', { quiet: true }).then(function (res) {
       if (res && res.ok) {
         var typing = document.activeElement && document.activeElement.id === 'search';
@@ -2449,13 +2940,13 @@
     if (document.visibilityState === 'visible' && state.me && Date.now() - state.loadedAt > 60000 && !marking) refresh();
   });
 
-  // Pull down on Home or Bulletins to check for new posts.
+  // Pull down on Home, Bulletins or Studio Today to check for new posts and a newer schedule.
   var ptr = document.createElement('div');
   ptr.className = 'ptr'; ptr.setAttribute('aria-hidden', 'true');
   ptr.innerHTML = icon('refresh-cw');
   document.body.appendChild(ptr);
   var pull = { y: 0, on: false, d: 0, busy: false };
-  function canPull() { return state.me && state.view === 'tab' && (state.tab === 'home' || state.tab === 'bulletins') && window.scrollY <= 0 && !pull.busy; }
+  function canPull() { return state.me && (state.view === 'today' || (state.view === 'tab' && (state.tab === 'home' || state.tab === 'bulletins'))) && window.scrollY <= 0 && !pull.busy; }
   document.addEventListener('touchstart', function (e) {
     pull.on = canPull() && e.touches.length === 1; pull.y = e.touches[0].clientY; pull.d = 0;
   }, { passive: true });
@@ -2475,11 +2966,12 @@
     if (pull.d * 0.45 >= 56) {
       pull.busy = true;
       ptr.classList.add('spin'); ptr.style.transform = 'translate(-50%,56px)'; ptr.style.opacity = 1;
-      refresh(function (ok) {
+      var after = function (ok) {
         pull.busy = false;
         ptr.classList.remove('spin'); ptr.style.transform = ''; ptr.style.opacity = 0;
         if (!ok) toast('Couldn\'t check right now. Try again in a moment.');
-      });
+      };
+      if (state.view === 'today') loadToday(true).then(after); else refresh(after);
     } else { ptr.style.transform = ''; ptr.style.opacity = 0; }
   });
 

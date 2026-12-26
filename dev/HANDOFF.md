@@ -28,14 +28,14 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 - **Server:** one Google Apps Script project owned by the studio's main Google account. Script ID `1XU3DPukvbnu6bSOFzlNia8JqbjE1758htPSs95kpCALfCt7FbPIgyHN7`. The source (`Code.js`, `appsscript.json`) is kept in the private repository `villagewestpilates/team-server` under `src/`, because its starter data contains private details. Apps Script is the live copy; the private repository is the backup and the place to edit.
 - **Production deployment ID, never create another:** `AKfycbz7i8unoDEf_x9vOwhwvel71qbyrDs0QVSsQWK7Gm33_LzL9L3EVv3RS_AEXhrVUKMJjQ` (at version 20 as of 2026-12-17, when the clearer post emails went out; the live project matched the private repository's main before that push). Every personal link depends on this address and on the site address. Neither may change.
 - **Database:** a Google Sheet, "VWP Team App Data", private to the owning account. Tabs: Posts, Team, Reads, Views, Categories, Resources, Settings, Photos, EmailLog, Push. Rows are never deleted. Columns named Archived, Deactivated, and Voided keep history.
-- **Scopes:** spreadsheets, send-mail, external requests (for phone notifications), and read-only Drive (Studio Today, since 2026-12-17). `dev/appsscript.reference.json` mirrors the server's manifest. Adding a scope means the owner must approve it. Do it in this order so the app never pauses: push the code, have the owner run `authorize` in the editor and tap Allow, and only then update the deployment.
+- **Scopes:** spreadsheets, send-mail, external requests (for phone notifications), read-only Drive (Studio Today, since 2026-12-17), and `drive.file` (bulletin replies, v68: only files the app itself made). `dev/appsscript.reference.json` mirrors the server's manifest. Adding a scope means the owner must approve it. Do it in this order so the app never pauses: push the code, have the owner run `authorize` in the editor and tap Allow, and only then update the deployment.
 
 ### How the server works
 - `doPost` takes text/plain JSON `{action, k, ...}` and returns JSON. `route_` checks the token on every call, then runs the function in `ACTIONS`.
 - `ensureSeeded_()` runs migrations automatically on the first request after a deploy, gated by Script Property `SEED_VERSION` (now 12). Bump the number whenever `TABS` gains a tab or column.
 - `TABS` defines the Sheet columns. `ensureTabs_` adds missing tabs and columns without touching data.
 - Helpers: `table_`, `appendRows_`, `updateRow_`, `withLock_`, `cell_` (stops text being read as a formula).
-- All email goes through `sendMail_`, the only caller of MailApp. All phone notifications go through `sendPush_`, the only caller of UrlFetchApp.
+- All email goes through `sendMail_`, the only caller of MailApp. All phone notifications go through `sendPush_`. The only other callers of UrlFetchApp are the bulletin replies, which talk to Drive.
 - Phone notifications are standard Web Push with no content in them. The signing key pair is made on first use and kept in Script Properties. Apps Script has no built-in for the signature, so `Code.js` carries its own (checked against Node's cryptography in the tests). BigInt literals such as `1n` are rejected by the Apps Script uploader; use `BigInt(1)`.
 
 ### How the front end works
@@ -76,7 +76,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 - Home screen icon: sage V and TEAM on white with a sage border.
 - No initial bubble beside the name. Read status shown apart from the author's name.
 - Swipe to go back is preferred over a top-left arrow.
-- Photos are stored inside the Sheet, to avoid a Drive permission.
+- Photos on a post are stored inside the Sheet, to avoid a Drive permission. Photos and videos people send as replies are not: see v68.
 - Bulletins as compact rows.
 - Phone notifications over text messages. A texting service and Arketa's text broadcasts were considered and kept only as fallbacks.
 - Functionality before visual design.
@@ -174,6 +174,7 @@ Studio Today (the week's schedule, both rooms) used to be its own Google page, a
 - **Server:** a `today` request, open to every active person, reads the newest `studio-today-*.json` from the "Studio Today Data" Drive folder. It searches by day, newest first, up to a week back, and never lists the whole folder. Two-minute cache. Read only: it never trashes or writes.
 - **Permission:** this is the server's only use of Drive, with read-only access (`drive.readonly`). A check fails if any other Drive permission or any Drive write appears.
 - **The schedule shows client first names on private sessions.** It was behind a shared passcode before; it is now behind each person's own link.
+- **Client details follow Arketa's own permissions (2026-12-20).** Arketa roles are customised by the studio, so the server keeps a copy of each role's private-session access (`ARKETA_PRIVATES` in `Code.js`, rechecked after the owner's role changes on 2026-12-20) and treats it as a ceiling. Each person is linked by two Team columns filled in the data Sheet only: `ArketaStaffId` and `ArketaRole`. Arketa Admin, Manager and the custom Lead Instructor role get the whole schedule (`TODAY_FULL_ROLES`, owner's decision). Others whose role allows it see client details only on sessions whose `instructorId` or `instructorIds` holds their staff id; names are never matched for that. Apprentices also see a group class's details when the co-teaching sign-up sheet verifiably puts them there: their own first name, unique among the active team, on a claim whose date, start time and lead's first name match exactly one group class; privates never open this way, and an unreadable sheet means nothing extra (owner: if it can't be verified, hide names). The shared front-desk iPad role is deliberately not in the table. No link, an unknown role, or a session with no staff id means no client details. The app's Role and editing tools (bulletins) never grant client access. Everything else is rebuilt from a short list of fields (`TODAY_SESSION_FIELDS`), and a private's title is made plain. Checks in `server_test_today.js`. When a role changes in Arketa, the table in `Code.js` must change too.
 - **Left alone:** the old Studio Today project and whatever writes the schedule files. The old page trimmed old files each time it was opened. If nobody opens it any more, files pile up in that folder (about eight a day). Tracked.
 
 ## A lighter Home (owner decision, 2026-12-17)
@@ -200,8 +201,65 @@ Simpler Settings, asked for by the owner and live as version 59 (2026-12-18). Th
 
 Version 60 (2026-12-18) carried the same rule further, with the owner's yes: the "To read" heading on Home is gone; the Settings "You" card is one quiet line at the bottom ("Signed in as ..."); the studio card on Contact no longer repeats its button as a title; and the Team tab ends in three short rows (Beta tag, Email and notifications, Categories), the last two opening their controls in a sheet.
 
-Wording, owner decision 2026-12-18: the date on a post is a due date. The app says "Due by Fri", "Due today", and the form field is "Due by". Do not bring back "Read by" in anything the team sees. The data field is still called `readBy`.
+(Superseded 2026-12-21: the owner asked for "Read by" once posts gained a separate "Reply by" date. See v68.) Wording, owner decision 2026-12-18: the date on a post is a due date. The app says "Due by Fri", "Due today", and the form field is "Due by". Do not bring back "Read by" in anything the team sees. The data field is still called `readBy`.
 
 Test people: the server hides anyone flagged `IsTest` from the Team screen, the read counts and email, so they can only be added or switched on in the data Sheet. With the owner's yes on 2026-12-18 there are five, one per view: Test Admin, Test Admin View (admin, editing tools off), Test Poster, Test Apprentice, Test Member. Claude keeps their links outside every repository and can read them again from the Token column of those five rows only. On the live app Claude only looks as a test person: never posts, edits, or marks anything read. After each release, open the live app as each of them and confirm the version and the changed screens, so the owner does not have to.
 
 Still an idea, not approved: tappable open and close checklists.
+
+## v62 (2026-12-20): Phase 1 of the Concept B redesign (owner approved Phase 1, wants pictures before it goes live)
+- Home: wordmark left, your initial right (opens Settings), uppercase date, EB Garamond greeting. A navy band shows today from Arketa, by role: "Your day" for someone teaching today, "The studio today" for admins (counts plus classes needing a look), "Today at the studio" for everyone else. Then Needs your attention, Your apprenticeship / Apprentices, Around the studio.
+- Tabs: Home, Studio (only when the Studio Today resource exists), Bulletins, Resources, Contact. Settings left the tab bar.
+- Apprentices see private sessions without the client's name (screen only; the server still sends names, which is Phase 2 work).
+- isMine() still matches by first name. Temporary until stable ids (Phase 2).
+- dev/tools/preview_b.js renders six Home pictures with made-up people.
+
+## v64 (2026-12-20): Studio Today refinements (owner approved the design; deploy waits on the owner)
+
+- Two columns only, Group studio and Private studio. A session is placed only by the room the server derives from its Arketa room id (`room: "group"` or `"private"`); the app never guesses a room from the kind of session. Virtual sessions with no room use neither studio and are listed under the timeline. An in-person session with no known room shows a short "Room not set in Arketa" note with its time, and both columns read "Room not set" for that time instead of Free. The owner rejected a permanent third column.
+- Today's Team (management only): one row per person, chronological, split shifts kept, current block highlighted, no client names, collapsible and open by default. "Management" is the server's `me.manager`, true only for an Arketa admin, manager or the studio's Lead Instructor role with a linked staff id. The app's own role and posting rights never grant it. Everyone else sees a compact "On shift" list.
+- Editorial date ("Sunday, December 20"), no colour key, details behind an info icon, the visible warning "Scheduled, not confirmed in the studio." Past sessions are muted but readable. Future days have no Now line.
+- Not in the feed yet, so the app shows nothing for them: management and front desk shifts beyond the one shift calendar, remote work, substitutions, apprentice practice notices, check-ins, and past days. Details in the private repo, `docs/feeds/studio-today.md`.
+- Deploy order: the server first (it adds `room` and `manager`), then merge the front end. With the old server, every session would show "Room not set".
+
+## v65 (2026-12-21): Home and Studio Today polish (owner's list)
+
+- Management band: the count line stays ("7 classes, 4 privates."), with a small "N% utilization" line under it (booked over capacity across today's classes, privates not counted). "N of M spots booked" is gone.
+- The highlighted "needs a look" rows (full with a waitlist, or one or none booked) are gone: the owner said they do not matter day to day. A full class with a waitlist reads "Full +2".
+- "In today" now lists everyone scheduled in the studio: shift calendar shifts plus in-person teaching from Arketa (virtual sessions are left out), one entry per person, joined when times touch, for the whole day. Before, it read only the shift calendar, which carries one person, so instructors were missing.
+- Your own shift is the first row of your band ("Your shift, until 7:30p"). Matched by first name like `isMine()` until shifts carry staff ids.
+- The "Scheduled, not confirmed in the studio" line and its info icon under Today's Team are gone.
+- Bulletin rows lead their quiet line with the author's first name.
+- Resources leaves out the Studio Today entry (Studio is a tab). The entry itself must stay: the Studio tab and the Home band depend on it. Admins in Edit mode still see it.
+- Pull down to refresh now also works on Studio Today, and pulling on Home (or coming back to the app) reloads the schedule too. Before, Home kept the schedule from when the app opened.
+- Freshness: `ST_RUNS` is hourly, for the 15-minute schedule sync. Ships only together with the server pointing at the sync's folder (team-server, `TODAY_FOLDER_ID`); with the old 4-a-day feed it would warn every morning.
+- Who sees the Apprentices section on Home is unchanged and already enforced by the server: the Apprentices group, plus app admins (`progressCanSee_`, `coteachCanSee_`).
+- Checks: `dev/tools/homeband.js` (in `all.sh`).
+
+## v66 (2026-12-21): Apprentices posts reach managers
+
+Owner: a post for the Apprentices group goes to the apprentices and every manager. "Manager" is the server's `isManagement_` (Arketa admin, manager or Lead Instructor with a linked staff id), the same rule as Today's Team. Managers get these posts as theirs to read. The people list carries `manager` so the compose form's "Apprentices (N people)" count includes them. The studio's lead instructor is no longer in the Apprentices group (Team sheet, 2026-12-21); she keeps the Apprentices section on Home as an app admin.
+
+## v67 (2026-12-21): Resources by category, visibility by Arketa role (owner approved the proposal; deploy waits on the owner)
+
+- Six categories, in this order: Essentials, Arketa how-to, In the studio, Teaching, Apprenticeship, Leadership. A row of category buttons sits under the search (All first), shown only when the person can see more than one category and hidden while searching; typing a search clears the chosen category. Headings carry a count.
+- Each entry can say what it is (Team column `Kind` in the Resources tab: video, document, spreadsheet, form, folder, link). The word shows under the title and picks the icon; without it the icon is guessed from the link as before.
+- Who sees an entry is the server's call (`resCanSee_` in `Code.js`), from the person's Arketa role with a linked staff id, never the app's Role: `everyone`; `studio` (teaching roles, management and the Front Desk iPad role); `instructors` (VWP Instructor, Apprentice Instructor, Guest Instructor and management); `apprentices` (Apprentices tick or management, same as Apprentices posts); `leadership` (`isManagement_`: Arketa Admin, Manager, Lead Instructor). The old `admins` value reads as leadership, and an unknown value as leadership. No Arketa link means Essentials only. Admins with editing tools still receive everything, including entries with no link, so they can manage the list. Marketing and Bookkeeping see Essentials only (owner approved).
+- `seedV14_` (SEED_VERSION 14) moves the original 28 entries, by title, into the approved layout once, and only while they still sit in an original section, so anything an admin already changed is left alone. Studio Today stays `everyone` in Essentials: the Studio tab and Home band depend on it.
+- The editor's Section is now called Category, and it gains "What it is" and five audience choices.
+- Checks: `server_test_resources.js` (each role, the move, saving), and new category checks in `stage5.js`.
+
+## v68 (2026-12-21): Ask for replies (owner approved building it; deploy waits on the owner)
+
+- A switch on each post, off by default (Posts column `AskReplies`). With it on, people can send up to six photos or videos and a private note. Not open comments: that was considered and turned down (moderation, noise).
+- **Who sees them:** the sender sees their own; the poster and every manager (`isManagement_`) who can see the post see them all (`canSeeReplies_`). The count on the post goes only to those people.
+- **No permission box** (owner: "we don't need that level of authorization"). When the post itself mentions Instagram or social, the reply screen adds one quiet line, "Photos may be shared on Instagram." (`rpShares`).
+- **Two dates:** "Read by" is for marking the post as read (it was "Due by", everywhere it shows and in the email subject). "Reply by" (Posts column `ReplyBy`) is optional, appears only with the switch on, and shows under the Reply button. It does not close replies.
+- **Look (owner's refinements, same day):** serif for the title only, sans for all bulletin text; the diamond divider only on a post with a short opening and a long rest; Read once, beside the date; primary buttons in sentence case across the app; photos before the note; after sending, back to the bulletin, where the button becomes "Reply sent". Few words on every screen.
+- **Files live in Drive, not the Sheet:** a private folder the script makes ("VWP Team App bulletin replies", Script Property `REPLIES_FOLDER_ID`). Video does not fit in a Sheet, and the weekly Sheet backups would keep pictures people had removed. Needs the `drive.file` permission, so follow the order under Scopes in section 3: push, the owner runs `authorize`, then update the deployment. The manifest also switches on the Drive service, which turns on the Drive API for the project.
+- **Sending:** the phone sends 4 MB pieces (`replyFile`, `replyChunk`), the server passes each to a Google resumable upload, and `replySend` ties the files to a reply. No lock is held while a piece travels. A dropped piece is sent again; Google says what it already has. Files that never became a reply are cleared after a day. Opening one works the same way in reverse (`replyGet`).
+- **Limits:** video 100 MB, six files per reply, 24 per person per post. Photos are redrawn as a JPEG up to 2160 on the long side, which also drops their location. Videos go as they are, location included.
+- **Removing:** a sender's own files are deleted for good. When the poster or a manager removes a reply, or the post is removed, files go to the Drive trash (30 days). Nothing is called removed until Drive agrees. Notes can remain in earlier weekly Sheet backups.
+- No notification goes out when a reply arrives. The poster sees the count on the post.
+- Deploy the server first, then merge the front end.
+- Checks: `replies.js` and `server_test_replies.js`. Not tested: a real iPhone, and the real Drive (the checks use a pretend one built from Google's published rules).

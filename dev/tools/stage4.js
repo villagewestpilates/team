@@ -93,7 +93,7 @@ function world() {
   await pg.goto(base + '?k=' + w.team[0].token + '#/home'); await pg.waitForSelector('.post-card');
 
   // Team screen
-  await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-person-add]'); await pg.waitForTimeout(300);
+  await pg.click('[data-tab="home"]').then(() => pg.click('[data-tab="team"]')); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-person-add]'); await pg.waitForTimeout(300);
   check('team list shows 5 people', (await pg.$$('[data-person-open]')).length === 5);
   check('Settings has My settings and Team buttons for an admin', (await pg.$$('.set-tabs .seg-btn')).length === 2 && (await pg.textContent('.set-tabs .seg-btn.on')) === 'Team');
   await shot(pg, '04-team'); await pg.screenshot({ path: path.join(OUT, '04-team-full.png'), fullPage: true });
@@ -135,7 +135,7 @@ function world() {
   // Settings
   await pg.click('[data-setting="Beta"]'); await pg.waitForTimeout(500);
   await pg.click('[data-tab="home"]'); await pg.waitForSelector('.hello'); check('Beta switch hides the tag', !(await pg.$('.beta')));
-  await pg.click('[data-tab="team"]'); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-setsheet="cats"]');
+  await pg.click('[data-tab="home"]').then(() => pg.click('[data-tab="team"]')); await pg.click('[data-settab="team"]'); await pg.waitForSelector('[data-setsheet="cats"]');
   check('Team settings are three short rows, with no lists on the page', (await pg.$$eval('.screen .set-group .switch-label', e => e.map(x => x.textContent.trim()).join('|'))) === 'Show the Beta tag|Email and notifications|Categories' && !(await pg.$('.screen [data-cat-open]')) && !(await pg.$('.screen [data-emailmode]')));
   await pg.click('[data-setsheet="email"]'); await pg.waitForSelector('.sheet [data-emailmode]'); check('Email and notifications opens its own sheet with the three choices', (await pg.$$('.sheet [data-emailmode]')).length === 3); await pg.click('.sheet [data-sheet="close"]'); await pg.waitForTimeout(300);
   await pg.click('[data-setsheet="cats"]'); await pg.waitForSelector('.sheet [data-cat-open]'); await pg.click('.sheet [data-cat-open=""]'); await pg.waitForSelector('#cf-name'); await pg.fill('#cf-name', 'Retail'); await pg.click('[data-swatch="#C9432F"]'); await pg.waitForTimeout(150); await shot(pg, '09-category');
@@ -151,8 +151,8 @@ function world() {
 
   // Poster: own posts only, no Team tab.
   w = world(); s = await session(2, w); await s.page.waitForSelector('.post-card');
-  await s.page.click('[data-tab="team"]'); await s.page.waitForSelector('[data-setsheet="size"]');
-  check('poster gets Settings with text size but no Team tools', (await s.page.$$('.tab')).length === 5 && !(await s.page.$('[data-person-add]')) && !(await s.page.textContent('.screen')).includes('Add team member') && !s.sent.some(r => r.action === 'team'));
+  await s.page.click('[data-tab="home"]').then(() => s.page.click('[data-tab="team"]')); await s.page.waitForSelector('[data-setsheet="size"]');
+  check('poster gets Settings with text size but no Team tools', (await s.page.$$('.tab')).length === 4 && !(await s.page.$('[data-person-add]')) && !(await s.page.textContent('.screen')).includes('Add team member') && !s.sent.some(r => r.action === 'team'));
   await s.page.click('[data-tab="home"]'); await s.page.waitForSelector('.post-card');
   await s.page.click('[data-open="a"]'); await s.page.waitForSelector('.post-body'); check('poster: no count on someone else\'s post', !(await s.page.$('.stats')));
   await s.page.click('[data-back]'); await s.page.click('[data-tab="bulletins"]'); await s.page.waitForSelector('.post-row[data-open="b"]'); await s.page.click('.post-row[data-open="b"]'); await s.page.waitForSelector('.post-body');
@@ -164,7 +164,7 @@ function world() {
   {
     const w2 = world(); const s2 = await session(0, w2); const p2 = s2.page;
     await p2.setViewportSize({ width: 375, height: 560 });
-    await p2.waitForSelector('.tabbar-in'); await p2.click('[data-tab="team"]'); await p2.click('[data-settab="team"]'); await p2.waitForSelector('.person-row'); await p2.click('.person-row'); await p2.waitForSelector('[data-sheet="editperson"]'); await p2.click('[data-sheet="editperson"]'); await p2.waitForSelector('#pf-name'); await p2.waitForTimeout(300);
+    await p2.waitForSelector('.tabbar-in'); await p2.click('[data-tab="home"]').then(() => p2.click('[data-tab="team"]')); await p2.click('[data-settab="team"]'); await p2.waitForSelector('.person-row'); await p2.click('.person-row'); await p2.waitForSelector('[data-sheet="editperson"]'); await p2.click('[data-sheet="editperson"]'); await p2.waitForSelector('#pf-name'); await p2.waitForTimeout(300);
     const m = await p2.evaluate(() => { const sh = document.querySelector('.sheet'); const squashed = [...sh.children].filter(c => c.scrollHeight > c.clientHeight + 1 && getComputedStyle(c).overflowY !== 'visible').map(c => c.className || c.tagName); const before = sh.scrollTop; sh.scrollTop = 99999; const save = sh.querySelector('[data-sheet="saveperson"]').getBoundingClientRect(); const tools = sh.querySelector('[data-papp]').getBoundingClientRect(); return { scrolls: sh.scrollHeight > sh.clientHeight + 1, moved: sh.scrollTop > before, squashed, saveSeen: save.bottom <= window.innerHeight + 1 && save.height >= 44, toolsH: tools.height }; });
     check('short phone: Edit details scrolls, nothing is squashed, Save can be reached', m.scrolls && m.moved && !m.squashed.length && m.saveSeen && m.toolsH >= 44, JSON.stringify(m));
     await shot(p2, '20-edit-details-short-phone'); await s2.ctx.close();

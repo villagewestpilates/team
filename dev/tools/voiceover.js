@@ -42,7 +42,7 @@ let pass = 0; const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : '
   check('moving focus does not draw a ring on the heading', (await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)) === 'none');
 
   await page.goto('http://localhost:8793/?k=' + 'k'.repeat(32)); await page.waitForSelector('.post-card');
-  await page.click('[data-tab="team"]'); await page.waitForSelector('[data-setsheet="size"]'); await settle();
+  await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); await settle();
   await page.click('[data-setsheet="size"]'); await page.waitForSelector('.sheet .textsize'); await settle();
   await page.click('[data-size="large"]'); await settle();
   check('using a control keeps focus on it after the screen redraws', (await focus()).startsWith('BUTTON|') && (await page.evaluate(() => document.activeElement.getAttribute('data-size'))) === 'large', await focus());
