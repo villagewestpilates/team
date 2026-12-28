@@ -63,7 +63,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 - **Notifying people:** new post, real change, nudge, and personal link. One switch, Off, Test, or Live, covers email and phone notifications. In Live, people who turned notifications on get a notification and everyone else gets an email. A phone that has gone away is retired and email takes over.
 - **Phone notifications:** a switch in Settings, per phone. On iPhone the app must be opened from its Home Screen icon. Verified on a real iPhone on 2026-11-26. Not yet tested on Android.
 - **Resources:** searchable sections managed in the app. Each can have a one-line description and hidden search words. Entries without a link are hidden from the team.
-- **Contact:** the studio line plus people, each with what to reach them about and an optional Call button. Admins edit the list in the app. Stored as JSON in the Sheet's Settings tab.
+- **Contact:** the studio line (Settings tab, admins edit it in the app) and the Team Directory. See v69.
 - **Settings (fifth tab, everyone):** text size (Standard, Large, Largest), notifications, home screen tips, who you are signed in as. People with editing tools also get Edit mode, and Admins with tools get a Team view: add or edit people, links, deactivate, Beta switch, email and notifications mode, categories.
 
 ## 6. Decisions the owner has made (do not undo without asking)
@@ -190,7 +190,7 @@ Round two, approved by the owner and live as version 58 (2026-12-18):
 
 - Two daily buttons at the top of Home, built by `quickTools()` from the person's own Resources: Studio Today (the entry the server marks `screen: 'today'`) and Open and close (the first linked resource whose title holds both "open" and "clos"). A button only shows when that resource is visible to the person. If the resource is renamed so it no longer matches, the button quietly disappears; nothing is hard-coded.
 - New post shows on Bulletins only, not on Home.
-- Contact leaves out the signed-in person's own entry (matched on their name or first name). Admins in Edit mode still see theirs so they can change it. The studio line is never hidden.
+- (Replaced in v69: the directory lists everyone, yourself included, so you can see what others see.)
 
 Simpler Settings, asked for by the owner and live as version 59 (2026-12-18). The rule the owner set: a card that carries its own title gets no heading above it, and anything that takes more than one line of controls is a row you tap into.
 
@@ -270,7 +270,15 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 - Resource links open in Drive under each person's own Google account. The app deciding someone may see an item does not share the file with them: check Drive sharing whenever a resource or a person is added.
 - A person added in the app sees only Essentials until the Sheet has their Arketa staff ID and role.
 
-## v69 (2026-12-28): Contact buttons and the request form
+## v69 (2026-12-28): Contact and the Team Directory
 
-- Contact has a "Send a request or suggestion" button. It opens the studio's Instructor Request Form in Arketa (`REQUEST_FORM` in `app.js`), so requests land in one list instead of the inbox. If the form is ever replaced in Arketa, change that one address.
-- Each person on Contact is one big button that opens a text. Call, where an admin has switched it on, stays a separate button beside it.
+Built from the owner's replacement brief. Waiting on the owner's review: not merged, not deployed.
+
+- **Page order:** title, "Text the studio" (48px, nothing else around it), "Requests + Feedback" (the studio's Arketa request form, `REQUEST_FORM` in `app.js`), then the directory: Management, Instructors, Apprentices, flat rows, sorted by first then last name. No boxes, chevrons, search or filters. The number drops under the name when it doesn't fit. Do not shorten or shrink it.
+- **A row opens a sheet** with Text, Call and Copy number. Nothing is sent or dialled by tapping a row. "Add to contacts" was left out: contact files open unreliably inside an app saved to an iPhone's home screen, and it could not be tested.
+- **The rule, on the server** (`DIR_ROLES`, `dirPlace_`, `dirStatus_`): to be listed, or to open the list, a person needs an active, non-test Team row, an Arketa staff ID, a known Arketa role, a mobile number, and their own agreement to the current wording for that exact number. Anything missing or unknown is refused, which covers the shared iPad login. The group comes from the same Arketa role and is only a heading. It never grants anything.
+- **Agreement:** the setup screen (`#/directory`) shows once after sign-in and can be put off. `DirectoryLog` is append-only and holds the person, staff ID, wording version, number and time. The newest row decides. If the number on file changes, it stays hidden until that person agrees again. "Report an incorrect number" hides it at once and offers a text to the studio. Change `DIR_POLICY` together with the checkbox wording in `app.js`, and everyone is asked again. It starts with a letter on purpose: Sheets turns a bare date into a date value and nobody would ever count as confirmed.
+- **Where the details live:** `Mobile` and `Title` columns on the Team tab, and a `Portraits` tab (small JPEG data URLs, under 50,000 characters). Arketa stays read-only. Its connected services give staff IDs and roles, and some photos, but no mobile numbers or titles, so those are a one-time copy matched by staff ID. An admin can edit number and title in the person's form.
+- **On the phone:** the directory is held in memory only, never saved, asked for again on every visit to Contact and every return to the app, and cleared when access ends. The opening data now carries the studio line only. Numbers an older version saved on a phone are dropped on the next opening.
+- **Order for going live:** server first (it adds the columns and tabs), then the numbers, titles and portraits, then the app. Until the app is merged, Contact in v68 shows only the studio line.
+- **Checks:** `directory.js` (screens) and `server_test_directory.js` (who gets what). Not tested: a real iPhone or Android phone, VoiceOver or TalkBack by ear, and sending the Arketa form.

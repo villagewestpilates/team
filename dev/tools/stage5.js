@@ -71,16 +71,9 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   check('nothing found says to ask the studio, with no extra text link', !(await pg.$('.empty [data-tab="contact"]')) && !!(await pg.$('.empty [data-res-clear]')) && (await pg.textContent('.empty .calm-sub')) === 'Try a shorter word, or ask the studio where it lives.');
   await pg.click('[data-res-clear]'); await pg.waitForTimeout(150); check('clear brings everything back', (await pg.$$('a.res-row')).length === 6);
   // Contact
-  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-main'); await pg.waitForTimeout(300);
-  const hrefs = await pg.$$eval('.screen a[href^="sms:"]', e => e.map(a => a.getAttribute('href') + '|' + a.target));
-  check('four Text buttons with sms links in new tabs, studio first', hrefs.join(',') === 'sms:+14435550100|_blank,sms:+14435550101|_blank,sms:+14435550102|_blank,sms:+12145550103|_blank', hrefs.join(','));
-  check('studio is the big one, number shown plainly', !(await pg.$('.contact-main-title')) && (await pg.textContent('.contact-main a.btn-primary')).trim() === 'Text the studio' && (await pg.textContent('.contact-num')) === '(443) 555-0100');
-  check('tap targets at least 44px', await pg.$$eval('.screen a[href^="sms:"], .screen a[href^="tel:"]', e => e.every(a => a.getBoundingClientRect().height >= 44)));
-  check('it says what to reach each person about', (await pg.$$eval('.person-row', e => e.map(r => r.innerText.replace(/\n+/g, ' | ')))).find(t => t.startsWith('Text Bethany')).includes('Sub cover and schedule changes'));
-  check('a Call button shows only where it is switched on', (await pg.$$eval('.screen a[href^="tel:"]', e => e.map(a => a.getAttribute('href')))).join() === 'tel:+14435550102');
-  const people = await pg.$$eval('.contact-list .res-item', e => e.map(r => { const b = r.querySelector('a.person-row'), x = b.getBoundingClientRect(); return { says: b.querySelector('.person-name').textContent, h: x.height, share: x.width / r.getBoundingClientRect().width, nested: b.querySelectorAll('a,button').length }; }));
-  check('each person is one big text button, with nothing tappable inside it', people.length === 3 && people.every(p => /^Text /.test(p.says) && p.h >= 60 && p.share > 0.75 && !p.nested), JSON.stringify(people));
-  check('the request form button opens the Arketa form in a new tab', (await pg.$$eval('a.request-row', e => e.map(x => x.getAttribute('href') + '|' + x.target + '|' + (x.getBoundingClientRect().height >= 44)))).join() === 'https://villagewestpilates.w.arketa.com/form/ekbE897UCdAStTJH1VSF|_blank|true');
+  // The page itself, the directory and the setup screen are checked in directory.js.
+  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-studio'); await pg.waitForTimeout(300);
+  check('Contact shows the studio line, and never the staff numbers an older server sends', (await pg.$$eval('.screen a[href^="sms:"], .screen a[href^="tel:"]', e => e.map(a => a.getAttribute('href')))).join() === 'sms:+14435550100' && !(await pg.textContent('.screen')).includes('Bethany'));
   check('team member cannot edit contacts', !(await pg.$('[data-contact-edit]')));
   check('no side scroll', await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await shot(pg, '02-contact');
@@ -119,31 +112,16 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   check('no script errors (admin)', s.errors.length === 0, s.errors.join(' | '));
   await s.ctx.close();
 
-  // An admin with Edit mode on keeps the contact list up to date.
+  // An admin with Edit mode on can change the studio line, and nothing else, from here.
   s = await session('admin', false); pg = s.page;
-  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-main'); await pg.waitForTimeout(300);
-  check('admin sees a pencil on each person, an edit link for the studio line, and Add', (await pg.$$('.res-item [data-contact-edit]')).length === 3 && !!(await pg.$('.contact-main [data-contact-edit]')) && !!(await pg.$('[data-contact-edit="new"]')));
+  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-studio'); await pg.waitForTimeout(300);
   await shot(pg, '05-contact-admin');
-  await pg.click('.res-item [data-contact-edit="1"]'); await pg.waitForSelector('.sheet #cf-name');
-  check('the form opens filled in', (await pg.inputValue('#cf-name')) === 'Bethany' && (await pg.inputValue('#cf-phone')) === '(443) 555-0101' && (await pg.inputValue('#cf-note')) === 'Sub cover and schedule changes');
-  await shot(pg, '06-contact-form');
-  await pg.fill('#cf-note', 'Payroll and time off'); await pg.click('[data-cf="call"]'); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(350);
-  let sc = s.sent.filter(x => x.contacts).pop().contacts;
-  check('saving sends the whole list with the change', sc.length === 4 && sc[1].note === 'Payroll and time off' && sc[1].call === true && sc[1].phone === '4435550101' && sc.filter(c => c.primary).length === 1, JSON.stringify(sc[1]));
-  check('the screen shows the change', (await pg.textContent('.screen')).includes('Payroll and time off') && (await toast(pg)) === 'Saved');
-  await pg.click('[data-contact-edit="new"]'); await pg.waitForSelector('.sheet #cf-name');
-  await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(150); check('a contact needs a name', (await toast(pg)) === 'Add a name');
-  await pg.fill('#cf-name', 'Dana'); await pg.fill('#cf-phone', '12'); await pg.waitForTimeout(2600); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(150);
+  await pg.click('[data-contact-edit]'); await pg.waitForSelector('.sheet #cf-phone'); await shot(pg, '06-contact-form');
+  check('the form opens filled in with the studio number', (await pg.inputValue('#cf-phone')) === '(443) 555-0100');
+  await pg.fill('#cf-phone', '12'); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(150);
   check('a short number is caught', (await toast(pg)) === 'That number doesn\'t look right');
   await pg.fill('#cf-phone', '(443) 555-0199'); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(350);
-  check('a new contact is added at the end', (await pg.$$('.person-row')).length === 4 && s.sent.filter(x => x.contacts).pop().contacts[4].name === 'Dana');
-  await pg.click('.contact-main [data-contact-edit]'); await pg.waitForSelector('.sheet #cf-name');
-  check('the studio line cannot be removed', !(await pg.$('[data-sheet="removecontact"]')));
-  await pg.waitForTimeout(2600); await pg.click('[data-cf="primary"]'); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(150);
-  check('the main line cannot be switched off directly', (await toast(pg)).startsWith('To change the main studio line'));
-  await pg.click('[data-sheet="close"]'); await pg.waitForTimeout(300);
-  await pg.click('.res-item [data-contact-edit="4"]'); await pg.waitForSelector('.sheet #cf-name'); await pg.click('[data-sheet="removecontact"]'); await pg.waitForTimeout(350);
-  check('a contact can be removed', (await pg.$$('.person-row')).length === 3 && s.sent.filter(x => x.contacts).pop().contacts.length === 4);
+  const sc = s.sent.filter(x => x.contacts).pop().contacts; check('saving sends only the studio line', sc.length === 1 && sc[0].primary === true, JSON.stringify(sc));
   check('no script errors (contact admin)', s.errors.length === 0, s.errors.join(' | '));
   await s.ctx.close();
 
