@@ -272,7 +272,7 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 
 ## v69 (2026-12-28): Contact and the Team Directory
 
-Built from the owner's replacement brief. The owner approved the overall direction on 2026-12-28 and asked for a last round of refinements, which is what follows. Not merged, not deployed: both wait for the owner's yes.
+Built from the owner's replacement brief. The owner approved the overall direction on 2026-12-28 and asked for a last round of refinements, which is what follows. The owner approved going live the same day: server version 30 (rollback 29), then this app release. Numbers, titles and photos were copied once from Arketa and the owner's list into the private Sheet, matched by staff ID; nobody is listed until they agree on the setup screen. The feature freeze is on until after the pilot.
 
 - **Page:** title, then one list of everyone by first name, with photo or initials, name and title. No headings, numbers, boxes, chevrons, search or filters.
 - **Two buttons just above the tabs** (`.studio-bar`): Requests + Ideas on the left (outlined, the studio's Arketa request form, `REQUEST_FORM` in `app.js`) and Text the studio on the right (filled), where it is easier to reach (owner, 2026-12-28). Side by side when both labels fit, stacked with Text the studio at the bottom when larger text means they don't (`fitStudioBar`). The screen leaves room under the last person, and on a phone turned sideways the buttons join the page instead.
