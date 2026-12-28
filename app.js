@@ -2678,8 +2678,9 @@
       directoryPart() + '</div>' +
       // Sits just above the tabs, within reach of either thumb. The screen leaves room for it, so it never covers the list.
       '<div class="studio-bar"><div class="studio-acts">' +
-      (line ? '<a class="btn btn-primary" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text the studio</span></a>' : '') +
-      '<a class="btn btn-outline" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">' + icon('clipboard-list') + '<span>Requests + Ideas</span></a></div></div>';
+      '<a class="btn btn-outline" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">' + icon('clipboard-list') + '<span>Requests + Ideas</span></a>' +
+      // Last on purpose: on the right side by side, and at the bottom when stacked, so it's the easier one to reach (owner, 2026-12-28).
+      (line ? '<a class="btn btn-primary" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text the studio</span></a>' : '') + '</div></div>';
   }
   /** Side by side when both labels fit, one above the other when they don't. The screen needs to know which, to leave enough room. */
   function fitStudioBar() {
