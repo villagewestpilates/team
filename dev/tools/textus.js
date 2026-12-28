@@ -72,7 +72,7 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
       check('the Studio Today button opens the screen', /#\/today$/.test(page.url()));
       await page.goBack(); await page.waitForSelector('.band');
       check('back returns to Home', !!(await page.$('.top')));
-      await page.tap('[data-tab="contact"]'); await page.waitForSelector('.contact-studio');
+      await page.tap('[data-tab="contact"]'); await page.waitForSelector('.studio-bar');
       check('Contact never shows staff numbers from the opening data', !/Jordan|555-0122/.test(await page.textContent('.screen')));
       await page.screenshot({ path: path.join(OUT, 'contact.png') });
     }

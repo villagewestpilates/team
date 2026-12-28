@@ -12,17 +12,18 @@ const log = []; const check = (n, ok, x) => log.push((ok ? 'PASS ' : 'FAIL ') + 
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 // Optional: PORTRAITS=file.json (a list of data URLs) puts sample faces in the pictures.
 const faces = process.env.PORTRAITS ? JSON.parse(fs.readFileSync(process.env.PORTRAITS, 'utf8')) : [DOT, DOT];
-const P = (name, group, n, title, photo, me) => ({ name, title: title || '', group, phone: '+1443555' + String(n).padStart(4, '0'), photo: photo || '', me });
+const P = (name, n, title, photo, me) => ({ name, title: title || '', phone: '+1443555' + String(n).padStart(4, '0'), photo: photo || '', me });
 const ROSTER = () => [
-  P('Theo Park', 'apprentices', 131), P('Molly Hartman', 'apprentices', 130, '', '', true), P('Rosa Vale', 'apprentices', 132),
-  P('Priya Nair', 'instructors', 123), P('Jordan Lee', 'instructors', 122, 'Guest Instructor'), P('Imani Brooks', 'instructors', 121, '', faces[1]), P('Alexandria Featherstone-Montgomery', 'instructors', 120), P('Jordan Abbott', 'instructors', 124),
-  P('Cole Whitman', 'management', 103, 'Lead Instructor', 'data:image/jpeg;base64,AAAA'), P('Bethany Carr', 'management', 101, 'Studio Manager, Apprentice Instructor', faces[0]), P('Adam Keller', 'management', 102, 'Owner')];
+  P('Theo Park', 131, 'Apprentice'), P('Molly Hartman', 130, 'Apprentice', '', true), P('Rosa Vale', 132, 'Apprentice'),
+  P('Priya Nair', 123, 'Instructor'), P('Jordan Lee', 122, 'Guest Instructor'), P('Imani Brooks', 121, 'Instructor', faces[1]), P('Alexandria Featherstone-Montgomery', 120, 'Instructor'), P('Jordan Abbott', 124, 'Instructor'),
+  P('Cole Whitman', 103, 'Lead Instructor', 'data:image/jpeg;base64,AAAA'), P('Bethany Carr', 101, 'Studio Manager', faces[0]), P('Adam Keller', 102, process.env.PORTRAITS ? 'Owner' : '')];
+const IN_ORDER = 'Adam Keller,Alexandria Featherstone-Montgomery,Bethany Carr,Cole Whitman,Imani Brooks,Jordan Abbott,Jordan Lee,Molly Hartman,Priya Nair,Rosa Vale,Theo Park';
 const FORM = 'https://villagewestpilates.w.arketa.com/form/ekbE897UCdAStTJH1VSF';
 const AGREE = 'I understand and agree that my name, mobile number and profile photo, if available, will be visible to all active Village West team members, including management, instructors and apprentices, for work-related communication.';
 
 (async () => {
-  await new Promise(r => server.listen(8791, r));
-  const browser = await chromium.launch(); const base = 'http://localhost:8791/';
+  await new Promise(r => server.listen(8788, r));
+  const browser = await chromium.launch(); const base = 'http://localhost:8788/';
   async function open(directory, o) {
     o = Object.assign({ width: 390, height: 844, role: 'member' }, o || {});
     const w = { directory, people: ROSTER(), mode: 'ok', sent: [], errors: [], policy: 'P1', phone: '+14435550130' };
@@ -50,36 +51,45 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   }
   const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   const names = page => page.$$eval('.dir-name', e => e.map(x => x.textContent));
-  const rows = page => page.$$eval('button.dir-row', e => e.map(b => { const r = b.getBoundingClientRect(), n = b.querySelector('.dir-name').getBoundingClientRect(), t = b.querySelector('.dir-num').getBoundingClientRect(), q = b.querySelector('.dir-num'); return { name: b.querySelector('.dir-name').textContent, h: Math.round(r.height), top: r.top, bottom: r.bottom, below: t.top >= n.bottom - 1, right: Math.round(r.right - t.right), oneLine: q.getClientRects().length === 1 && t.height < 30, inside: t.right <= r.right + 1 && n.right <= r.right + 1, nested: b.querySelectorAll('a,button').length }; }));
+  const rows = page => page.$$eval('button.dir-row', e => e.map(b => { const r = b.getBoundingClientRect(), n = b.querySelector('.dir-name').getBoundingClientRect(), f = b.querySelector('.portrait').getBoundingClientRect(), t = b.querySelector('.dir-title'); return { name: b.querySelector('.dir-name').textContent, h: Math.round(r.height), top: r.top, bottom: r.bottom, w: r.width, face: f.left >= r.left && f.right <= r.right, under: !t || t.getBoundingClientRect().top >= n.bottom - 1, inside: n.right <= r.right + 1 && b.scrollWidth <= b.clientWidth + 1, nested: b.querySelectorAll('a,button').length }; }));
+  const barTop = page => page.$eval('.studio-bar', e => e.getBoundingClientRect().top);
 
   // The page
   let s = await open('ok'), pg = s.page; await s.contact(); await s.shot('01-contact-390');
-  check('order: Contact, Text the studio, Requests + Feedback, Team Directory', (await pg.$$eval('.contact > *', e => e.slice(0, 4).map(x => x.textContent.trim().replace(/\s+\S*\u2197.*$/, '')))).join('|') === 'Contact|Text the studio|Requests + Feedback|Team Directory');
-  const studio = await pg.$eval('.contact-studio', a => ({ h: a.getBoundingClientRect().height, href: a.getAttribute('href'), svg: !!a.querySelector('svg') }));
-  check('the studio button is 48px, opens a blank message to the studio, and has no icon', studio.h === 48 && studio.href === 'sms:+14435550100' && !studio.svg, JSON.stringify(studio));
+  check('order: title, Requests + Feedback, the list, and no other headings', (await pg.$$eval('.contact > *', e => e.map(x => x.className.split(' ')[0]))).join() === 'page-title,contact-form-link,dir-list' && (await pg.$$('#app h1, #app h2, #app h3')).length === 1 && !/Team Directory|Management|Instructors|Apprentices/.test(await pg.textContent('#app')));
+  const studio = await pg.$eval('.studio-bar .btn', a => { const r = a.getBoundingClientRect(), t = document.getElementById('tabbar').getBoundingClientRect(); return { h: r.height, href: a.getAttribute('href'), gap: t.top - r.bottom, mid: Math.abs(r.left + r.right - innerWidth) < 2, wide: r.width }; });
+  check('Text the studio is 48px, just above the tabs, and as reachable from the left as the right', studio.h === 48 && studio.href === 'sms:+14435550100' && studio.gap >= 0 && studio.gap <= 12 && studio.mid && studio.wide > 300, JSON.stringify(studio));
   const form = await pg.$eval('.contact-form-link', a => ({ h: a.getBoundingClientRect().height, href: a.href, t: a.target }));
   check('Requests + Feedback opens the Arketa form in a new tab', form.h >= 44 && form.href === FORM && form.t === '_blank');
-  check('groups in order, sorted by first then last name', (await pg.$$eval('.dir-group', e => e.map(x => x.textContent))).join() === 'Management,Instructors,Apprentices' && (await names(pg)).join() === 'Adam Keller,Bethany Carr,Cole Whitman,Alexandria Featherstone-Montgomery,Imani Brooks,Jordan Abbott,Jordan Lee,Priya Nair,Molly Hartman,Rosa Vale,Theo Park', (await names(pg)).join());
-  const bar = await pg.$eval('#tabbar', e => e.getBoundingClientRect().top); let rr = await rows(pg);
-  check('at least four complete people above the bottom navigation at 390 x 844', rr.filter(r => r.bottom <= bar).length >= 4, rr.filter(r => r.bottom <= bar).length + ' people');
-  check('every row is one button, 68px or taller, with nothing nested', rr.every(r => r.h >= 68 && !r.nested), rr.map(r => r.h).join());
-  check('the number is right-aligned, or under the name when it does not fit, and never split', rr.every(r => r.oneLine && r.inside && (r.below || r.right === 0)) && rr.find(r => /Montgomery/.test(r.name)).below && rr.filter(r => !r.below).length >= 8, rr.filter(r => r.below).map(r => r.name).join());
+  check('one list by first name, then last', (await names(pg)).join() === IN_ORDER, (await names(pg)).join());
+  check('titles sit under names, and no number shows in the list', (await pg.$$eval('.dir-title', e => e.map(x => x.textContent))).length >= 10 && !/555|\d{3}/.test(await pg.textContent('.dir-list')));
+  let rr = await rows(pg), bar = await barTop(pg);
+  check('at least six complete people above the sticky button at 390 x 844', rr.filter(r => r.bottom <= bar).length >= 6, rr.filter(r => r.bottom <= bar).length + ' people');
+  check('the whole row is one button, photo included, 60px or taller, nothing nested', rr.every(r => r.h >= 60 && r.w > 340 && r.face && r.under && r.inside && !r.nested), rr.map(r => r.h).join());
   check('no person row is a direct text or call link', !(await pg.$('.dir-list a')));
   check('a photo that fails to load falls back to initials', await pg.$$eval('button.dir-row', e => { const b = e.find(x => /Cole/.test(x.textContent)); return !b.querySelector('img') && b.querySelector('.portrait').textContent === 'CW'; }));
   check('no photo shows initials, and photos fill the circle without stretching', await pg.$$eval('button.dir-row', e => { const a = e.find(x => /Adam/.test(x.textContent)), b = e.find(x => /Bethany/.test(x.textContent)).querySelector('img'); return a.querySelector('.portrait').textContent === 'AK' && getComputedStyle(b).objectFit === 'cover' && b.getBoundingClientRect().width === 42; }));
   await pg.evaluate(() => window.scrollTo(0, 99999)); await pg.waitForTimeout(100); rr = await rows(pg);
-  check('the last person clears the bottom navigation', rr[rr.length - 1].bottom <= bar - 8);
+  check('the last person clears the sticky button', rr[rr.length - 1].bottom <= bar - 4, String(bar - rr[rr.length - 1].bottom));
   await s.shot('01b-contact-end'); check('no side scroll', await fits(pg));
   check('nothing personal is saved on the phone', await pg.evaluate(() => { const all = JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage)); return !/Bethany|555010[1-9]|555012|Imani/.test(all); }));
+  // Tabbing down the list never leaves the focused row under the button.
+  await pg.evaluate(() => { window.scrollTo(0, 0); document.querySelector('.contact-form-link').focus(); }); let hidden = 0;
+  for (let i = 0; i < 11; i++) { await pg.keyboard.press('Tab'); await pg.waitForTimeout(30); hidden += await pg.evaluate(() => document.activeElement.getBoundingClientRect().bottom > document.querySelector('.studio-bar').getBoundingClientRect().top + 1 ? 1 : 0); }
+  check('keyboard focus is never hidden behind the button', hidden === 0, String(hidden));
+  const plain = await pg.$eval('button.dir-row', b => getComputedStyle(b).backgroundColor); const spot = await (await pg.$('button.dir-row:has-text("Rosa Vale")')).boundingBox(); await pg.mouse.move(spot.x + 30, spot.y + 30); await pg.mouse.down(); await pg.waitForTimeout(200);
+  const down = await pg.$eval('button.dir-row:has-text("Rosa Vale")', b => getComputedStyle(b).backgroundColor); await pg.mouse.move(5, 5); await pg.mouse.up(); check('a pressed row shades softly', plain !== down, plain + ' > ' + down);
   // The sheet
-  await pg.evaluate(() => window.scrollTo(0, 0)); await pg.click('button.dir-row:has-text("Bethany Carr") .dir-num'); await pg.waitForSelector('.dir-sheet'); await pg.waitForTimeout(300); await s.shot('02-sheet');
-  check('tapping the number opens the sheet, and does not text or call', pg.url().startsWith(base));
+  await pg.evaluate(() => window.scrollTo(0, 0)); await pg.click('button.dir-row:has-text("Bethany Carr") .portrait'); await pg.waitForSelector('.dir-sheet'); await pg.waitForTimeout(300); await s.shot('02-sheet');
+  check('tapping the photo opens the sheet, and does not text or call', pg.url().startsWith(base));
   const acts = await pg.$$eval('.dir-sheet .btn', e => e.map(b => ({ t: b.textContent, h: b.getBoundingClientRect().height, href: b.getAttribute('href') })));
-  check('Text, Call, Copy number, Cancel, each 48px', acts.map(a => a.t).join() === 'Text,Call,Copy number,Cancel' && acts.every(a => a.h >= 48), JSON.stringify(acts));
+  check('Text, Call, Copy number, Add to contacts, Cancel, each 48px', acts.map(a => a.t).join() === 'Text,Call,Copy number,Add to contacts,Cancel' && acts.every(a => a.h >= 48), JSON.stringify(acts));
   check('Text and Call go to that person', acts[0].href === 'sms:+14435550101' && acts[1].href === 'tel:+14435550101');
   check('the sheet is a named dialog with the name, title and number', await pg.$eval('.dir-sheet', d => d.getAttribute('role') === 'dialog' && d.getAttribute('aria-modal') === 'true' && document.getElementById(d.getAttribute('aria-labelledby')).textContent === 'Bethany Carr' && /Studio Manager/.test(d.textContent) && /\(443\) 555-0101/.test(d.textContent) && !!d.querySelector('.portrait img')));
   await pg.click('[data-sheet="dircopy"]'); await pg.waitForTimeout(150);
   check('Copy number copies only the number and says so', (await pg.evaluate(() => navigator.clipboard.readText())) === '(443) 555-0101' && (await pg.textContent('#toast')) === 'Number copied.');
+  const [file] = await Promise.all([pg.waitForEvent('download'), pg.click('[data-sheet="diradd"]')]); const card = fs.readFileSync(await file.path(), 'utf8');
+  check('Add to contacts hands over a contact card for that person only', file.suggestedFilename() === 'Bethany Carr.vcf' && card === 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Carr;Bethany;;;\r\nFN:Bethany Carr\r\nORG:Village West Pilates\r\nTITLE:Studio Manager\r\nTEL;TYPE=CELL,VOICE:+14435550101\r\nEND:VCARD\r\n', JSON.stringify(card));
   await pg.click('[data-sheet="close"]'); await pg.waitForTimeout(100);
   check('Cancel closes it and returns focus to the row', !(await pg.$('.sheet')) && /Bethany/.test(await pg.evaluate(() => document.activeElement.textContent)) && (await pg.evaluate(() => document.activeElement.classList.contains('dir-row'))));
   await pg.keyboard.press('Tab'); await pg.keyboard.press('Enter'); await pg.waitForSelector('.dir-sheet');
@@ -92,7 +102,7 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   let n = s.w.sent.filter(q => q.action === 'directory').length; s.w.people = s.w.people.filter(p => p.name !== 'Bethany Carr'); await back(); await pg.waitForTimeout(400);
   check('coming back asks the server again, and someone who left is gone, sheet included', s.w.sent.filter(q => q.action === 'directory').length > n && !(await pg.$('.sheet')) && !(await names(pg)).includes('Bethany Carr'));
   s.w.mode = 'dirfail'; await back(); await pg.waitForTimeout(400); await s.shot('03-retry');
-  check('if it fails, the list goes and Try again shows, with the studio button still there', !(await names(pg)).length && !!(await pg.$('[data-dirretry]')) && !!(await pg.$('.contact-studio')) && !!(await pg.$('.contact-form-link')));
+  check('if it fails, the list goes and Try again shows, with the studio button still there', !(await names(pg)).length && !!(await pg.$('[data-dirretry]')) && !!(await pg.$('.studio-bar .btn')) && !!(await pg.$('.contact-form-link')));
   s.w.mode = 'ok'; await pg.click('[data-dirretry]'); await pg.waitForSelector('button.dir-row'); check('Try again brings it back', (await names(pg)).length === 10);
   s.w.mode = 'auth'; await back(); await pg.waitForTimeout(400);
   check('losing access clears everything on screen and on the phone', !(await names(pg)).length && (await pg.textContent('h1')) === 'This link didn\'t work' && !(await pg.evaluate(() => localStorage.getItem('vwp.data'))));
@@ -105,7 +115,7 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   await pg.click('[data-sheet="dirwrong"]'); await pg.waitForSelector('.sheet h2:has-text("hidden")');
   check('reporting your number hides it first, then offers a text to the studio', s.w.sent.some(q => q.action === 'directoryDispute' && q.phone === '+14435550130') && /^sms:\+14435550100\?&body=/.test(await pg.getAttribute('.sheet a', 'href')) && !(await names(pg)).length);
   await s.shot('04-reported'); await s.ctx.close();
-  s = await open('ok'); pg = s.page; let free; s.w.hold = new Promise(r => { free = r; }); await pg.click('[data-tab="contact"]'); await pg.waitForTimeout(150); check('while it loads, the studio actions already work', !!(await pg.$('[aria-busy="true"]')) && !!(await pg.$('.contact-studio')));
+  s = await open('ok'); pg = s.page; let free; s.w.hold = new Promise(r => { free = r; }); await pg.click('[data-tab="contact"]'); await pg.waitForTimeout(150); check('while it loads, the studio actions already work', !!(await pg.$('[aria-busy="true"]')) && !!(await pg.$('.studio-bar .btn')));
   await pg.click('[data-tab="home"]'); free(); await pg.waitForTimeout(200); check('a late answer never draws over another screen', !(await pg.$('.dir-row'))); s.w.hold = null;
   s.w.mode = 'down'; await pg.click('[data-tab="contact"]'); await pg.waitForSelector('[data-dirretry]'); check('offline: retry shows, no names', !(await names(pg)).length); await s.ctx.close();
 
@@ -121,9 +131,9 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   check('no script errors (setup)', !s.w.errors.length, s.w.errors.join(' | ')); await s.ctx.close();
   s = await open('needed'); pg = s.page; await pg.waitForSelector('#dir-agree'); check('the studio can be texted from setup', (await pg.getAttribute('.dir-foot a', 'href')) === 'sms:+14435550100');
   await pg.click('[data-dirlater]'); await pg.waitForSelector('#tabbar:not([hidden])'); await pg.click('[data-tab="contact"]'); await pg.waitForSelector('[data-dirsetup]'); await pg.waitForTimeout(200); await s.shot('06-contact-not-set-up');
-  check('Not now leaves the directory closed and the studio actions open', !(await pg.$('.dir-row')) && !!(await pg.$('.contact-studio')) && !!(await pg.$('.contact-form-link'))); await s.ctx.close();
+  check('Not now leaves the directory closed and the studio actions open', !(await pg.$('.dir-row')) && !!(await pg.$('.studio-bar .btn')) && !!(await pg.$('.contact-form-link'))); await s.ctx.close();
   for (const [st, words] of [['nophone', 'no mobile number on file'], ['disputed', 'stays out of the directory']]) { s = await open(st); await s.page.click('[data-tab="contact"]'); await s.page.waitForTimeout(250); check(st + ': says why, shows nobody', (await s.page.textContent('.contact')).includes(words) && !(await s.page.$('.dir-row'))); await s.ctx.close(); }
-  for (const st of ['none', undefined]) { s = await open(st); await s.page.click('[data-tab="contact"]'); await s.page.waitForTimeout(250); check('no directory for ' + (st ? 'an account that is not a team member' : 'an older server') + ', studio actions stay', !(await s.page.$('.dir-head')) && !!(await s.page.$('.contact-studio'))); await s.ctx.close(); }
+  for (const st of ['none', undefined]) { s = await open(st); await s.page.click('[data-tab="contact"]'); await s.page.waitForTimeout(250); check('no directory for ' + (st ? 'an account that is not a team member' : 'an older server') + ', studio actions stay', !(await s.page.$('.dir-list, .dir-note')) && !!(await s.page.$('.studio-bar .btn'))); await s.ctx.close(); }
   // Numbers an older version saved on the phone are dropped
   const old = JSON.stringify({ k: 'k'.repeat(30), res: { ok: true, me: { id: 'p0', name: 'Molly Hartman', role: 'member' }, posts: [], contacts: [{ name: 'The studio', phone: '+14435550100', primary: true }, { name: 'Bethany', phone: '+14435550101' }] } });
   s = await open('ok', { oldCache: old }); await s.page.waitForTimeout(500); check('staff numbers saved by an older version are removed from the phone', !/5550101/.test(await s.page.evaluate(() => localStorage.getItem('vwp.data')))); await s.ctx.close();
@@ -131,14 +141,17 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   // Narrow, larger text, tablet
   for (const [name, o] of [['07-contact-320', { width: 320, height: 693 }], ['08-contact-largest', { size: 'largest' }], ['09-contact-320-largest', { width: 320, height: 693, size: 'largest' }], ['10-tablet', { width: 820, height: 1180 }]]) {
     s = await open('ok', o); await s.contact(); await s.shot(name); rr = await rows(s.page);
-    check(name + ': nothing cut, split or scrolling sideways', (await fits(s.page)) && rr.every(r => r.oneLine && r.inside));
+    check(name + ': nothing cut or scrolling sideways', (await fits(s.page)) && rr.every(r => r.inside && r.under));
+    await s.page.evaluate(() => window.scrollTo(0, 99999)); await s.page.waitForTimeout(80); rr = await rows(s.page); check(name + ': the last person clears the sticky button', rr[rr.length - 1].bottom <= (await barTop(s.page)) - 2); await s.page.evaluate(() => window.scrollTo(0, 0));
     await s.page.click('button.dir-row:has-text("Montgomery")'); await s.page.waitForSelector('.dir-sheet'); await s.page.waitForTimeout(250); await s.shot(name + '-sheet');
     check(name + ': the sheet fits, Cancel in reach', await s.page.$eval('.dir-sheet', d => { const r = d.getBoundingClientRect(), c = d.querySelector('[data-sheet="close"]'); c.scrollIntoView(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0 && c.getBoundingClientRect().bottom <= innerHeight + 1; })); await s.ctx.close();
   }
   s = await open('needed', { width: 320, height: 693, size: 'largest' }); await s.page.waitForSelector('#dir-agree'); await s.shot('11-setup-320-largest', true); check('setup fits at 320 with the largest text', await fits(s.page)); await s.ctx.close();
 
+  // A phone on its side: too short for two bars, so the button joins the page.
+  s = await open('ok', { width: 844, height: 390 }); await s.contact(); check('sideways: the button is part of the page, not stuck over it', await s.page.$eval('.studio-bar', e => getComputedStyle(e).position === 'static')); await s.page.evaluate(() => window.scrollTo(0, 99999)); check('sideways: it clears the tabs at the end', await s.page.evaluate(() => document.querySelector('.studio-bar .btn').getBoundingClientRect().bottom <= document.getElementById('tabbar').getBoundingClientRect().top)); await s.ctx.close();
   // Admin
   s = await open('ok', { role: 'admin' }); pg = s.page; await s.contact(); await pg.click('[data-contact-edit]'); await pg.waitForSelector('#cf-phone'); await pg.fill('#cf-phone', '12'); await pg.click('[data-sheet="savecontact"]'); check('a short studio number is caught', !s.w.sent.some(q => q.action === 'saveContacts'));
-  await pg.fill('#cf-phone', '(443) 555-0199'); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(300); check('an admin can change the studio number', (await pg.getAttribute('.contact-studio', 'href')) === 'sms:4435550199'); check('no script errors (admin)', !s.w.errors.length, s.w.errors.join(' | ')); await s.ctx.close();
+  await pg.fill('#cf-phone', '(443) 555-0199'); await pg.click('[data-sheet="savecontact"]'); await pg.waitForTimeout(300); check('an admin can change the studio number', (await pg.getAttribute('.studio-bar .btn', 'href')) === 'sms:4435550199'); check('no script errors (admin)', !s.w.errors.length, s.w.errors.join(' | ')); await s.ctx.close();
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch(e => { console.log(log.join('\n')); console.error(e); process.exit(1); });

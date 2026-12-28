@@ -6,8 +6,8 @@ const w = makeWorld(); const logged = []; w.ctx.console = { log: (...a) => logge
 // Google Sheets turns text that looks like a number or a date into one. Do the same here, so nothing relies on text staying text.
 const put = w.ctx.appendRows_; w.ctx.appendRows_ = (name, rows) => put(name, rows.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'string' ? v : /^\d+$/.test(v) ? Number(v) : /^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v) : v]))));
 const POLICY = vm.runInContext('DIR_POLICY', w.ctx), ROLES = vm.runInContext('DIR_ROLES', w.ctx);
-const role = (group, title) => Object.keys(ROLES).find(k => ROLES[k][0] === group && ROLES[k][1] === title && k !== 'admin' && k !== 'manager');
-const INSTRUCTOR = role('instructors', ''), APPRENTICE = role('apprentices', ''), LEAD = role('management', 'Lead Instructor');
+const role = title => Object.keys(ROLES).find(k => ROLES[k] === title);
+const INSTRUCTOR = role('Instructor'), APPRENTICE = role('Apprentice'), LEAD = role('Lead Instructor');
 const link = (n, arketaRole, extra) => Object.assign({ ArketaStaffId: 'arketa_' + n, ArketaRole: arketaRole, Mobile: '(443) 555-01' + String(n).padStart(2, '0') }, extra);
 const ask = (who, action, extra) => w.call(who, Object.assign({ action }, extra));
 const agree = who => { const s = ask(who, 'directorySetup'); return ask(who, 'directoryConfirm', { agree: true, policy: s.policy, phone: s.phone }); };
@@ -39,10 +39,10 @@ ok('the record holds the staff id, the wording version, the number and the time,
 ok('management, instructors and apprentices all see the same list', [olive, lee, ivy, ann].every(p => names(p) === 'Ann,Ivy,Lee,Ned,Olive'), names(ann));
 w.tables.Portraits.push({ PersonId: ivy.PersonId, Data: 'data:image/jpeg;base64,AAAA' }, { PersonId: ned.PersonId, Data: 'https://example.com/private.jpg' }, { PersonId: lee.PersonId, Data: 'data:image/svg+xml;base64,AAAA' });
 r = ask(ann, 'directory'); const by = n => r.people.find(p => p.name.startsWith(n));
-ok('only the name, title, group, number and photo are sent', r.people.every(p => Object.keys(p).filter(k => k !== 'me').sort().join() === 'group,name,phone,photo,title') && Object.keys(r).join() === 'ok,people' && r.people.filter(p => p.me).length === 1 && !/@example|arketa_|token|p_ivy/i.test(JSON.stringify(r)));
-ok('groups and titles: a Lead Instructor who is also an apprentice is listed once, in Management', by('Lee').group === 'management' && by('Lee').title === 'Lead Instructor' && by('Olive').title === 'Owner' && by('Ivy').group === 'instructors' && by('Ivy').title === '' && by('Ann').group === 'apprentices');
+ok('only the name, title, number and photo are sent', r.people.every(p => Object.keys(p).filter(k => k !== 'me').sort().join() === 'name,phone,photo,title') && Object.keys(r).join() === 'ok,people' && r.people.filter(p => p.me).length === 1 && !/@example|arketa_|token|p_ivy/i.test(JSON.stringify(r)));
+ok('titles: the Team tab\'s own first, otherwise from the Arketa role; someone with two roles is listed once', by('Lee').title === 'Lead Instructor' && by('Olive').title === 'Owner' && by('Ivy').title === 'Instructor' && by('Ann').title === 'Apprentice' && r.people.filter(p => /^Lee/.test(p.name)).length === 1);
 ok('only small embedded pictures are used, never links', by('Ivy').photo === 'data:image/jpeg;base64,AAAA' && by('Ned').photo === '' && by('Lee').photo === '');
-ok('being listed under Management grants nothing', !w.call(lee, { action: 'team' }).ok && !w.call(lee, { action: 'saveContacts', contacts: [{ phone: '4435550100', primary: true }] }).ok);
+ok('a leadership title grants nothing', !w.call(lee, { action: 'team' }).ok && !w.call(lee, { action: 'saveContacts', contacts: [{ phone: '4435550100', primary: true }] }).ok);
 w.person('Ivytwo', 'member', false, { ArketaStaffId: 'arketa_3', ArketaRole: INSTRUCTOR, Mobile: '4435550103' }); put('DirectoryLog', [{ PersonId: 'p_ivytwo', ArketaStaffId: 'arketa_3', Kind: 'confirmed', PolicyVersion: POLICY, Phone: '+14435550103' }]);
 ok('two rows for one staff id show once', names(ann) === 'Ann,Ivy,Lee,Ned,Olive');
 w.tables.Team.find(t => t.PersonId === 'p_ivytwo').Deactivated = true;

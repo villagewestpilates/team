@@ -64,7 +64,7 @@ const LAYOUT = () => {
     await step('resources', async () => { await page.click('[data-tab="resources"]'); await page.waitForTimeout(200); });
     await step('resource-form', async () => { await page.click('[data-res-add]'); });
     await page.goto('http://localhost:8791/?k=' + 'k'.repeat(32)); await page.waitForSelector('.post-card');
-    await step('contact', async () => { await page.click('[data-tab="contact"]'); await page.waitForSelector('.contact-studio'); });
+    await step('contact', async () => { await page.click('[data-tab="contact"]'); await page.waitForSelector('.studio-bar'); });
     await step('contact-form', async () => { await page.click('[data-contact-edit]'); });
     await page.goto('http://localhost:8791/?k=' + 'k'.repeat(32)); await page.waitForSelector('.post-card');
     await step('settings', async () => { await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); });

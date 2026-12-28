@@ -72,8 +72,8 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   await pg.click('[data-res-clear]'); await pg.waitForTimeout(150); check('clear brings everything back', (await pg.$$('a.res-row')).length === 6);
   // Contact
   // The page itself, the directory and the setup screen are checked in directory.js.
-  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-studio'); await pg.waitForTimeout(300);
-  check('Contact shows the studio line, and never the staff numbers an older server sends', (await pg.$$eval('.screen a[href^="sms:"], .screen a[href^="tel:"]', e => e.map(a => a.getAttribute('href')))).join() === 'sms:+14435550100' && !(await pg.textContent('.screen')).includes('Bethany'));
+  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.studio-bar'); await pg.waitForTimeout(300);
+  check('Contact shows the studio line, and never the staff numbers an older server sends', (await pg.$$eval('#app a[href^="sms:"], #app a[href^="tel:"]', e => e.map(a => a.getAttribute('href')))).join() === 'sms:+14435550100' && !(await pg.textContent('.screen')).includes('Bethany'));
   check('team member cannot edit contacts', !(await pg.$('[data-contact-edit]')));
   check('no side scroll', await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await shot(pg, '02-contact');
@@ -114,7 +114,7 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
 
   // An admin with Edit mode on can change the studio line, and nothing else, from here.
   s = await session('admin', false); pg = s.page;
-  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.contact-studio'); await pg.waitForTimeout(300);
+  await pg.click('[data-tab="contact"]'); await pg.waitForSelector('.studio-bar'); await pg.waitForTimeout(300);
   await shot(pg, '05-contact-admin');
   await pg.click('[data-contact-edit]'); await pg.waitForSelector('.sheet #cf-phone'); await shot(pg, '06-contact-form');
   check('the form opens filled in with the studio number', (await pg.inputValue('#cf-phone')) === '(443) 555-0100');

@@ -52,7 +52,7 @@ const posts = () => [
     await shot('05-post-' + sz);
     await page.click('.bar-back'); await page.waitForSelector('.post-card');
     await page.click('[data-tab="bulletins"]'); await page.waitForSelector('#search'); check(sz + ': Bulletins fits', await fits());
-    await page.click('[data-tab="contact"]'); await page.waitForSelector('.contact-studio'); check(sz + ': Contact fits', await fits());
+    await page.click('[data-tab="contact"]'); await page.waitForSelector('.studio-bar'); check(sz + ': Contact fits', await fits());
     await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); check(sz + ': Settings fits', await fits());
   }
   await page.click('[data-tab="home"]'); await page.waitForSelector('.post-card');

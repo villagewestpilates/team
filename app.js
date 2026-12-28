@@ -1950,6 +1950,7 @@
     if (what === 'saveres' || what === 'removeres') return saveResource(what === 'removeres');
     if (what === 'savecontact') return saveContact();
     if (what === 'dircopy') return dirCopy();
+    if (what === 'diradd') return dirAdd();
     if (what === 'dirwrong') return dirWrong();
     if (what === 'leave') { closeSheet(); return closeCompose(); }
     if (what === 'post') return sendPost('');
@@ -2667,17 +2668,17 @@
   function renderContact() {
     var line = studioLine();
     return '<div class="screen contact"><h1 class="page-title">Contact</h1>' +
-      (line ? '<a class="btn btn-primary contact-studio" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">Text the studio</a>' : '') +
       '<a class="contact-form-link" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">Requests + Feedback <span aria-hidden="true">\u2197\uFE0E</span></a>' +
       (contactAdmin() ? '<button class="contact-form-link muted" data-contact-edit="0">Edit the studio number</button>' : '') +
-      directoryPart() + '</div>';
+      directoryPart() + '</div>' +
+      // Sits just above the tabs, within reach of either thumb. The screen leaves room for it, so it never covers the list.
+      (line ? '<div class="studio-bar"><a class="btn btn-primary" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">Text the studio</a></div>' : '');
   }
 
   /* ---------- Team directory ---------- */
 
   // Names, numbers and portraits are asked for each time and held in memory only. They are never saved on the phone,
   // and anything that goes wrong clears them, so an old list is never shown in place of the current one.
-  var DIR_GROUPS = [['management', 'Management'], ['instructors', 'Instructors'], ['apprentices', 'Apprentices']];
   var DIR_KEEP = 5 * 60 * 1000;   // how long a list may stay on screen while a new one is fetched
   var dirTurn = 0, dirLater = false;
   function dirState() { return (state.me && state.me.directory) || ''; }
@@ -2717,30 +2718,24 @@
       dirRedraw();
     }).catch(function () { if (turn === dirTurn && state.me) fail(); });
   }
+  /** One list, by first name, then last. */
   function dirSort(list) {
-    var order = DIR_GROUPS.map(function (g) { return g[0]; }), key = function (p) { var n = p.name.trim().split(/\s+/); return [n[0], n.slice(1).join(' ')]; };
-    return list.filter(function (p) { return order.indexOf(p.group) !== -1; }).sort(function (a, b) {
-      var x = key(a), y = key(b);
-      return order.indexOf(a.group) - order.indexOf(b.group) || x[0].localeCompare(y[0]) || x[1].localeCompare(y[1]);
-    });
+    var key = function (p) { var n = p.name.trim().split(/\s+/); return [n[0], n.slice(1).join(' ')]; };
+    return list.slice().sort(function (a, b) { var x = key(a), y = key(b); return x[0].localeCompare(y[0]) || x[1].localeCompare(y[1]); });
   }
 
   function directoryPart() {
-    var st = dirState(), head = '<h2 class="dir-head">Team Directory</h2>';
+    var st = dirState();
     if (!st || st === 'none') return '';
-    if (st === 'nophone') return head + '<p class="dir-note">There\'s no mobile number on file for you yet. Text the studio to add it, then the directory opens here.</p>';
-    if (st === 'disputed') return head + '<p class="dir-note">Thanks for letting us know. Your number stays out of the directory while the studio corrects it.</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Review my information</button>';
-    if (st !== 'ok') return head + '<p class="dir-note">' + (st === 'changed' ? 'Your number was updated. Confirm it to open the directory again.' : 'Confirm your own contact information to open the directory.') + '</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Confirm my information</button>';
-    if (state.dir && state.dir.error) return head + '<div class="dir-retry" role="status"><span>The directory didn\'t load.</span><button data-dirretry="1">Try again</button></div>';
-    if (!state.dir) return head + '<div aria-busy="true" aria-label="Loading the directory">' + [0, 1, 2, 3].map(function () { return '<div class="dir-row"><span class="portrait sk"></span><span class="dir-main"><span class="sk dir-sk"></span></span></div>'; }).join('') + '</div>';
-    var i = 0;
-    return head + DIR_GROUPS.map(function (g) {
-      var list = state.dir.people.filter(function (p) { return p.group === g[0]; });
-      return list.length ? '<h3 class="dir-group">' + g[1] + '</h3><ul class="dir-list">' + list.map(function (p) {
-        return '<li><button class="dir-row" data-dir="' + (i++) + '" aria-haspopup="dialog">' + portrait(p) + '<span class="dir-main"><span class="dir-who"><span class="dir-name">' + esc(p.name) + '</span>' +
-          (p.title ? '<span class="dir-title">' + esc(p.title) + '</span>' : '') + '</span> <span class="dir-num">' + esc(fmtPhone(p.phone)) + '</span></span></button></li>';
-      }).join('') + '</ul>' : '';
-    }).join('');
+    if (st === 'nophone') return '<p class="dir-note">There\'s no mobile number on file for you yet. Text the studio to add it, then the directory opens here.</p>';
+    if (st === 'disputed') return '<p class="dir-note">Thanks for letting us know. Your number stays out of the directory while the studio corrects it.</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Review my information</button>';
+    if (st !== 'ok') return '<p class="dir-note">' + (st === 'changed' ? 'Your number was updated. Confirm it to open the directory again.' : 'Confirm your own contact information to open the directory.') + '</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Confirm my information</button>';
+    if (state.dir && state.dir.error) return '<div class="dir-retry" role="status"><span>The directory didn\'t load.</span><button data-dirretry="1">Try again</button></div>';
+    if (!state.dir) return '<div aria-busy="true" aria-label="Loading the directory">' + [0, 1, 2, 3].map(function () { return '<div class="dir-row"><span class="portrait sk"></span><span class="dir-main"><span class="sk dir-sk"></span></span></div>'; }).join('') + '</div>';
+    return '<ul class="dir-list" aria-label="Team directory">' + state.dir.people.map(function (p, i) {
+      return '<li><button class="dir-row" data-dir="' + i + '" aria-haspopup="dialog">' + portrait(p) + '<span class="dir-main"><span class="dir-name">' + esc(p.name) + '</span> ' +
+        (p.title ? '<span class="dir-title">' + esc(p.title) + '</span>' : '') + '</span></button></li>';
+    }).join('') + '</ul>';
   }
 
   function dirSheet(i) {
@@ -2749,9 +2744,26 @@
       '<a class="btn btn-primary" href="sms:' + esc(p.phone) + '" target="_blank" rel="noopener">Text</a>' +
       '<a class="btn btn-outline" href="tel:' + esc(p.phone) + '">Call</a>' +
       '<button class="btn btn-outline" data-sheet="dircopy">Copy number</button>' +
-      (p.me ? '<button class="btn btn-ghost" data-sheet="dirwrong">Report an incorrect number</button>' : '') +
+      (p.me ? '<button class="btn btn-ghost" data-sheet="dirwrong">Report an incorrect number</button>' : '<button class="btn btn-outline" data-sheet="diradd">Add to contacts</button>') +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
     var box = document.querySelector('.sheet'); box.classList.add('dir-sheet'); box.setAttribute('data-who', p.name + p.phone);
+  }
+  /** A contact file made on the phone when asked for: name, title, studio and number. The phone's own Contacts app does the saving. */
+  function dirCard(p) {
+    var t = function (v) { return String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, ' ').replace(/([;,])/g, '\\$1'); };
+    var n = p.name.trim().split(/\s+/), first = n.shift();
+    return ['BEGIN:VCARD', 'VERSION:3.0', 'N:' + t(n.join(' ')) + ';' + t(first) + ';;;', 'FN:' + t(p.name), 'ORG:Village West Pilates'].concat(p.title ? ['TITLE:' + t(p.title)] : [], ['TEL;TYPE=CELL,VOICE:' + p.phone, 'END:VCARD', '']).join('\r\n');
+  }
+  function dirAdd() {
+    var box = document.querySelector('.dir-sheet'), who = box && box.getAttribute('data-who');
+    var p = ((state.dir && state.dir.people) || []).filter(function (x) { return x.name + x.phone === who; })[0]; if (!p) return;
+    try {
+      var url = URL.createObjectURL(new Blob([dirCard(p)], { type: 'text/vcard;charset=utf-8' })), a = document.createElement('a');
+      a.href = url; a.download = p.name.replace(/[^\p{L}\p{N} .'-]/gu, '').trim() + '.vcf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      toast('Open the contact card to save it.');
+    } catch (e) { toast('That didn\'t work here. Copy the number instead.'); }
   }
   function dirCopy() {
     var el = document.getElementById('dir-num'); if (!el) return;

@@ -1018,26 +1018,30 @@ button.link-row { width: 100%; text-align: left; }
 .rp-save:active { transform: translateX(-50%) scale(.985); }
 
 /* Contact and the team directory: flat, quiet, led by faces and names */
-.contact-studio { min-height: 48px; padding: 10px 20px; }
 .contact-form-link { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; padding: 0 8px 0 0; color: var(--text); font-size: 16px; font-weight: 500; text-decoration: none; }
 .contact-form-link:active { opacity: .6; }
 .contact-form-link.muted { color: var(--muted); }
-.dir-head { font-family: var(--serif); font-size: 24px; font-weight: 500; line-height: 1.2; letter-spacing: -.01em; margin-top: 14px; }
-.dir-group { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.3; margin: 12px 0 0; }
-.dir-list + .dir-group { margin-top: 20px; }
-.dir-list { list-style: none; margin: 0; padding: 0; }
+/* Text the studio: just above the tabs, on the page's own color, with one hairline for both. */
+.studio-bar { position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + var(--safe-b)); z-index: 18; padding: 8px 24px; background: var(--bg); border-top: 1px solid var(--line); }
+.studio-bar .btn { max-width: 382px; min-height: 48px; margin: 0 auto; padding: 10px 20px; }
+#app:has(> .studio-bar) + .tabbar { border-top-color: transparent; background: var(--bg); }
+.screen:has(+ .studio-bar) { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 84px); }
+html:has(.studio-bar) { scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b) + 76px); }
+/* On its side a phone is too short for two bars, so this one joins the page. */
+@media (max-height: 480px) {
+  .studio-bar { position: static; border: 0; padding-bottom: calc(var(--tab-h) + var(--safe-b) + 24px); }
+  .screen:has(+ .studio-bar) { padding-bottom: 8px; }
+}
+.dir-list { list-style: none; margin: 6px 0 0; padding: 0; }
 .portrait { position: relative; flex: none; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; background: #EAE3D6; color: #5A5146; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 500; letter-spacing: .02em; }
 .portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .portrait.big { width: 72px; height: 72px; font-size: 22px; }
-.dir-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; text-align: left; color: var(--text); }
-button.dir-row:active { background: #F1EBDF; }
-/* The number sits at the right when it fits beside the name, and moves under it when it doesn't. */
-.dir-main { flex: 1; min-width: 0; min-height: 68px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: space-between; gap: 2px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dir-row { display: flex; align-items: center; gap: 12px; width: calc(100% + 24px); margin: 0 -12px; padding: 0 12px; min-height: 64px; border-radius: 12px; text-align: left; color: var(--text); transition: background .12s ease; }
+button.dir-row:active { background: #EFE8DB; }
+.dir-main { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 9px 0; border-top: 1px solid var(--line); }
 .dir-list > li:first-child .dir-main { border-top-color: transparent; }
-.dir-who { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .dir-name { font-size: 16.5px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .dir-title { color: var(--muted); font-size: 14px; line-height: 1.35; }
-.dir-num { flex: none; color: var(--muted); font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dir-sk { display: block; width: 58%; height: 14px; }
 .dir-note { color: var(--muted); font-size: 15px; line-height: 1.5; margin-top: 8px; }
 .dir-btn { min-height: 48px; margin-top: 14px; font-size: 16px; }
@@ -1058,5 +1062,6 @@ button.dir-row:active { background: #F1EBDF; }
 .dir-setup .btn { min-height: 48px; margin-top: 4px; }
 .dir-setup.screen { padding-bottom: calc(24px + var(--safe-b)); }
 .dir-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 10px; }
-@media (max-width: 340px) { .contact { padding-left: 18px; padding-right: 18px; } }
+@media (max-width: 340px) { .contact { padding-left: 18px; padding-right: 18px; } .studio-bar { padding-left: 18px; padding-right: 18px; } }
+.contact .page-title + .contact-form-link { margin-top: -10px; }
 @media (forced-colors: active) { .portrait { border: 1px solid; } }
