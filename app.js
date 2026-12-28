@@ -447,6 +447,8 @@
       html += '<section class="vw-sec"><div class="vw-h"><h2>' + (state.me.apprentice ? 'Your apprenticeship' : 'Apprentices') + '</h2></div><div class="vw-list">';
       if (canProgress()) html += '<button class="co-link" data-progress="1">' +
         '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
+      if (state.me.apprentice && state.me.log) html += '<a class="co-link" data-log href="' + esc(safeUrl(state.me.log)) + '" target="_blank" rel="noopener">' +
+        '<span class="co-link-text"><span class="co-link-title">Your hours log</span><span class="co-link-sub">Your LEAD log, in Google Drive</span></span>' + icon('external-link') + '</a>';
       if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
         '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">' + (state.me.coteach ? 'Claim the classes you\'ll co-teach' : 'Who has claimed which classes') + '</span></span>' + icon('chevron-right') + '</button>';
       if (canWatch()) html += '<button class="co-link" data-watch="1">' +
@@ -746,6 +748,7 @@
     if (p.studio) more += prRow('Studio meetings', p.studio.attended + ' attended' + (p.studio.missed ? ', ' + p.studio.missed + ' missed' : ''));
     if (more) html += '<div class="pr-sub">Meetings and co-teaching</div>' + more;
     if (p.hasLog && p.lastLogged) html += '<p class="fine pr-foot">' + (named ? 'Last log entry ' : 'Hours come from your LEAD log. Last entry ') + esc(p.lastLogged) + '.</p>';
+    if (named && p.log) html += '<a class="link-btn" href="' + esc(safeUrl(p.log)) + '" target="_blank" rel="noopener">' + icon('external-link') + 'Open hours log</a>';
     return html + '</section>';
   }
   function renderProgress() {
