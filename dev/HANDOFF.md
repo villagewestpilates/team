@@ -240,7 +240,7 @@ Still an idea, not approved: tappable open and close checklists.
 
 Owner: a post for the Apprentices group goes to the apprentices and every manager. "Manager" is the server's `isManagement_` (Arketa admin, manager or Lead Instructor with a linked staff id), the same rule as Today's Team. Managers get these posts as theirs to read. The people list carries `manager` so the compose form's "Apprentices (N people)" count includes them. The studio's lead instructor is no longer in the Apprentices group (Team sheet, 2026-12-21); she keeps the Apprentices section on Home as an app admin.
 
-## v67 (2026-12-21): Resources by category, visibility by Arketa role (owner approved the proposal; deploy waits on the owner)
+## v67 (2026-12-21): Resources by category, visibility by Arketa role (owner approved the proposal; live 2026-12-21, server v27)
 
 - Six categories, in this order: Essentials, Arketa how-to, In the studio, Teaching, Apprenticeship, Leadership. A row of category buttons sits under the search (All first), shown only when the person can see more than one category and hidden while searching; typing a search clears the chosen category. Headings carry a count.
 - Each entry can say what it is (Team column `Kind` in the Resources tab: video, document, spreadsheet, form, folder, link). The word shows under the title and picks the icon; without it the icon is guessed from the link as before.
@@ -249,7 +249,7 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 - The editor's Section is now called Category, and it gains "What it is" and five audience choices.
 - Checks: `server_test_resources.js` (each role, the move, saving), and new category checks in `stage5.js`.
 
-## v68 (2026-12-21): Ask for replies (owner approved building it; deploy waits on the owner)
+## v68 (2026-12-21): Ask for replies (owner approved building it; live 2026-12-26, server v28)
 
 - A switch on each post, off by default (Posts column `AskReplies`). With it on, people can send up to six photos or videos and a private note. Not open comments: that was considered and turned down (moderation, noise).
 - **Who sees them:** the sender sees their own; the poster and every manager (`isManagement_`) who can see the post see them all (`canSeeReplies_`). The count on the post goes only to those people.
@@ -263,3 +263,9 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 - No notification goes out when a reply arrives. The poster sees the count on the post.
 - Deploy the server first, then merge the front end.
 - Checks: `replies.js` and `server_test_replies.js`. Not tested: a real iPhone, and the real Drive (the checks use a pretend one built from Google's published rules).
+
+## Launch audit (2026-12-28)
+
+- The button in every email the app sends had an empty address (`href=""`), so tapping it did nothing. It dates from the Dec 16 email redesign. Fixed in `emailHtml_`; `server_test_email.js` now checks every link. The fix is live only once the server is deployed.
+- Resource links open in Drive under each person's own Google account. The app deciding someone may see an item does not share the file with them: check Drive sharing whenever a resource or a person is added.
+- A person added in the app sees only Essentials until the Sheet has their Arketa staff ID and role.

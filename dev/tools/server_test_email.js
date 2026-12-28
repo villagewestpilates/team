@@ -26,6 +26,8 @@ ok('test mode: exactly one email, to the test address only', mails.length === 1 
 ok('test mode: clearly marked, and says who it would go to', mails[0].subject === '[Test] New from Charlotte: Open house' && /Test email\. Nobody on the team got this/.test(mails[0].htmlBody) && /Adam Test, plus 2 more/.test(mails[0].htmlBody), mails[0].subject);
 ok('sender name and reply-to are the studio', mails[0].name === 'Village West Pilates' && mails[0].replyTo === 'hello@villagewestpilates.com');
 ok('button opens that person\'s link at that post', mails[0].htmlBody.includes('https://team.villagewestpilates.com/?k=' + adam.Token + '&amp;p=' + p1) && mails[0].body.includes('?k=' + adam.Token + '&p=' + p1));
+const hrefs = m => [...m.htmlBody.matchAll(/<a\b[^>]*>/g)].map(x => (x[0].match(/\shref="([^"]*)"/) || [])[1]);
+ok('every link in the email really goes somewhere (no empty href)', hrefs(mails[0]).length > 0 && hrefs(mails[0]).every(h => /^(https:\/\/|mailto:|sms:|tel:)/.test(h || '')) && hrefs(mails[0]).includes('https://team.villagewestpilates.com/?k=' + adam.Token + '&amp;p=' + p1), hrefs(mails[0]).join(' | '));
 ok('preview is plain text, no ** or dashes', /Doors open at 10\. Bring a friend\. One Two/.test(mails[0].htmlBody) && !/\*\*/.test(mails[0].htmlBody));
 ok('no emoji and no em dashes in the email', !/[—–]|[\u{1F300}-\u{1FAFF}]/u.test(mails[0].htmlBody + mails[0].subject + mails[0].body));
 reset(); r = w.call(adam, { action: 'nudge', postId: p1, ids: [molly.PersonId, ash.PersonId] });
