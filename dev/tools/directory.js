@@ -19,7 +19,7 @@ const ROSTER = () => [
   P('Cole Whitman', 103, 'Lead Instructor', 'data:image/jpeg;base64,AAAA'), P('Bethany Carr', 101, 'Studio Manager', faces[0]), P('Adam Keller', 102, process.env.PORTRAITS ? 'Founder & CEO' : '')];
 const IN_ORDER = 'Adam Keller,Alexandria Featherstone-Montgomery,Bethany Carr,Cole Whitman,Imani Brooks,Jordan Abbott,Jordan Lee,Molly Hartman,Priya Nair,Rosa Vale,Theo Park';
 const FORM = 'https://villagewestpilates.w.arketa.com/form/ekbE897UCdAStTJH1VSF';
-const AGREE = 'I understand and agree that my name, mobile number and profile photo, if available, will be visible to all active Village West team members, including management, instructors and apprentices, for work-related communication.';
+const AGREE = 'I understand that my name, mobile number and profile photo, if available, are visible to all active Village West team members, including management, instructors and apprentices, for work-related communication.';
 
 (async () => {
   await new Promise(r => server.listen(8788, r));
@@ -116,6 +116,12 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   check('losing access clears everything on screen and on the phone', !(await names(pg)).length && (await pg.textContent('h1')) === 'This link didn\'t work' && !(await pg.evaluate(() => localStorage.getItem('vwp.data'))));
   check('no script errors', !s.w.errors.length, s.w.errors.join(' | ')); await s.ctx.close();
 
+  // Someone whose number is hidden or missing is still listed
+  s = await open('ok'); pg = s.page; s.w.people.find(p => p.name === 'Theo Park').phone = ''; await s.contact();
+  check('someone without a number is still listed', (await names(pg)).join() === IN_ORDER);
+  await pg.click('button.dir-row:has-text("Theo Park")'); await pg.waitForSelector('.dir-sheet'); await pg.waitForTimeout(300); await s.shot('03b-no-number');
+  check('their sheet says so, with no dead buttons', /No number available right now/.test(await pg.textContent('.dir-sheet')) && !(await pg.$('.dir-sheet a, #dir-num, [data-sheet="dircopy"], [data-sheet="diradd"]')) && !!(await pg.$('.dir-sheet [data-sheet="close"]'))); await s.ctx.close();
+
   // Your own row, blocked copying, offline
   s = await open('ok', { noClip: true }); pg = s.page; await s.contact();
   await pg.click('button.dir-row:has-text("Molly Hartman")'); await pg.waitForSelector('.dir-sheet'); await pg.click('[data-sheet="dircopy"]'); await pg.waitForTimeout(150);
@@ -130,7 +136,7 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   // Setup
   s = await open('needed'); pg = s.page; await pg.waitForSelector('#dir-agree'); await pg.waitForTimeout(300); await s.shot('05-setup'); await s.shot('05-setup-full', true);
   check('someone who has not agreed starts at setup, with only their own details', (await pg.textContent('h1')) === 'Your contact information' && /Molly Hartman/.test(await pg.textContent('.dir-me')) && /\(443\) 555-0130/.test(await pg.textContent('.dir-me')) && !s.w.sent.some(q => q.action === 'directory'));
-  check('the wording is the owner\'s, and the box starts empty', (await pg.textContent('.dir-check span')) === AGREE && !(await pg.isChecked('#dir-agree')) && (await pg.textContent('.dir-setup')).includes('Please keep team contact information private. Don\u2019t share it outside Village West or use it for personal solicitation.'));
+  check('the wording says they are visible, and the box starts empty', (await pg.textContent('.dir-check span')) === AGREE && !(await pg.isChecked('#dir-agree')) && (await pg.textContent('.dir-setup')).includes('Please keep team contact information private. Don\u2019t share it outside Village West or use it for personal solicitation.'));
   await pg.click('[data-diragree]'); check('it cannot be completed without the box', (await pg.textContent('#dir-err')) === 'Check the box to continue.' && !s.w.sent.some(q => q.action === 'directoryConfirm') && (await pg.evaluate(() => document.activeElement.id)) === 'dir-agree');
   s.w.phone = '+14435550139'; await pg.check('#dir-agree'); await pg.click('[data-diragree]'); await pg.waitForFunction(() => /0139/.test((document.querySelector('.dir-me') || {}).textContent || '')); check('a number that changed meanwhile is shown again, with the box empty', !(await pg.isChecked('#dir-agree')));
   await pg.check('#dir-agree'); await pg.click('[data-diragree]'); await pg.waitForSelector('button.dir-row');
@@ -140,7 +146,7 @@ const AGREE = 'I understand and agree that my name, mobile number and profile ph
   s = await open('needed'); pg = s.page; await pg.waitForSelector('#dir-agree'); check('the studio can be texted from setup', (await pg.getAttribute('.dir-foot a', 'href')) === 'sms:+14435550100');
   await pg.click('[data-dirlater]'); await pg.waitForSelector('#tabbar:not([hidden])'); await pg.click('[data-tab="contact"]'); await pg.waitForSelector('[data-dirsetup]'); await pg.waitForTimeout(200); await s.shot('06-contact-not-set-up');
   check('Not now leaves the directory closed and the studio actions open', !(await pg.$('.dir-row')) && !!(await pg.$('.studio-bar .btn')) && !!(await pg.$('.studio-bar .btn-outline'))); await s.ctx.close();
-  for (const [st, words] of [['nophone', 'no mobile number on file'], ['disputed', 'stays out of the directory']]) { s = await open(st); await s.page.click('[data-tab="contact"]'); await s.page.waitForTimeout(250); check(st + ': says why, shows nobody', (await s.page.textContent('.contact')).includes(words) && !(await s.page.$('.dir-row'))); await s.ctx.close(); }
+  for (const [st, words] of [['nophone', 'no mobile number on file'], ['disputed', 'hidden while the studio corrects it']]) { s = await open(st); await s.page.click('[data-tab="contact"]'); await s.page.waitForTimeout(250); check(st + ': says why, shows nobody', (await s.page.textContent('.contact')).includes(words) && !(await s.page.$('.dir-row'))); await s.ctx.close(); }
   for (const st of ['none', undefined]) { s = await open(st); await s.page.click('[data-tab="contact"]'); await s.page.waitForTimeout(250); check('no directory for ' + (st ? 'an account that is not a team member' : 'an older server') + ', studio actions stay', !(await s.page.$('.dir-list, .dir-note')) && !!(await s.page.$('.studio-bar .btn'))); await s.ctx.close(); }
   // Numbers an older version saved on the phone are dropped
   const old = JSON.stringify({ k: 'k'.repeat(30), res: { ok: true, me: { id: 'p0', name: 'Molly Hartman', role: 'member' }, posts: [], contacts: [{ name: 'The studio', phone: '+14435550100', primary: true }, { name: 'Bethany', phone: '+14435550101' }] } });

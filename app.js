@@ -2328,7 +2328,7 @@
     });
   }
 
-  var DIR_WORDS = { ok: 'Listed', needed: 'Waiting for them', changed: 'New number, waiting', disputed: 'Number reported wrong', nophone: 'No mobile number' };
+  var DIR_WORDS = { ok: 'Listed, confirmed', needed: 'Listed, not confirmed yet', changed: 'Listed, new number not confirmed yet', disputed: 'Listed, number reported wrong and hidden', nophone: 'Listed, no mobile number' };
   function personSheet(id, note) {
     var x = person(id); if (!x) return;
     var me = x.id === state.me.id, link = linkFor(x);
@@ -2356,7 +2356,7 @@
       '<label class="lbl" for="pf-name" style="margin-top:6px">Name</label><input class="input" id="pf-name" autocomplete="off" placeholder="First and last name" value="' + esc(x ? x.name : '') + '">' +
       '<label class="lbl" for="pf-email">Email</label><input class="input" id="pf-email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="name@example.com" value="' + esc(x ? x.email : '') + '">' +
       (x && x.mobile === undefined ? '' : '<label class="lbl" for="pf-mobile">Mobile number</label><input class="input" id="pf-mobile" type="tel" inputmode="tel" autocomplete="off" placeholder="(443) 555-0100" value="' + esc(x && x.mobile ? fmtPhone(x.mobile) : '') + '">' +
-        '<p class="fine" style="margin-top:8px">A new number stays out of the directory until they confirm it. Change it in Arketa too.</p>' +
+        '<p class="fine" style="margin-top:8px">A new number shows in the directory right away. Change it in Arketa too.</p>' +
         '<label class="lbl" for="pf-title">Title <span class="opt">optional</span></label><input class="input" id="pf-title" maxlength="60" autocomplete="off" placeholder="Studio Manager" value="' + esc(x ? x.title || '' : '') + '">') +
       '<div class="lbl">Role</div><div class="seg-group" id="pf-role">' + ['member', 'poster', 'admin'].map(function (r) {
         return '<button class="seg-btn' + (f.role === r ? ' on' : '') + '" data-prole="' + r + '" aria-pressed="' + (f.role === r) + '">' + ROLE_WORDS[r] + '</button>'; }).join('') + '</div>' +
@@ -2743,7 +2743,7 @@
     var st = dirState();
     if (!st || st === 'none') return '';
     if (st === 'nophone') return '<p class="dir-note">There\'s no mobile number on file for you yet. Text the studio to add it, then the directory opens here.</p>';
-    if (st === 'disputed') return '<p class="dir-note">Thanks for letting us know. Your number stays out of the directory while the studio corrects it.</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Review my information</button>';
+    if (st === 'disputed') return '<p class="dir-note">Thanks for letting us know. Your number is hidden while the studio corrects it.</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Review my information</button>';
     if (st !== 'ok') return '<p class="dir-note">' + (st === 'changed' ? 'Your number was updated. Confirm it to open the directory again.' : 'Confirm your own contact information to open the directory.') + '</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Confirm my information</button>';
     if (state.dir && state.dir.error) return '<div class="dir-retry" role="status"><span>The directory didn\'t load.</span><button data-dirretry="1">Try again</button></div>';
     if (!state.dir) return '<div aria-busy="true" aria-label="Loading the directory">' + [0, 1, 2, 3].map(function () { return '<div class="dir-row"><span class="portrait sk"></span><span class="dir-main"><span class="sk dir-sk"></span></span></div>'; }).join('') + '</div>';
@@ -2757,10 +2757,10 @@
     var p = state.dir && state.dir.people && state.dir.people[i]; if (!p) return;
     var row = function (what, ic, words) { return '<button class="dir-act" data-sheet="' + what + '">' + icon(ic) + '<span>' + words + '</span></button>'; };
     sheet('<div class="grab" aria-hidden="true"></div>' +
-      '<div class="dir-top">' + portrait(p, 'xl') + '<h2>' + esc(p.name) + '</h2>' + (p.title ? '<p>' + esc(p.title) + '</p>' : '') + '<p class="dir-sheet-num" id="dir-num">' + esc(fmtPhone(p.phone)) + '</p></div>' +
-      '<div class="dir-main-acts"><a class="btn btn-primary" href="sms:' + esc(p.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text</span></a>' +
+      '<div class="dir-top">' + portrait(p, 'xl') + '<h2>' + esc(p.name) + '</h2>' + (p.title ? '<p>' + esc(p.title) + '</p>' : '') + (p.phone ? '<p class="dir-sheet-num" id="dir-num">' + esc(fmtPhone(p.phone)) + '</p>' : '<p class="dir-note">No number available right now.</p>') + '</div>' +
+      (p.phone ? '<div class="dir-main-acts"><a class="btn btn-primary" href="sms:' + esc(p.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text</span></a>' +
       '<a class="btn btn-primary" href="tel:' + esc(p.phone) + '">' + icon('phone') + '<span>Call</span></a></div>' +
-      '<div class="dir-acts">' + row('dircopy', 'copy', 'Copy number') + (p.me ? row('dirwrong', 'flag', 'Report an incorrect number') : row('diradd', 'user-plus', 'Add to contacts')) + '</div>' +
+      '<div class="dir-acts">' + row('dircopy', 'copy', 'Copy number') + (p.me ? row('dirwrong', 'flag', 'Report an incorrect number') : row('diradd', 'user-plus', 'Add to contacts')) + '</div>' : '') +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
     var box = document.querySelector('.sheet'); box.classList.add('dir-sheet'); box.setAttribute('data-who', p.name + p.phone);
   }
@@ -2817,7 +2817,7 @@
     });
   }
 
-  /* The setup step: each person sees their own entry and agrees before it is shared. */
+  /* The setup step: each person sees their own entry and confirms it before they can open the directory. They are listed either way. */
   function dirAsk() {
     if (dirLater || (dirState() !== 'needed' && dirState() !== 'changed') || modalOpen() || state.view !== 'tab' || state.tab !== 'home') return;
     openDirSetup();
@@ -2845,7 +2845,7 @@
     return top + '<div class="dir-me">' + portrait(m, 'big') + '<div><div class="dir-me-name">' + esc(m.name) + '</div><div class="dir-sheet-num">' + (m.phone ? esc(fmtPhone(m.phone)) : 'No mobile number on file') + '</div></div></div>' +
       (m.phone ? '<button class="contact-form-link" data-dirwrong="1">Report an incorrect number</button>' +
         (m.directory === 'disputed' ? '<p class="dir-note">You reported this number. If it\'s right after all, you can confirm it here.</p>' : '') +
-        '<label class="dir-check"><input type="checkbox" id="dir-agree" aria-describedby="dir-err"><span>I understand and agree that my name, mobile number and profile photo, if available, will be visible to all active Village West team members, including management, instructors and apprentices, for work-related communication.</span></label>' +
+        '<label class="dir-check"><input type="checkbox" id="dir-agree" aria-describedby="dir-err"><span>I understand that my name, mobile number and profile photo, if available, are visible to all active Village West team members, including management, instructors and apprentices, for work-related communication.</span></label>' +
         '<p class="dir-note">Please keep team contact information private. Don\u2019t share it outside Village West or use it for personal solicitation.</p>' +
         '<p class="dir-err" id="dir-err" role="alert"></p>' +
         '<button class="btn btn-primary" data-diragree="1">Confirm and continue</button>'
@@ -2871,7 +2871,7 @@
       btn.disabled = false; err.textContent = (res && res.message) || 'That didn\'t save. Try again.';
     }).catch(function () { dirBusy = false; btn.disabled = false; err.textContent = 'That didn\'t save. Check your connection and try again.'; });
   }
-  /** Reporting takes the number out of the directory first, then offers the text to the studio. Nothing is changed in Arketa. */
+  /** Reporting hides the number in the directory first, then offers the text to the studio. Nothing is changed in Arketa. */
   function dirWrong() {
     var mine = state.dirMine && state.dirMine.phone ? state.dirMine : ((state.dir && state.dir.people) || []).filter(function (p) { return p.me; })[0];
     if (!mine || dirBusy) return;
@@ -2883,7 +2883,7 @@
       if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t save. Text the studio instead.');
       state.me.directory = res.directory; state.dir = null; dirTurn++; saveLocalSnapshot();
       if (state.view === 'dirsetup') loadDirMine(); else dirRedraw();
-      sheet('<h2>Your number is hidden</h2><p>It stays out of the directory until it\'s corrected and you confirm it. Send the studio the right one.</p>' +
+      sheet('<h2>Your number is hidden</h2><p>It stays hidden until the studio corrects it. Send them the right one.</p>' +
         '<a class="btn btn-primary" href="' + esc(studioSms('Hi! The mobile number listed for me in the team app is incorrect. The right number is ')) + '" target="_blank" rel="noopener">Text the studio</a><button class="btn btn-ghost" data-sheet="close">Done</button>');
     }).catch(function () { dirBusy = false; toast('That didn\'t save. Check your connection, or text the studio.'); });
   }
