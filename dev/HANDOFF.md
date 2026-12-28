@@ -269,3 +269,8 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 - The button in every email the app sends had an empty address (`href=""`), so tapping it did nothing. It dates from the Dec 16 email redesign. Fixed in `emailHtml_`; `server_test_email.js` now checks every link. The fix is live only once the server is deployed.
 - Resource links open in Drive under each person's own Google account. The app deciding someone may see an item does not share the file with them: check Drive sharing whenever a resource or a person is added.
 - A person added in the app sees only Essentials until the Sheet has their Arketa staff ID and role.
+
+## v69 (2026-12-28): Contact buttons and the request form
+
+- Contact has a "Send a request or suggestion" button. It opens the studio's Instructor Request Form in Arketa (`REQUEST_FORM` in `app.js`), so requests land in one list instead of the inbox. If the form is ever replaced in Arketa, change that one address.
+- Each person on Contact is one big button that opens a text. Call, where an admin has switched it on, stays a separate button beside it.

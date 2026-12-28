@@ -76,8 +76,11 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   check('four Text buttons with sms links in new tabs, studio first', hrefs.join(',') === 'sms:+14435550100|_blank,sms:+14435550101|_blank,sms:+14435550102|_blank,sms:+12145550103|_blank', hrefs.join(','));
   check('studio is the big one, number shown plainly', !(await pg.$('.contact-main-title')) && (await pg.textContent('.contact-main a.btn-primary')).trim() === 'Text the studio' && (await pg.textContent('.contact-num')) === '(443) 555-0100');
   check('tap targets at least 44px', await pg.$$eval('.screen a[href^="sms:"], .screen a[href^="tel:"]', e => e.every(a => a.getBoundingClientRect().height >= 44)));
-  check('it says what to reach each person about', (await pg.$$eval('.person-row', e => e.map(r => r.innerText.replace(/\n+/g, ' | ')))).find(t => t.startsWith('Bethany')).includes('Sub cover and schedule changes'));
+  check('it says what to reach each person about', (await pg.$$eval('.person-row', e => e.map(r => r.innerText.replace(/\n+/g, ' | ')))).find(t => t.startsWith('Text Bethany')).includes('Sub cover and schedule changes'));
   check('a Call button shows only where it is switched on', (await pg.$$eval('.screen a[href^="tel:"]', e => e.map(a => a.getAttribute('href')))).join() === 'tel:+14435550102');
+  const people = await pg.$$eval('.contact-list .res-item', e => e.map(r => { const b = r.querySelector('a.person-row'), x = b.getBoundingClientRect(); return { says: b.querySelector('.person-name').textContent, h: x.height, share: x.width / r.getBoundingClientRect().width, nested: b.querySelectorAll('a,button').length }; }));
+  check('each person is one big text button, with nothing tappable inside it', people.length === 3 && people.every(p => /^Text /.test(p.says) && p.h >= 60 && p.share > 0.75 && !p.nested), JSON.stringify(people));
+  check('the request form button opens the Arketa form in a new tab', (await pg.$$eval('a.request-row', e => e.map(x => x.getAttribute('href') + '|' + x.target + '|' + (x.getBoundingClientRect().height >= 44)))).join() === 'https://villagewestpilates.w.arketa.com/form/ekbE897UCdAStTJH1VSF|_blank|true');
   check('team member cannot edit contacts', !(await pg.$('[data-contact-edit]')));
   check('no side scroll', await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await shot(pg, '02-contact');

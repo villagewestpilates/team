@@ -74,7 +74,7 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
       check('back returns to Home', !!(await page.$('.top')));
       await page.tap('[data-tab="contact"]'); await page.waitForSelector('.contact-main');
       const names = await page.evaluate(() => [...document.querySelectorAll('.person-name')].map(e => e.textContent).join());
-      check('Contact leaves out your own number and keeps everyone else', names === 'Jordan', names);
+      check('Contact leaves out your own number and keeps everyone else', names === 'Text Jordan', names);
       await page.screenshot({ path: path.join(OUT, 'contact-without-me.png') });
     }
     await page.context().close();

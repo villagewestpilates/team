@@ -2640,6 +2640,9 @@
 
   /* ---------- Contact ---------- */
 
+  // The studio's request form in Arketa. A public form page: no sign-in, nothing private in the address.
+  var REQUEST_FORM = 'https://villagewestpilates.w.arketa.com/form/ekbE897UCdAStTJH1VSF';
+
   function fmtPhone(p) {
     var d = String(p).replace(/\D/g, '');
     if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1);
@@ -2662,11 +2665,13 @@
         '<a class="btn btn-primary" href="sms:' + esc(first.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + esc(first.label || 'Text the studio') + '</a>' +
         (first.call ? '<a class="btn btn-outline" href="tel:' + esc(first.phone) + '" style="margin-top:10px">' + icon('phone') + 'Call the studio</a>' : '') +
         (admin ? '<button class="link-btn" data-contact-edit="' + state.contacts.indexOf(first) + '" style="margin-top:6px">' + icon('pencil') + 'Edit the studio line' + icon('chevron-right') + '</button>' : '') + '</section>' +
-      (rest.length ? '<h2 class="section-label">Or reach someone directly</h2><div class="rows-list">' + rest.map(function (c) {
-        return '<div class="res-item"><div class="person-row"><span class="person-row-text"><span class="person-name">' + esc(c.name) + '</span>' +
-          (c.note ? '<span class="person-sub">' + esc(c.note) + '</span>' : '') + '<span class="person-sub num">' + esc(fmtPhone(c.phone)) + '</span></span>' +
-          (c.call ? '<a class="mini-btn" href="tel:' + esc(c.phone) + '" aria-label="Call ' + esc(c.name) + '">Call</a>' : '') +
-          '<a class="mini-btn" href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener" aria-label="' + esc(c.label || 'Text ' + c.name) + '">Text</a></div>' + pencil(c) + '</div>';
+      '<h2 class="section-label">Requests and ideas</h2><div class="rows-list"><a class="res-row request-row" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">' + icon('clipboard-list') +
+        '<span class="res-text"><span class="res-title">Send a request or suggestion</span><span class="res-sub">Class times, equipment, props, studio amenities, or any idea</span></span>' + icon('chevron-right') + '</a></div>' +
+      // Each person is one big button that opens a text. Call, where it is switched on, stays its own button beside it.
+      (rest.length ? '<h2 class="section-label">Text someone directly</h2><div class="rows-list contact-list">' + rest.map(function (c) {
+        return '<div class="res-item"><a class="person-row tap" href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener"><span class="person-row-text"><span class="person-name">' + esc(c.label || 'Text ' + c.name) + '</span>' +
+          (c.note ? '<span class="person-sub">' + esc(c.note) + '</span>' : '') + '<span class="person-sub num">' + esc(fmtPhone(c.phone)) + '</span></span>' + icon('message-circle') + '</a>' +
+          (c.call ? '<a class="res-edit" href="tel:' + esc(c.phone) + '" aria-label="Call ' + esc(c.name) + '">' + icon('phone') + '</a>' : '') + pencil(c) + '</div>';
       }).join('') + '</div>' : '') + add + '</div>';
   }
   function contactForm(which) {
