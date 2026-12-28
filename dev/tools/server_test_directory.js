@@ -7,7 +7,7 @@ const w = makeWorld(); const logged = []; w.ctx.console = { log: (...a) => logge
 const put = w.ctx.appendRows_; w.ctx.appendRows_ = (name, rows) => put(name, rows.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v !== 'string' ? v : /^\d+$/.test(v) ? Number(v) : /^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v) : v]))));
 const POLICY = vm.runInContext('DIR_POLICY', w.ctx), ROLES = vm.runInContext('DIR_ROLES', w.ctx);
 const role = title => Object.keys(ROLES).find(k => ROLES[k] === title);
-const INSTRUCTOR = role('Instructor'), APPRENTICE = role('Apprentice'), LEAD = role('Lead Instructor');
+const INSTRUCTOR = role('Instructor'), APPRENTICE = role('Apprentice Instructor'), LEAD = role('Lead Instructor');
 const link = (n, arketaRole, extra) => Object.assign({ ArketaStaffId: 'arketa_' + n, ArketaRole: arketaRole, Mobile: '(443) 555-01' + String(n).padStart(2, '0') }, extra);
 const ask = (who, action, extra) => w.call(who, Object.assign({ action }, extra));
 const agree = who => { const s = ask(who, 'directorySetup'); return ask(who, 'directoryConfirm', { agree: true, policy: s.policy, phone: s.phone }); };
@@ -40,7 +40,7 @@ ok('management, instructors and apprentices all see the same list', [olive, lee,
 w.tables.Portraits.push({ PersonId: ivy.PersonId, Data: 'data:image/jpeg;base64,AAAA' }, { PersonId: ned.PersonId, Data: 'https://example.com/private.jpg' }, { PersonId: lee.PersonId, Data: 'data:image/svg+xml;base64,AAAA' });
 r = ask(ann, 'directory'); const by = n => r.people.find(p => p.name.startsWith(n));
 ok('only the name, title, number and photo are sent', r.people.every(p => Object.keys(p).filter(k => k !== 'me').sort().join() === 'name,phone,photo,title') && Object.keys(r).join() === 'ok,people' && r.people.filter(p => p.me).length === 1 && !/@example|arketa_|token|p_ivy/i.test(JSON.stringify(r)));
-ok('titles: the Team tab\'s own first, otherwise from the Arketa role; someone with two roles is listed once', by('Lee').title === 'Lead Instructor' && by('Olive').title === 'Owner' && by('Ivy').title === 'Instructor' && by('Ann').title === 'Apprentice' && r.people.filter(p => /^Lee/.test(p.name)).length === 1);
+ok('titles: the Team tab\'s own first, otherwise from the Arketa role; someone with two roles is listed once', by('Lee').title === 'Lead Instructor' && by('Olive').title === 'Owner' && by('Ivy').title === 'Instructor' && by('Ann').title === 'Apprentice Instructor' && r.people.filter(p => /^Lee/.test(p.name)).length === 1);
 ok('only small embedded pictures are used, never links', by('Ivy').photo === 'data:image/jpeg;base64,AAAA' && by('Ned').photo === '' && by('Lee').photo === '');
 ok('a leadership title grants nothing', !w.call(lee, { action: 'team' }).ok && !w.call(lee, { action: 'saveContacts', contacts: [{ phone: '4435550100', primary: true }] }).ok);
 w.person('Ivytwo', 'member', false, { ArketaStaffId: 'arketa_3', ArketaRole: INSTRUCTOR, Mobile: '4435550103' }); put('DirectoryLog', [{ PersonId: 'p_ivytwo', ArketaStaffId: 'arketa_3', Kind: 'confirmed', PolicyVersion: POLICY, Phone: '+14435550103' }]);
@@ -57,6 +57,14 @@ team(ned).Mobile = '4435550177'; ok('a corrected number waits for them', names(a
 team(ned).ArketaStaffId = 'arketa_someone_else'; ok('a confirmation belongs to one staff id', names(ned) === 'setup:needed' && names(ann) === 'Ann,Ivy,Lee,Olive');
 team(ivy).Deactivated = true; ok('deactivating someone removes them and closes it on their next request', names(ann) === 'Ann,Lee,Olive' && ask(ivy, 'directory').code === 'auth');
 vm.runInContext("DIR_POLICY = 'v2099-01-01'", w.ctx); ok('new wording asks everyone again', names(ann) === 'setup:needed' && names(olive) === 'setup:needed'); vm.runInContext('DIR_POLICY = ' + JSON.stringify(POLICY), w.ctx);
+
+// Titles are words only: changing one changes nothing about what a person can see or do
+{
+  const can = p => JSON.stringify([w.call(p, { action: 'boot', quiet: true }), w.call(p, { action: 'team' }), w.call(p, { action: 'savePost', post: {} }), w.call(p, { action: 'saveResource', resource: { title: 'x', section: 'y' } }).code, w.call(p, { action: 'today' })].map(x => x && typeof x === 'object' ? { ok: x.ok, code: x.code, me: x.me, canPost: x.canPost, people: x.people && x.people.length } : x));
+  const before = [lee, ann].map(can);
+  for (const t of ['Founder & CEO', 'Studio Manager', 'admin', 'manager', 'Lead Instructor', '']) { [lee, ann].forEach(p => { team(p).Title = t; }); ok('title "' + t + '" changes no access', [lee, ann].map(can).join() === before.join()); }
+  const kept = team(olive).Title; team(olive).Title = 'Apprentice Instructor'; ok('...and a smaller title takes nothing away', w.call(olive, { action: 'team' }).ok); team(olive).Title = kept;
+}
 
 // The rest of the app
 const boot = who => w.call(who, { action: 'boot', quiet: true });

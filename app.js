@@ -145,11 +145,13 @@
       '<a href="$1" target="_blank" rel="noopener">$1</a>');
   }
   function inline(t) { return linkify(t).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>'); }
+  /** A link on a line of its own gets the height of a button, so a thumb can hit it. */
+  function soloLinks(html) { return html.replace(/^([ \t]*)<a (href="[^"]*" target="_blank" rel="noopener">[^<]*<\/a>[ \t]*)$/gm, '$1<a class="solo" $2'); }
   /** Plain text with line breaks and links, plus **bold** and lines that start with "- " as bullets. */
   function renderBody(text) {
     var out = '', buf = [], list = [];
-    function flushText() { if (buf.join('').trim()) out += '<div class="para">' + inline(buf.join('\n').replace(/^\n+|\n+$/g, '')) + '</div>'; buf = []; }
-    function flushList() { if (list.length) out += '<ul>' + list.map(function (l) { return '<li>' + inline(l) + '</li>'; }).join('') + '</ul>'; list = []; }
+    function flushText() { if (buf.join('').trim()) out += '<div class="para">' + soloLinks(inline(buf.join('\n').replace(/^\n+|\n+$/g, ''))) + '</div>'; buf = []; }
+    function flushList() { if (list.length) out += '<ul>' + list.map(function (l) { return '<li>' + soloLinks(inline(l)) + '</li>'; }).join('') + '</ul>'; list = []; }
     String(text).split('\n').forEach(function (l) {
       var m = /^\s*[-•*]\s+(.*)$/.exec(l);
       if (m) { flushText(); list.push(m[1]); } else { flushList(); buf.push(l); }
@@ -1211,6 +1213,7 @@
     var mark = key === shownScreen ? focusMark() : null;
     app.innerHTML = html;
     if (state.view === 'today') drawToday();
+    fitStudioBar();
     if (key === shownScreen) { if (mark) focusBack(mark); }
     else if (shownScreen !== null && !modalOpen()) focusHeading();
     shownScreen = key;
@@ -1352,7 +1355,7 @@
   function showPhotoFull(src) {
     var v = document.createElement('div');
     v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Photo');
-    v.innerHTML = '<button class="viewer-close" aria-label="Close photo">' + icon('x') + '</button><img src="' + src + '" alt="Photo for this post">';
+    v.innerHTML = '<img src="' + src + '" alt="Photo for this post"><div class="viewer-bar"><button class="viewer-close" aria-label="Close photo">' + icon('x') + 'Close</button></div>';
     v.addEventListener('click', function (e) { if (e.target.tagName !== 'IMG') { v.remove(); modalOff(); } });
     document.body.appendChild(v);
     modalOn(v.querySelector('button'));
@@ -1424,7 +1427,13 @@
     }).catch(function () { want.error = 'The replies didn\'t load. Check your connection.'; }).then(function () { if (state.replies === want) rpRedraw(id); });
   }
 
-  function rpBar() {
+  /** Back, or Back with Send reply beside it. What went wrong and how far the sending has got show right above the button. */
+  function rpBar(p) {
+    var d = p && rpFor(p.id);
+    if (d && (!p.myReplies || d.files.length || d.noteOpen || d.error || d.line)) {
+      return '<div class="readbar"><div class="readbar-in"><p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p><p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
+        '<div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="btn btn-primary" data-rp-send="1"' + (d.sending ? ' disabled' : '') + '>' + (d.sending ? 'Sending' : 'Send reply') + '</button></div></div></div>';
+    }
     return '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">Back</button></div></div></div>';
   }
   function rpTop(head, p) {
@@ -1453,7 +1462,7 @@
 
   /** Photos first. The note is one line that opens when it is wanted. */
   function rpForm(p) {
-    var d = rpFor(p.id), off = d.sending ? ' disabled' : '', n = d.files.length, again = !!p.myReplies;
+    var d = rpFor(p.id), off = d.sending ? ' disabled' : '', n = d.files.length;
     var tiles = d.files.map(function (f, i) {
       return '<div class="rp-tile">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="' + (f.video ? 'Video ' : 'Photo ') + (i + 1) + '">' : '') + (f.video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') +
         (d.sending ? '' : '<button class="photo-x" data-rp-drop="' + f.n + '" aria-label="Take out ' + (f.video ? 'video ' : 'photo ') + (i + 1) + '">' + icon('x') + '</button>') + '</div>';
@@ -1464,15 +1473,12 @@
       '<input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
       (d.noteOpen ? '<label class="rp-hid" for="rp-note">Note</label><textarea class="input rp-text" id="rp-note" rows="3" maxlength="1000" placeholder="Your note"' + off + '>' + esc(d.note) + '</textarea>'
         : '<button class="rp-line-btn" data-rp-note="1"' + off + '>Add a note <span>(optional)</span></button>') +
-      '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p>' +
-      (again && !n && !d.noteOpen ? '' : '<button class="btn btn-primary" data-rp-send="1"' + off + '>' + (d.sending ? 'Sending' : 'Send reply') + '</button>') +
-      '<p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
       '<p class="rp-quiet">Visible to ' + esc(rpWho(p)) + '.' + (rpShares(p) ? '<br>Photos may be shared on Instagram.' : '') + '</p></div>';
   }
   function renderReply() {
     var p = byId(state.postId);
-    if (!p.myReplies) return rpTop('Reply to ' + rpFirst(p), p) + (p.ask ? rpForm(p) : '') + '</div>' + rpBar();
-    return rpTop('Your reply', p) + rpList(false) + (p.ask ? '<h2 class="rp-more">Send another</h2>' + rpForm(p) : '') + '</div>' + rpBar();
+    if (!p.myReplies) return rpTop('Reply to ' + rpFirst(p), p) + (p.ask ? rpForm(p) : '') + '</div>' + rpBar(p.ask && p);
+    return rpTop('Your reply', p) + rpList(false) + (p.ask ? '<h2 class="rp-more">Send another</h2>' + rpForm(p) : '') + '</div>' + rpBar(p.ask && p);
   }
 
   /* Getting files ready. Photos are redrawn as a JPEG big enough for Instagram, which also drops where they were taken. */
@@ -1626,7 +1632,7 @@
     if (!f) return;
     var v = document.createElement('div'), word = f.video ? 'video' : 'photo', url = '';
     v.className = 'viewer rp-viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', f.video ? 'Video' : 'Photo');
-    v.innerHTML = '<button class="viewer-close" aria-label="Close ' + word + '">' + icon('x') + '</button><p class="rp-loading" role="status">Loading</p>';
+    v.innerHTML = '<p class="rp-loading" role="status">Loading</p><div class="viewer-bar"><button class="viewer-close" aria-label="Close ' + word + '">' + icon('x') + 'Close</button></div>';
     document.body.appendChild(v); modalOn(v.querySelector('button'));
     var gone = function () { return !document.body.contains(v); };
     v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('.viewer-close')) { v.remove(); modalOff(); if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 1000); } });
@@ -1636,7 +1642,7 @@
       url = URL.createObjectURL(blob); line.remove();
       var el = document.createElement(f.video ? 'video' : 'img');
       if (f.video) { el.controls = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.onerror = function () { toast('This phone can\'t play it here. Save it to watch.'); }; } else el.alt = 'Photo from ' + who.split('-')[0];
-      el.src = url; v.appendChild(el);
+      el.src = url; v.insertBefore(el, v.lastChild);
       var save = document.createElement('button'), name = who + '.' + ({ 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'video/webm': 'webm' }[f.mime] || 'mp4');
       save.className = 'btn rp-save'; save.textContent = 'Save'; save.setAttribute('aria-label', 'Save ' + word);
       save.addEventListener('click', function () {
@@ -1645,7 +1651,7 @@
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(function () {});
         var a = document.createElement('a'); a.href = url; a.download = name; a.click();
       });
-      v.appendChild(save);
+      v.lastChild.appendChild(save);
     }).catch(function (err) { if (!gone()) line.textContent = err.say || 'That didn\'t load. Check your connection and open it again.'; });
   }
 
@@ -2668,12 +2674,20 @@
   function renderContact() {
     var line = studioLine();
     return '<div class="screen contact"><h1 class="page-title">Contact</h1>' +
-      '<a class="contact-form-link" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">Requests + Feedback <span aria-hidden="true">\u2197\uFE0E</span></a>' +
       (contactAdmin() ? '<button class="contact-form-link muted" data-contact-edit="0">Edit the studio number</button>' : '') +
       directoryPart() + '</div>' +
       // Sits just above the tabs, within reach of either thumb. The screen leaves room for it, so it never covers the list.
-      (line ? '<div class="studio-bar"><a class="btn btn-primary" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">Text the studio</a></div>' : '');
+      '<div class="studio-bar"><div class="studio-acts">' +
+      (line ? '<a class="btn btn-primary" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text the studio</span></a>' : '') +
+      '<a class="btn btn-outline" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">' + icon('clipboard-list') + '<span>Requests + Ideas</span></a></div></div>';
   }
+  /** Side by side when both labels fit, one above the other when they don't. The screen needs to know which, to leave enough room. */
+  function fitStudioBar() {
+    var bar = app.querySelector('.studio-bar'), b = bar ? bar.querySelectorAll('.btn') : [];
+    if (bar) bar.classList.toggle('stacked', b.length > 1 && b[1].getBoundingClientRect().top >= b[0].getBoundingClientRect().bottom);
+  }
+  window.addEventListener('resize', fitStudioBar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitStudioBar);
 
   /* ---------- Team directory ---------- */
 
@@ -2740,14 +2754,42 @@
 
   function dirSheet(i) {
     var p = state.dir && state.dir.people && state.dir.people[i]; if (!p) return;
-    sheet('<div class="dir-top">' + portrait(p, 'big') + '<div><h2>' + esc(p.name) + '</h2>' + (p.title ? '<p>' + esc(p.title) + '</p>' : '') + '<p class="dir-sheet-num" id="dir-num">' + esc(fmtPhone(p.phone)) + '</p></div></div>' +
-      '<a class="btn btn-primary" href="sms:' + esc(p.phone) + '" target="_blank" rel="noopener">Text</a>' +
-      '<a class="btn btn-outline" href="tel:' + esc(p.phone) + '">Call</a>' +
-      '<button class="btn btn-outline" data-sheet="dircopy">Copy number</button>' +
-      (p.me ? '<button class="btn btn-ghost" data-sheet="dirwrong">Report an incorrect number</button>' : '<button class="btn btn-outline" data-sheet="diradd">Add to contacts</button>') +
+    var row = function (what, ic, words) { return '<button class="dir-act" data-sheet="' + what + '">' + icon(ic) + '<span>' + words + '</span></button>'; };
+    sheet('<div class="grab" aria-hidden="true"></div>' +
+      '<div class="dir-top">' + portrait(p, 'xl') + '<h2>' + esc(p.name) + '</h2>' + (p.title ? '<p>' + esc(p.title) + '</p>' : '') + '<p class="dir-sheet-num" id="dir-num">' + esc(fmtPhone(p.phone)) + '</p></div>' +
+      '<div class="dir-main-acts"><a class="btn btn-primary" href="sms:' + esc(p.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text</span></a>' +
+      '<a class="btn btn-primary" href="tel:' + esc(p.phone) + '">' + icon('phone') + '<span>Call</span></a></div>' +
+      '<div class="dir-acts">' + row('dircopy', 'copy', 'Copy number') + (p.me ? row('dirwrong', 'flag', 'Report an incorrect number') : row('diradd', 'user-plus', 'Add to contacts')) + '</div>' +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
     var box = document.querySelector('.sheet'); box.classList.add('dir-sheet'); box.setAttribute('data-who', p.name + p.phone);
   }
+  /* Swiping the contact sheet down closes it. Only this sheet: the others hold unsaved choices. Cancel, Escape and tapping outside do the same. */
+  var sd = null;
+  document.addEventListener('touchstart', function (e) {
+    var box = e.target.closest && e.target.closest('.dir-sheet');
+    sd = box && e.touches.length === 1 && box.scrollTop <= 0 ? { box: box, x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), dy: 0, on: false } : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!sd) return;
+    if (e.touches.length !== 1) return sdEnd(true);
+    var dx = e.touches[0].clientX - sd.x, dy = e.touches[0].clientY - sd.y;
+    if (!sd.on) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (dy <= 0 || Math.abs(dx) > dy) { sd = null; return; }   // reading further down, or sideways
+      sd.on = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    sd.dy = Math.max(0, dy); sd.box.style.transition = 'none'; sd.box.style.transform = 'translateY(' + sd.dy + 'px)';
+  }, { passive: false });
+  function sdEnd(stay) {
+    var g = sd; sd = null;
+    if (!g || !g.on) return;
+    var quick = g.dy > 40 && g.dy / Math.max(1, Date.now() - g.at) > 0.35;
+    if (stay !== true && document.contains(g.box) && (g.dy > 100 || quick)) return closeSheet();
+    g.box.style.transition = ''; g.box.style.transform = '';
+  }
+  document.addEventListener('touchend', function () { sdEnd(); });
+  document.addEventListener('touchcancel', function () { sdEnd(true); });
   /** A contact file made on the phone when asked for: name, title, studio and number. The phone's own Contacts app does the saving. */
   function dirCard(p) {
     var t = function (v) { return String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, ' ').replace(/([;,])/g, '\\$1'); };

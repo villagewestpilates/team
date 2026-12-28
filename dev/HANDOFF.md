@@ -272,30 +272,30 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 
 ## v69 (2026-12-28): Contact and the Team Directory
 
-Built from the owner's replacement brief. Waiting on the owner's review: not merged, not deployed.
+Built from the owner's replacement brief. The owner approved the overall direction on 2026-12-28 and asked for a last round of refinements, which is what follows. Not merged, not deployed: both wait for the owner's yes.
 
-- **Page:** title, "Requests + Feedback" (the studio's Arketa request form, `REQUEST_FORM` in `app.js`), then one list of everyone by first name, with photo or initials, name and title. No headings, numbers, boxes, chevrons, search or filters (owner's second round, 2026-12-28, after a first version grouped people under headings).
-- **"Text the studio" sits just above the tabs** (`.studio-bar`), centred so either thumb reaches it. The screen leaves room under the last person, keyboard focus never lands behind it, and on a phone turned sideways it joins the page instead.
-- **The whole row opens a sheet** with the number, Text, Call, Copy number and Add to contacts. Nothing is sent or dialled by tapping a row. Your own row has "Report an incorrect number" in place of Add to contacts.
+- **Page:** title, then one list of everyone by first name, with photo or initials, name and title. No headings, numbers, boxes, chevrons, search or filters.
+- **Two buttons just above the tabs** (`.studio-bar`): Text the studio (filled) and Requests + Ideas (outlined, the studio's Arketa request form, `REQUEST_FORM` in `app.js`). Side by side when both labels fit, stacked when larger text means they don't (`fitStudioBar`). The screen leaves room under the last person, and on a phone turned sideways the buttons join the page instead.
+- **The whole row opens a sheet:** large photo, name, title, number, Text and Call side by side, then Copy number and Add to contacts as quiet rows, then Cancel. Nothing is sent or dialled by tapping a row. Swiping down closes this sheet only, because other sheets hold unsaved choices. Your own row has "Report an incorrect number" in place of Add to contacts.
 - **Add to contacts** makes a small contact file on the phone (name, title, studio, number). The phone's own Contacts app does the saving. The share sheet was not used: it doesn't list contact files as a supported type. How an app on the Home Screen opens the file differs between phones and must be tried on a real iPhone and Android phone before launch.
-- **The rule, on the server** (`DIR_ROLES`, `dirMember_`, `dirStatus_`): to be listed, or to open the list, a person needs an active, non-test Team row, an Arketa staff ID, a known Arketa role, a mobile number, and their own agreement to the current wording for that exact number. Anything missing or unknown is refused, which covers the shared iPad login. The title is the one on the Team tab, otherwise one from the Arketa role (admins and managers have no automatic title). It never grants anything.
+- **The rule, on the server** (`DIR_ROLES`, `dirMember_`, `dirStatus_`): to be listed, or to open the list, a person needs an active, non-test Team row, an Arketa staff ID, a known Arketa role, a mobile number, and their own agreement to the current wording for that exact number. Anything missing or unknown is refused, which covers the shared iPad login. The title is the one on the Team tab, otherwise one from the Arketa role (admins and managers have no automatic title, so theirs is typed in the person's form). It never grants anything: tests change titles both ways and compare what the person can see and do.
 - **Agreement:** the setup screen (`#/directory`) shows once after sign-in and can be put off. `DirectoryLog` is append-only and holds the person, staff ID, wording version, number and time. The newest row decides. If the number on file changes, it stays hidden until that person agrees again. "Report an incorrect number" hides it at once and offers a text to the studio. Change `DIR_POLICY` together with the checkbox wording in `app.js`, and everyone is asked again. It starts with a letter on purpose: Sheets turns a bare date into a date value and nobody would ever count as confirmed.
-- **Where the details live:** `Mobile` and `Title` columns on the Team tab, and a `Portraits` tab (small JPEG data URLs, under 50,000 characters). Arketa stays read-only. Its connected services give staff IDs and roles, and some photos, but no mobile numbers or titles, so those are a one-time copy matched by staff ID. An admin can edit number and title in the person's form.
+- **Where the details live:** `Mobile` and `Title` columns on the Team tab, and a `Portraits` tab (small JPEG data URLs, under 50,000 characters). Arketa stays read-only. It has no feed for staff numbers or titles; the findings and the recommended upkeep are in the private repository, `docs/feeds/staff-directory.md`. An admin can edit number and title in the person's form.
 - **On the phone:** the directory is held in memory only, never saved, asked for again on every visit to Contact and every return to the app, and cleared when access ends. The opening data now carries the studio line only. Numbers an older version saved on a phone are dropped on the next opening.
 - **Order for going live:** server first (it adds the columns and tabs), then the numbers, titles and portraits, then the app. Until the app is merged, Contact in v68 shows only the studio line.
 - **Checks:** `directory.js` (screens) and `server_test_directory.js` (who gets what). Not tested: a real iPhone or Android phone, VoiceOver or TalkBack by ear, and sending the Arketa form.
 
-## One-handed use: review of the other screens (2026-12-28)
+## One-handed use (reviewed and built 2026-12-28)
 
-Recommendations only. Nothing here is built, and the owner has not approved any of it. Measured at 390 x 844 with the browser checks. Yardsticks: Apple's guidelines (44 point controls; the middle and bottom of the screen are easier to reach; tab bars are for navigation, not actions), Android's 48dp targets, and WCAG 2.2 (nothing sticky may hide the focused item).
+Yardsticks: Apple's guidelines (44 point controls; the middle and bottom of the screen are easier to reach; tab bars are for navigation, not actions), Android's 48dp targets, and WCAG 2.2 (nothing sticky may hide the focused item). The owner approved 1, 2, 3, 4 and 6; they are part of v69.
 
 Already good: tabs at the bottom, Back and Mark as read in the bottom bar, New post at the bottom right, Save draft and Review and post at the bottom, pop-ups that rise from the bottom.
 
-1. **Reply:** put Send reply in the bottom bar beside Back. It is mid-screen now and moves as photos are added.
-2. **Photo viewer:** move Close from the top right to the bottom, beside Save.
-3. **Small targets:** bring these up to 44px: Settings circle on Home (40), Bold and List in New post (40), Watch list tabs (40), "2 of 6 read" on a post (35), links on their own line inside a post (20).
-4. **Studio Today:** keep the day buttons on screen while the day scrolls, so changing day doesn't mean going back to the top.
-5. **Admins only:** move Add a resource and Add team member to the bottom right, where New post is.
-6. **Keyboard use:** give every tab the same scroll margin Contact now has, so focus never lands behind the tabs.
+1. **Reply:** Send reply is in the bottom bar beside Back, with any error or progress right above it.
+2. **Photo and video viewers:** Close is at the bottom, beside Save, and never covers the picture.
+3. **Small targets:** Settings circle, Bold and List, Watch list tabs, the read count, Back to now, and links alone on a line in a post are 44px or more. Links inside a sentence stay as they are.
+4. **Studio Today:** the day buttons stay at the top while the day scrolls. This is why `body` uses `overflow-x: clip`.
+5. **After launch (owner's decision):** move Add a resource and Add team member to the bottom right, where New post is.
+6. **Bottom spacing:** every screen has a scroll margin for the bar it has at the bottom, so keyboard focus never lands behind it.
 
 Leave alone: search and filters at the top (people read the list first), and the Settings circle's place on Home (rarely used).
