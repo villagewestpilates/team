@@ -63,7 +63,7 @@ A standard Apps Script web page failed for anyone signed in to more than one Goo
 - **Notifying people:** new post, real change, nudge, and personal link. One switch, Off, Test, or Live, covers email and phone notifications. In Live, people who turned notifications on get a notification and everyone else gets an email. A phone that has gone away is retired and email takes over.
 - **Phone notifications:** a switch in Settings, per phone. On iPhone the app must be opened from its Home Screen icon. Verified on a real iPhone on 2026-11-26. Not yet tested on Android.
 - **Resources:** searchable sections managed in the app. Each can have a one-line description and hidden search words. Entries without a link are hidden from the team.
-- **Contact:** the studio line plus people, each with what to reach them about and an optional Call button. Admins edit the list in the app. Stored as JSON in the Sheet's Settings tab.
+- **Contact:** the studio line (Settings tab, admins edit it in the app) and the Team Directory. See v69.
 - **Settings (fifth tab, everyone):** text size (Standard, Large, Largest), notifications, home screen tips, who you are signed in as. People with editing tools also get Edit mode, and Admins with tools get a Team view: add or edit people, links, deactivate, Beta switch, email and notifications mode, categories.
 
 ## 6. Decisions the owner has made (do not undo without asking)
@@ -190,7 +190,7 @@ Round two, approved by the owner and live as version 58 (2026-12-18):
 
 - Two daily buttons at the top of Home, built by `quickTools()` from the person's own Resources: Studio Today (the entry the server marks `screen: 'today'`) and Open and close (the first linked resource whose title holds both "open" and "clos"). A button only shows when that resource is visible to the person. If the resource is renamed so it no longer matches, the button quietly disappears; nothing is hard-coded.
 - New post shows on Bulletins only, not on Home.
-- Contact leaves out the signed-in person's own entry (matched on their name or first name). Admins in Edit mode still see theirs so they can change it. The studio line is never hidden.
+- (Replaced in v69: the directory lists everyone, yourself included, so you can see what others see.)
 
 Simpler Settings, asked for by the owner and live as version 59 (2026-12-18). The rule the owner set: a card that carries its own title gets no heading above it, and anything that takes more than one line of controls is a row you tap into.
 
@@ -269,3 +269,33 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 - The button in every email the app sends had an empty address (`href=""`), so tapping it did nothing. It dates from the Dec 16 email redesign. Fixed in `emailHtml_`; `server_test_email.js` now checks every link. The fix is live only once the server is deployed.
 - Resource links open in Drive under each person's own Google account. The app deciding someone may see an item does not share the file with them: check Drive sharing whenever a resource or a person is added.
 - A person added in the app sees only Essentials until the Sheet has their Arketa staff ID and role.
+
+## v69 (2026-12-28): Contact and the Team Directory
+
+Built from the owner's replacement brief. The owner approved the overall direction on 2026-12-28 and asked for a last round of refinements, which is what follows. The owner approved going live the same day: server version 30 (rollback 29), then this app release. Numbers, titles and photos were copied once from Arketa and the owner's list into the private Sheet, matched by staff ID; nobody is listed until they agree on the setup screen. The feature freeze is on until after the pilot.
+
+- **Page:** title, then one list of everyone by first name, with photo or initials, name and title. No headings, numbers, boxes, chevrons, search or filters.
+- **Two buttons just above the tabs** (`.studio-bar`): Requests + Ideas on the left (outlined, the studio's Arketa request form, `REQUEST_FORM` in `app.js`) and Text the studio on the right (filled), where it is easier to reach (owner, 2026-12-28). Side by side when both labels fit, stacked with Text the studio at the bottom when larger text means they don't (`fitStudioBar`). The screen leaves room under the last person, and on a phone turned sideways the buttons join the page instead.
+- **The whole row opens a sheet:** large photo, name, title, number, Text and Call side by side, then Copy number and Add to contacts as quiet rows, then Cancel. Nothing is sent or dialled by tapping a row. Swiping down closes this sheet only, because other sheets hold unsaved choices. Your own row has "Report an incorrect number" in place of Add to contacts.
+- **Add to contacts** makes a small contact file on the phone (name, title, studio, number). The phone's own Contacts app does the saving. The share sheet was not used: it doesn't list contact files as a supported type. How an app on the Home Screen opens the file differs between phones and must be tried on a real iPhone and Android phone before launch.
+- **The rule, on the server** (`DIR_ROLES`, `dirMember_`, `dirStatus_`): to be listed, or to open the list, a person needs an active, non-test Team row, an Arketa staff ID, a known Arketa role, a mobile number, and their own agreement to the current wording for that exact number. Anything missing or unknown is refused, which covers the shared iPad login. The title is the one on the Team tab, otherwise one from the Arketa role (admins and managers have no automatic title, so theirs is typed in the person's form). It never grants anything: tests change titles both ways and compare what the person can see and do.
+- **Agreement:** the setup screen (`#/directory`) shows once after sign-in and can be put off. `DirectoryLog` is append-only and holds the person, staff ID, wording version, number and time. The newest row decides. If the number on file changes, it stays hidden until that person agrees again. "Report an incorrect number" hides it at once and offers a text to the studio. Change `DIR_POLICY` together with the checkbox wording in `app.js`, and everyone is asked again. It starts with a letter on purpose: Sheets turns a bare date into a date value and nobody would ever count as confirmed.
+- **Where the details live:** `Mobile` and `Title` columns on the Team tab, and a `Portraits` tab (small JPEG data URLs, under 50,000 characters). Arketa stays read-only. It has no feed for staff numbers or titles; the findings and the recommended upkeep are in the private repository, `docs/feeds/staff-directory.md`. An admin can edit number and title in the person's form.
+- **On the phone:** the directory is held in memory only, never saved, asked for again on every visit to Contact and every return to the app, and cleared when access ends. The opening data now carries the studio line only. Numbers an older version saved on a phone are dropped on the next opening.
+- **Order for going live:** server first (it adds the columns and tabs), then the numbers, titles and portraits, then the app. Until the app is merged, Contact in v68 shows only the studio line.
+- **Checks:** `directory.js` (screens) and `server_test_directory.js` (who gets what). Not tested: a real iPhone or Android phone, VoiceOver or TalkBack by ear, and sending the Arketa form.
+
+## One-handed use (reviewed and built 2026-12-28)
+
+Yardsticks: Apple's guidelines (44 point controls; the middle and bottom of the screen are easier to reach; tab bars are for navigation, not actions), Android's 48dp targets, and WCAG 2.2 (nothing sticky may hide the focused item). The owner approved 1, 2, 3, 4 and 6; they are part of v69.
+
+Already good: tabs at the bottom, Back and Mark as read in the bottom bar, New post at the bottom right, Save draft and Review and post at the bottom, pop-ups that rise from the bottom.
+
+1. **Reply:** Send reply is in the bottom bar beside Back, with any error or progress right above it.
+2. **Photo and video viewers:** Close is at the bottom, beside Save, and never covers the picture.
+3. **Small targets:** Settings circle, Bold and List, Watch list tabs, the read count, Back to now, and links alone on a line in a post are 44px or more. Links inside a sentence stay as they are.
+4. **Studio Today:** the day buttons stay at the top while the day scrolls. This is why `body` uses `overflow-x: clip`.
+5. **After launch (owner's decision):** move Add a resource and Add team member to the bottom right, where New post is.
+6. **Bottom spacing:** every screen has a scroll margin for the bar it has at the bottom, so keyboard focus never lands behind it.
+
+Leave alone: search and filters at the top (people read the list first), and the Settings circle's place on Home (rarely used).

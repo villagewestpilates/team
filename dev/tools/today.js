@@ -58,6 +58,8 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
   await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });
+  { const at = await page.evaluate(async () => { window.scrollTo(0, 99999); await new Promise(r => setTimeout(r, 80)); const y = window.scrollY, b = document.querySelector('.st-tabs').getBoundingClientRect(), t = document.querySelector('.st-tab').getBoundingClientRect(), hit = document.elementFromPoint(t.left + 10, t.top + 10); return { y, top: b.top, on: !!(hit && hit.closest('.st-tab')) }; });
+    check('the day buttons stay at the top while scrolling', at.y > 60 && Math.abs(at.top) < 1 && at.on, JSON.stringify(at)); await page.screenshot({ path: path.join(OUT, '01b-scrolled.png') }); await page.evaluate(() => window.scrollTo(0, 0)); }
   { const n = new Date(Date.now() - 5 * 60000), hh = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(n)) % 24, mm = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', minute: '2-digit' }).format(n).padStart(2, '0');
     upd = label(day(0)) + ' ' + (hh % 12 || 12) + ':' + mm + (hh < 12 ? 'a' : 'p'); }
   await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); { const c0 = calls; await page.tap('[data-tab="studio"]'); await page.waitForSelector('.st-grid'); while (calls === c0) await page.waitForTimeout(50); await page.waitForTimeout(200); }

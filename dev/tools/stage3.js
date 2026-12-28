@@ -109,6 +109,7 @@ const check = (name, ok, extra) => log.push((ok ? 'PASS ' : 'FAIL ') + name + (e
   check('pasted link is tappable', !!(await s.page.$('.post-body a[target="_blank"]')));
   await shot(s.page, '06-posted'); await s.page.screenshot({ path: path.join(OUT, '06-posted-full.png'), fullPage: true });
   await s.page.click('.photo'); await s.page.waitForSelector('.viewer'); await shot(s.page, '07-photo-full');
+  check('Close is at the bottom, below the photo', await s.page.evaluate(() => { const c = document.querySelector('.viewer-close').getBoundingClientRect(); return c.height >= 48 && c.bottom > innerHeight - 90 && document.querySelector('.viewer img').getBoundingClientRect().bottom <= c.top; }));
   await s.page.click('.viewer-close'); check('photo viewer closes', !(await s.page.$('.viewer')));
   check('draft cleared after posting', await s.page.evaluate(() => !localStorage.getItem('vwp.draft')));
 

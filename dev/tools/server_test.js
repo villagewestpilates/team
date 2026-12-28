@@ -149,11 +149,14 @@ check('a very long description is trimmed', w.call(adam, { action: 'saveResource
 const C = [{ name: 'The studio', phone: '(443) 555-0100', primary: true, note: 'Client updates' }, { name: ' Bethany ', phone: '4435550101', note: 'Sub cover', call: true }];
 check('only admins with editing tools can change contacts', w.call(molly, { action: 'saveContacts', contacts: C }).code === 'forbidden' && w.call(chris, { action: 'saveContacts', contacts: C }).code === 'forbidden');
 r = w.call(adam, { action: 'saveContacts', contacts: C });
-check('contacts save with tidy numbers and labels', r.ok && r.contacts[0].phone === '+14435550100' && r.contacts[1].phone === '+14435550101' && r.contacts[1].name === 'Bethany' && r.contacts[1].label === 'Text Bethany' && r.contacts[1].call === true && r.contacts[0].call === false, JSON.stringify(r.contacts));
+check('the studio line saves with a tidy number, and only the studio line comes back', r.ok && r.contacts.length === 1 && r.contacts[0].phone === '+14435550100' && r.contacts[0].primary === true, JSON.stringify(r.contacts));
 w.ctx.setting_ = key => (w.tables.Settings.find(x => x.Key === key) || {}).Value || '';
-check('the team sees the saved contacts and what each is for', w.call(molly, { action: 'boot', quiet: true }).contacts.map(c => c.name + ':' + c.note).join('|') === 'The studio:Client updates|Bethany:Sub cover');
-check('there must be exactly one main studio line', w.call(adam, { action: 'saveContacts', contacts: [C[1]] }).ok === false && w.call(adam, { action: 'saveContacts', contacts: [C[0], Object.assign({}, C[1], { primary: true })] }).ok === false);
-check('a bad number or missing name is refused', w.call(adam, { action: 'saveContacts', contacts: [C[0], { name: 'X', phone: '12' }] }).ok === false && w.call(adam, { action: 'saveContacts', contacts: [C[0], { name: '', phone: '4435550101' }] }).ok === false && w.call(adam, { action: 'saveContacts', contacts: [] }).ok === false);
+// Staff an older version saved here stay in the Sheet, untouched, and never travel with the opening data.
+w.tables.Settings.find(x => x.Key === 'Contacts').Value = JSON.stringify([{ name: 'The studio', phone: '+14435550100', primary: true }, { name: 'Bethany', phone: '+14435550101' }]);
+check('opening the app never carries a staff number', w.call(molly, { action: 'boot', quiet: true }).contacts.map(c => c.phone).join() === '+14435550100' && !/5550101/.test(JSON.stringify(w.call(adam, { action: 'boot', quiet: true }))));
+r = w.call(adam, { action: 'saveContacts', contacts: [{ phone: '4435550199', primary: true }] });
+check('changing the studio line keeps older saved entries as they were', r.ok && r.contacts.length === 1 && JSON.parse(w.tables.Settings.find(x => x.Key === 'Contacts').Value).map(c => c.phone).join() === '+14435550199,+14435550101');
+check('there must be exactly one main studio line, with a real number', [[C[1]], [C[0], Object.assign({}, C[1], { primary: true })], [{ phone: '12', primary: true }], []].every(c => w.call(adam, { action: 'saveContacts', contacts: c }).ok === false));
 
 console.log(log.join('\n'));
 console.log('server pass=' + log.filter(l => l.startsWith('PASS')).length + ' fail=' + log.filter(l => l.startsWith('FAIL')).length);

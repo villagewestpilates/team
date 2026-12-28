@@ -32,7 +32,7 @@
     view: 'tab',            // 'tab' | 'post' | 'done'
     postId: '',             // open post
     flow: null,             // { total, done, justRead: [ids] } while reading through unread posts
-    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, replies: null, team: null, setTab: 'me', personForm: null, catForm: null, resources: [], contacts: [], resSearch: '', resCat: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
+    canPost: false, people: [], defaultCategory: '', draft: null, photos: {}, readers: null, replies: null, team: null, setTab: 'me', personForm: null, catForm: null, dir: null, dirMine: null, resources: [], contacts: [], resSearch: '', resCat: '', resForm: null, coteach: null, coError: '', coBusy: '', progress: null, prError: '', watch: null, wError: '', wBusy: '', wTab: '',
     filter: 'all', search: '', lastSeen: lsGet('vwp.seen'), holdFor: '',
     loadedAt: 0
   };
@@ -145,11 +145,13 @@
       '<a href="$1" target="_blank" rel="noopener">$1</a>');
   }
   function inline(t) { return linkify(t).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>'); }
+  /** A link on a line of its own gets the height of a button, so a thumb can hit it. */
+  function soloLinks(html) { return html.replace(/^([ \t]*)<a (href="[^"]*" target="_blank" rel="noopener">[^<]*<\/a>[ \t]*)$/gm, '$1<a class="solo" $2'); }
   /** Plain text with line breaks and links, plus **bold** and lines that start with "- " as bullets. */
   function renderBody(text) {
     var out = '', buf = [], list = [];
-    function flushText() { if (buf.join('').trim()) out += '<div class="para">' + inline(buf.join('\n').replace(/^\n+|\n+$/g, '')) + '</div>'; buf = []; }
-    function flushList() { if (list.length) out += '<ul>' + list.map(function (l) { return '<li>' + inline(l) + '</li>'; }).join('') + '</ul>'; list = []; }
+    function flushText() { if (buf.join('').trim()) out += '<div class="para">' + soloLinks(inline(buf.join('\n').replace(/^\n+|\n+$/g, ''))) + '</div>'; buf = []; }
+    function flushList() { if (list.length) out += '<ul>' + list.map(function (l) { return '<li>' + soloLinks(inline(l)) + '</li>'; }).join('') + '</ul>'; list = []; }
     String(text).split('\n').forEach(function (l) {
       var m = /^\s*[-•*]\s+(.*)$/.exec(l);
       if (m) { flushText(); list.push(m[1]); } else { flushList(); buf.push(l); }
@@ -203,7 +205,8 @@
     state.people = res.people || [];
     state.defaultCategory = res.defaultCategory || '';
     state.resources = res.resources || [];
-    state.contacts = res.contacts || [];
+    state.contacts = studioOnly(res.contacts);
+    dirWatch();
     // Keep any read we marked locally that the server has not echoed back yet.
     var pending = {};
     state.posts.forEach(function (p) { if (p._pending) pending[p.id] = p.readAt; });
@@ -213,7 +216,9 @@
     });
     state.loadedAt = Date.now();
   }
-  function saveCache(res) { lsSet(CACHE_KEY, JSON.stringify({ k: state.k, res: res })); }
+  /** Only the studio's line is kept with the app's saved data. Older versions kept people's numbers there too, so those are dropped. */
+  function studioOnly(list) { return (list || []).filter(function (c) { return c.primary; }).slice(0, 1).map(function (c) { return { name: 'The studio', label: 'Text the studio', phone: c.phone, primary: true }; }); }
+  function saveCache(res) { lsSet(CACHE_KEY, JSON.stringify({ k: state.k, res: Object.assign({}, res, { contacts: studioOnly(res.contacts) }) })); }
   function loadCache() {
     try {
       var c = JSON.parse(lsGet(CACHE_KEY) || 'null');
@@ -859,6 +864,8 @@
     if (modalOpen() || !app.inert) return;
     app.inert = false; tabbar.inert = false;
     var o = modalOpener; modalOpener = null;
+    // The list may have been redrawn behind the pop-up. Go back to the same person's row.
+    if (o && !document.contains(o) && o.hasAttribute('data-dir')) o = [].filter.call(app.querySelectorAll('[data-dir]'), function (b) { return b.textContent === o.textContent; })[0] || null;
     if (o && o !== document.body && document.contains(o)) quietFocus(o); else focusHeading();
   }
   // Safety net: however a pop-up goes away, the screen behind it never stays locked.
@@ -1192,6 +1199,8 @@
       html = renderProgress();
     } else if (state.view === 'watch') {
       html = renderWatch();
+    } else if (state.view === 'dirsetup') {
+      html = renderDirSetup();
     } else if (state.view === 'today') {
       html = renderToday();
     } else {
@@ -1204,6 +1213,7 @@
     var mark = key === shownScreen ? focusMark() : null;
     app.innerHTML = html;
     if (state.view === 'today') drawToday();
+    fitStudioBar();
     if (key === shownScreen) { if (mark) focusBack(mark); }
     else if (shownScreen !== null && !modalOpen()) focusHeading();
     shownScreen = key;
@@ -1212,7 +1222,7 @@
     if (anim) { veil.classList.remove('go'); void veil.offsetWidth; veil.classList.add('go'); }
     var held = document.querySelector('#markread[data-hold]');
     if (held) setTimeout(function () { held.disabled = false; held.classList.remove('holding'); }, 3000);
-    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies';
+    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies' || state.view === 'dirsetup';
     if (state.view === 'post') loadPhoto(state.postId);
     if (!tabbar.hidden) renderTabbar();
   }
@@ -1243,6 +1253,7 @@
     if (tab === 'studio') return openToday();
     state.view = 'tab'; state.tab = tab; state.flow = null;
     if (tab === 'team') { state.team = null; state.setTab = 'me'; }
+    if (tab === 'contact') loadDir();
     if (push !== false) pushRoute('#/' + tab); else replaceRoute('#/' + tab);
     render('fade');
     window.scrollTo(0, 0);
@@ -1344,7 +1355,7 @@
   function showPhotoFull(src) {
     var v = document.createElement('div');
     v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Photo');
-    v.innerHTML = '<button class="viewer-close" aria-label="Close photo">' + icon('x') + '</button><img src="' + src + '" alt="Photo for this post">';
+    v.innerHTML = '<img src="' + src + '" alt="Photo for this post"><div class="viewer-bar"><button class="viewer-close" aria-label="Close photo">' + icon('x') + 'Close</button></div>';
     v.addEventListener('click', function (e) { if (e.target.tagName !== 'IMG') { v.remove(); modalOff(); } });
     document.body.appendChild(v);
     modalOn(v.querySelector('button'));
@@ -1416,7 +1427,13 @@
     }).catch(function () { want.error = 'The replies didn\'t load. Check your connection.'; }).then(function () { if (state.replies === want) rpRedraw(id); });
   }
 
-  function rpBar() {
+  /** Back, or Back with Send reply beside it. What went wrong and how far the sending has got show right above the button. */
+  function rpBar(p) {
+    var d = p && rpFor(p.id);
+    if (d && (!p.myReplies || d.files.length || d.noteOpen || d.error || d.line)) {
+      return '<div class="readbar"><div class="readbar-in"><p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p><p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
+        '<div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="btn btn-primary" data-rp-send="1"' + (d.sending ? ' disabled' : '') + '>' + (d.sending ? 'Sending' : 'Send reply') + '</button></div></div></div>';
+    }
     return '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">Back</button></div></div></div>';
   }
   function rpTop(head, p) {
@@ -1445,7 +1462,7 @@
 
   /** Photos first. The note is one line that opens when it is wanted. */
   function rpForm(p) {
-    var d = rpFor(p.id), off = d.sending ? ' disabled' : '', n = d.files.length, again = !!p.myReplies;
+    var d = rpFor(p.id), off = d.sending ? ' disabled' : '', n = d.files.length;
     var tiles = d.files.map(function (f, i) {
       return '<div class="rp-tile">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="' + (f.video ? 'Video ' : 'Photo ') + (i + 1) + '">' : '') + (f.video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') +
         (d.sending ? '' : '<button class="photo-x" data-rp-drop="' + f.n + '" aria-label="Take out ' + (f.video ? 'video ' : 'photo ') + (i + 1) + '">' + icon('x') + '</button>') + '</div>';
@@ -1456,15 +1473,12 @@
       '<input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
       (d.noteOpen ? '<label class="rp-hid" for="rp-note">Note</label><textarea class="input rp-text" id="rp-note" rows="3" maxlength="1000" placeholder="Your note"' + off + '>' + esc(d.note) + '</textarea>'
         : '<button class="rp-line-btn" data-rp-note="1"' + off + '>Add a note <span>(optional)</span></button>') +
-      '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p>' +
-      (again && !n && !d.noteOpen ? '' : '<button class="btn btn-primary" data-rp-send="1"' + off + '>' + (d.sending ? 'Sending' : 'Send reply') + '</button>') +
-      '<p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
       '<p class="rp-quiet">Visible to ' + esc(rpWho(p)) + '.' + (rpShares(p) ? '<br>Photos may be shared on Instagram.' : '') + '</p></div>';
   }
   function renderReply() {
     var p = byId(state.postId);
-    if (!p.myReplies) return rpTop('Reply to ' + rpFirst(p), p) + (p.ask ? rpForm(p) : '') + '</div>' + rpBar();
-    return rpTop('Your reply', p) + rpList(false) + (p.ask ? '<h2 class="rp-more">Send another</h2>' + rpForm(p) : '') + '</div>' + rpBar();
+    if (!p.myReplies) return rpTop('Reply to ' + rpFirst(p), p) + (p.ask ? rpForm(p) : '') + '</div>' + rpBar(p.ask && p);
+    return rpTop('Your reply', p) + rpList(false) + (p.ask ? '<h2 class="rp-more">Send another</h2>' + rpForm(p) : '') + '</div>' + rpBar(p.ask && p);
   }
 
   /* Getting files ready. Photos are redrawn as a JPEG big enough for Instagram, which also drops where they were taken. */
@@ -1618,7 +1632,7 @@
     if (!f) return;
     var v = document.createElement('div'), word = f.video ? 'video' : 'photo', url = '';
     v.className = 'viewer rp-viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', f.video ? 'Video' : 'Photo');
-    v.innerHTML = '<button class="viewer-close" aria-label="Close ' + word + '">' + icon('x') + '</button><p class="rp-loading" role="status">Loading</p>';
+    v.innerHTML = '<p class="rp-loading" role="status">Loading</p><div class="viewer-bar"><button class="viewer-close" aria-label="Close ' + word + '">' + icon('x') + 'Close</button></div>';
     document.body.appendChild(v); modalOn(v.querySelector('button'));
     var gone = function () { return !document.body.contains(v); };
     v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('.viewer-close')) { v.remove(); modalOff(); if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 1000); } });
@@ -1628,7 +1642,7 @@
       url = URL.createObjectURL(blob); line.remove();
       var el = document.createElement(f.video ? 'video' : 'img');
       if (f.video) { el.controls = true; el.playsInline = true; el.setAttribute('playsinline', ''); el.onerror = function () { toast('This phone can\'t play it here. Save it to watch.'); }; } else el.alt = 'Photo from ' + who.split('-')[0];
-      el.src = url; v.appendChild(el);
+      el.src = url; v.insertBefore(el, v.lastChild);
       var save = document.createElement('button'), name = who + '.' + ({ 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'video/webm': 'webm' }[f.mime] || 'mp4');
       save.className = 'btn rp-save'; save.textContent = 'Save'; save.setAttribute('aria-label', 'Save ' + word);
       save.addEventListener('click', function () {
@@ -1637,7 +1651,7 @@
         if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(function () {});
         var a = document.createElement('a'); a.href = url; a.download = name; a.click();
       });
-      v.appendChild(save);
+      v.lastChild.appendChild(save);
     }).catch(function (err) { if (!gone()) line.textContent = err.say || 'That didn\'t load. Check your connection and open it again.'; });
   }
 
@@ -1940,7 +1954,10 @@
     if (what === 'close') return closeSheet();
     if (teamSheetAction(what, arg)) return;
     if (what === 'saveres' || what === 'removeres') return saveResource(what === 'removeres');
-    if (what === 'savecontact' || what === 'removecontact') return saveContact(what === 'removecontact');
+    if (what === 'savecontact') return saveContact();
+    if (what === 'dircopy') return dirCopy();
+    if (what === 'diradd') return dirAdd();
+    if (what === 'dirwrong') return dirWrong();
     if (what === 'leave') { closeSheet(); return closeCompose(); }
     if (what === 'post') return sendPost('');
     if (what === 'small' || what === 'real') return sendPost(what);
@@ -2311,6 +2328,7 @@
     });
   }
 
+  var DIR_WORDS = { ok: 'Listed', needed: 'Waiting for them', changed: 'New number, waiting', disputed: 'Number reported wrong', nophone: 'No mobile number' };
   function personSheet(id, note) {
     var x = person(id); if (!x) return;
     var me = x.id === state.me.id, link = linkFor(x);
@@ -2318,6 +2336,7 @@
       '<div class="sum"><span>Role</span><b>' + ROLE_WORDS[x.role] + (x.apprentice ? ', Apprentice' : '') + '</b></div>' +
       '<div class="sum"><span>Last in the app</span><b>' + (x.lastVisit ? esc(whenText(x.lastVisit)) : 'Not yet') + '</b></div>' +
       '<div class="sum"><span>Link emailed</span><b>' + (x.linkSentAt ? esc(whenText(x.linkSentAt)) : 'Not yet') + '</b></div>' +
+      (DIR_WORDS[x.directory] ? '<div class="sum"><span>Team directory</span><b>' + DIR_WORDS[x.directory] + '</b></div>' : '') +
       (x.deactivated
         ? '<p class="note">Deactivated. Their link is off and their read history is kept.</p><button class="btn btn-primary" data-sheet="reactivate" data-arg="' + esc(x.id) + '">Reactivate</button>'
         : (note ? '<p class="note">' + esc(note) + '</p>' : '') +
@@ -2336,6 +2355,9 @@
     sheet('<h2>' + (x ? 'Edit details' : 'Add team member') + '</h2>' +
       '<label class="lbl" for="pf-name" style="margin-top:6px">Name</label><input class="input" id="pf-name" autocomplete="off" placeholder="First and last name" value="' + esc(x ? x.name : '') + '">' +
       '<label class="lbl" for="pf-email">Email</label><input class="input" id="pf-email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="name@example.com" value="' + esc(x ? x.email : '') + '">' +
+      (x && x.mobile === undefined ? '' : '<label class="lbl" for="pf-mobile">Mobile number</label><input class="input" id="pf-mobile" type="tel" inputmode="tel" autocomplete="off" placeholder="(443) 555-0100" value="' + esc(x && x.mobile ? fmtPhone(x.mobile) : '') + '">' +
+        '<p class="fine" style="margin-top:8px">A new number stays out of the directory until they confirm it. Change it in Arketa too.</p>' +
+        '<label class="lbl" for="pf-title">Title <span class="opt">optional</span></label><input class="input" id="pf-title" maxlength="60" autocomplete="off" placeholder="Studio Manager" value="' + esc(x ? x.title || '' : '') + '">') +
       '<div class="lbl">Role</div><div class="seg-group" id="pf-role">' + ['member', 'poster', 'admin'].map(function (r) {
         return '<button class="seg-btn' + (f.role === r ? ' on' : '') + '" data-prole="' + r + '" aria-pressed="' + (f.role === r) + '">' + ROLE_WORDS[r] + '</button>'; }).join('') + '</div>' +
       '<p class="fine" id="pf-rolehint" style="margin-top:8px">' + roleHint(f.role) + '</p>' +
@@ -2345,7 +2367,7 @@
       '<button class="btn btn-primary" data-sheet="saveperson" style="margin-top:14px">' + (x ? 'Save' : 'Add and create their link') + '</button><button class="btn btn-ghost" data-sheet="' + (x ? 'backtoperson' : 'close') + '" data-arg="' + esc(id || '') + '">Cancel</button>');
   }
   function roleHint(r) {
-    return r === 'admin' ? 'Admins can post, edit Resources and Contact, and manage this Team screen.' : r === 'poster' ? 'Posters can write posts and see who read their own. Nothing else.' : 'Team members read posts and mark them as read. They can\'t post.';
+    return r === 'admin' ? 'Admins can post, edit Resources and the studio number, and manage this Team screen.' : r === 'poster' ? 'Posters can write posts and see who read their own. Nothing else.' : 'Team members read posts and mark them as read. They can\'t post.';
   }
 
   function catForm(id) {
@@ -2424,7 +2446,9 @@
       var f = state.personForm, name = document.getElementById('pf-name').value, email = document.getElementById('pf-email').value;
       if (name.trim().length < 2) { toast('Add their name'); return true; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { toast('That email doesn\'t look right'); return true; }
-      teamCall('savePerson', { person: { id: f.id, name: name, email: email, role: f.role, apprentice: f.apprentice, coteach: f.apprentice && f.coteach, tools: f.role !== 'member' } }, function (res) {
+      var who = { id: f.id, name: name, email: email, role: f.role, apprentice: f.apprentice, coteach: f.apprentice && f.coteach, tools: f.role !== 'member' };
+      if (document.getElementById('pf-mobile')) { who.mobile = document.getElementById('pf-mobile').value; who.title = document.getElementById('pf-title').value; }
+      teamCall('savePerson', { person: who }, function (res) {
         personSheet(res.personId, res.added ? 'Added. Copy their link and send it to them.' : 'Saved.');
       });
       return true;
@@ -2444,7 +2468,7 @@
   }
 
   function stage4Click(e) {
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-cf],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -2459,12 +2483,7 @@
       return true;
     }
     if (t.hasAttribute('data-pushtoggle')) { setPush(!push.on); return true; }
-    if (t.hasAttribute('data-contact-edit')) { contactForm(t.getAttribute('data-contact-edit')); return true; }
-    if (t.hasAttribute('data-cf')) {
-      var cfk = t.getAttribute('data-cf'); state.contactForm[cfk] = !state.contactForm[cfk];
-      t.setAttribute('aria-checked', state.contactForm[cfk]); t.querySelector('.switch').classList.toggle('on', state.contactForm[cfk]);
-      return true;
-    }
+    if (t.hasAttribute('data-contact-edit')) { contactForm(); return true; }
     if (t.hasAttribute('data-setsheet')) { setSheet(t.getAttribute('data-setsheet')); return true; }
     if (t.hasAttribute('data-size')) {
       lsSet(SIZE_KEY, t.getAttribute('data-size')); applySize(); render();
@@ -2640,79 +2659,261 @@
 
   /* ---------- Contact ---------- */
 
+  // The studio's request form in Arketa. A public form page: no sign-in, nothing private in the address.
+  var REQUEST_FORM = 'https://villagewestpilates.w.arketa.com/form/ekbE897UCdAStTJH1VSF';
+
   function fmtPhone(p) {
     var d = String(p).replace(/\D/g, '');
     if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1);
     return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : String(p);
   }
   function contactAdmin() { return state.me.role === 'admin' && editing(); }
+  function studioLine() { return state.contacts[0] || null; }
+  function studioSms(text) { var c = studioLine(); return c ? 'sms:' + c.phone + (text ? '?&body=' + encodeURIComponent(text) : '') : ''; }
+
   function renderContact() {
-    var admin = contactAdmin();
-    var first = state.contacts.filter(function (c) { return c.primary; })[0] || state.contacts[0];
-    // Nobody needs their own number. Admins in Edit mode keep theirs so they can change it.
-    var mine = [state.me.name, state.me.firstName].map(function (n) { return String(n || '').trim().toLowerCase(); });
-    var rest = state.contacts.filter(function (c) { return c !== first && (admin || mine.indexOf(String(c.name || '').trim().toLowerCase()) < 0); });
-    var add = admin ? '<button class="btn btn-outline" data-contact-edit="new" style="margin-top:18px">' + icon('plus') + 'Add a contact</button>' : '';
-    if (!first) return '<div class="screen"><h1 class="page-title">Contact</h1><div class="empty"><div class="bubble sm">' + icon('message-circle') + '</div><div class="calm-title">No numbers yet</div></div>' + add + '</div>';
-    var pencil = function (c) { return admin ? '<button class="res-edit" data-contact-edit="' + state.contacts.indexOf(c) + '" aria-label="Edit ' + esc(c.name) + '">' + icon('pencil') + '</button>' : ''; };
-    return '<div class="screen"><h1 class="page-title">Contact</h1>' +
-      '<section class="contact-main"><div class="bubble sm">' + icon('message-circle') + '</div>' +
-        '<div class="contact-num">' + esc(fmtPhone(first.phone)) + '</div>' +
-        '<p class="contact-note">' + esc(first.note || 'The fastest way to reach us. Use it for client updates, schedule questions, or anything that looks off.') + '</p>' +
-        '<a class="btn btn-primary" href="sms:' + esc(first.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + esc(first.label || 'Text the studio') + '</a>' +
-        (first.call ? '<a class="btn btn-outline" href="tel:' + esc(first.phone) + '" style="margin-top:10px">' + icon('phone') + 'Call the studio</a>' : '') +
-        (admin ? '<button class="link-btn" data-contact-edit="' + state.contacts.indexOf(first) + '" style="margin-top:6px">' + icon('pencil') + 'Edit the studio line' + icon('chevron-right') + '</button>' : '') + '</section>' +
-      (rest.length ? '<h2 class="section-label">Or reach someone directly</h2><div class="rows-list">' + rest.map(function (c) {
-        return '<div class="res-item"><div class="person-row"><span class="person-row-text"><span class="person-name">' + esc(c.name) + '</span>' +
-          (c.note ? '<span class="person-sub">' + esc(c.note) + '</span>' : '') + '<span class="person-sub num">' + esc(fmtPhone(c.phone)) + '</span></span>' +
-          (c.call ? '<a class="mini-btn" href="tel:' + esc(c.phone) + '" aria-label="Call ' + esc(c.name) + '">Call</a>' : '') +
-          '<a class="mini-btn" href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener" aria-label="' + esc(c.label || 'Text ' + c.name) + '">Text</a></div>' + pencil(c) + '</div>';
-      }).join('') + '</div>' : '') + add + '</div>';
+    var line = studioLine();
+    return '<div class="screen contact"><h1 class="page-title">Contact</h1>' +
+      (contactAdmin() ? '<button class="contact-form-link muted" data-contact-edit="0">Edit the studio number</button>' : '') +
+      directoryPart() + '</div>' +
+      // Sits just above the tabs, within reach of either thumb. The screen leaves room for it, so it never covers the list.
+      '<div class="studio-bar"><div class="studio-acts">' +
+      '<a class="btn btn-outline" href="' + REQUEST_FORM + '" target="_blank" rel="noopener">' + icon('clipboard-list') + '<span>Requests + Ideas</span></a>' +
+      // Last on purpose: on the right side by side, and at the bottom when stacked, so it's the easier one to reach (owner, 2026-12-28).
+      (line ? '<a class="btn btn-primary" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text the studio</span></a>' : '') + '</div></div>';
   }
-  function contactForm(which) {
-    var isNew = which === 'new', c = isNew ? { name: '', phone: '', note: '', call: false, primary: !state.contacts.length } : state.contacts[Number(which)];
-    if (!c) return;
-    state.contactForm = { index: isNew ? -1 : Number(which), call: !!c.call, primary: !!c.primary, wasPrimary: !!c.primary };
-    var f = state.contactForm;
-    sheet('<h2>' + (isNew ? 'Add a contact' : 'Edit contact') + '</h2>' +
-      '<label class="lbl" for="cf-name" style="margin-top:6px">Name</label><input class="input" id="cf-name" maxlength="40" autocomplete="off" placeholder="The studio, or a first name" value="' + esc(c.name) + '">' +
-      '<label class="lbl" for="cf-note">What to reach them about <span class="opt">optional</span></label><input class="input" id="cf-note" maxlength="90" autocomplete="off" placeholder="Sub cover and schedule changes" value="' + esc(c.note || '') + '">' +
-      '<label class="lbl" for="cf-phone">Mobile number</label><input class="input" id="cf-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(443) 555-0100" value="' + esc(c.phone ? fmtPhone(c.phone) : '') + '">' +
-      '<div class="group" style="margin-top:14px">' +
-        toggle('cfcall', f.call, 'Show a Call button', 'Leave off for a number that only takes texts.').replace('data-toggle="cfcall"', 'data-cf="call"') +
-        toggle('cfmain', f.primary, 'This is the main studio line', 'It shows at the top of Contact. There is always exactly one.').replace('data-toggle="cfmain"', 'data-cf="primary"') + '</div>' +
-      '<button class="btn btn-primary" data-sheet="savecontact" style="margin-top:14px">Save</button>' +
-      (!isNew && !c.primary ? '<div class="sheet-links"><button class="red" data-sheet="removecontact">Remove this contact</button></div>' : '') +
+  /** Side by side when both labels fit, one above the other when they don't. The screen needs to know which, to leave enough room. */
+  function fitStudioBar() {
+    var bar = app.querySelector('.studio-bar'), b = bar ? bar.querySelectorAll('.btn') : [];
+    if (bar) bar.classList.toggle('stacked', b.length > 1 && b[1].getBoundingClientRect().top >= b[0].getBoundingClientRect().bottom);
+  }
+  window.addEventListener('resize', fitStudioBar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitStudioBar);
+
+  /* ---------- Team directory ---------- */
+
+  // Names, numbers and portraits are asked for each time and held in memory only. They are never saved on the phone,
+  // and anything that goes wrong clears them, so an old list is never shown in place of the current one.
+  var DIR_KEEP = 5 * 60 * 1000;   // how long a list may stay on screen while a new one is fetched
+  var dirTurn = 0, dirLater = false;
+  function dirState() { return (state.me && state.me.directory) || ''; }
+  function dirWaiting() { return ['needed', 'changed', 'nophone', 'disputed'].indexOf(dirState()) !== -1; }
+  function onContact() { return state.view === 'tab' && state.tab === 'contact'; }
+  function dirRedraw() { if (onContact() || state.view === 'dirsetup') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+
+  /** One round portrait for the whole app: a photo when there is one that loads, otherwise initials. */
+  function portrait(p, size) {
+    var parts = String(p.name || '').trim().split(/\s+/), letters = (parts[0] || '').charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '');
+    return '<span class="portrait' + (size ? ' ' + size : '') + '" aria-hidden="true"><span>' + esc(letters.toUpperCase()) + '</span>' +
+      (/^data:image\/(jpeg|png|webp);base64,/.test(p.photo || '') ? '<img src="' + esc(p.photo) + '" alt="">' : '') + '</span>';
+  }
+  // A photo that doesn't load takes itself away and leaves the initials.
+  document.addEventListener('error', function (e) { var i = e.target; if (i && i.tagName === 'IMG' && i.parentNode && i.parentNode.classList.contains('portrait')) i.remove(); }, true);
+
+  /** Opening data can say the person may no longer see the directory. Then what is on screen goes. */
+  function dirWatch() {
+    if (dirState() !== 'ok' && state.dir) { state.dir = null; dirTurn++; if (document.querySelector('.dir-sheet')) closeSheet(); }
+    else if (dirState() === 'ok' && !state.dir && onContact()) loadDir();
+  }
+
+  function loadDir(retry) {
+    if (dirState() !== 'ok') { state.dir = null; return; }
+    if (state.dir && (state.dir.error || Date.now() - state.dir.at > DIR_KEEP)) state.dir = null;
+    var turn = ++dirTurn, k = state.k;
+    var fail = function () { state.dir = { error: true }; if (document.querySelector('.dir-sheet')) closeSheet(); dirRedraw(); };
+    if (retry) dirRedraw();
+    api('directory').then(function (res) {
+      if (turn !== dirTurn || k !== state.k || !state.me) return;
+      if (res && res.code === 'auth') return lostAccess();
+      if (res && res.directory) { state.me.directory = res.directory; dirWatch(); state.dir = null; return dirRedraw(); }
+      if (!res || !res.ok) return fail();
+      state.dir = { at: Date.now(), people: dirSort(res.people || []) };
+      var open = document.querySelector('.dir-sheet');
+      if (open && !state.dir.people.some(function (p) { return p.name + p.phone === open.getAttribute('data-who'); })) closeSheet();
+      dirRedraw();
+    }).catch(function () { if (turn === dirTurn && state.me) fail(); });
+  }
+  /** One list, by first name, then last. */
+  function dirSort(list) {
+    var key = function (p) { var n = p.name.trim().split(/\s+/); return [n[0], n.slice(1).join(' ')]; };
+    return list.slice().sort(function (a, b) { var x = key(a), y = key(b); return x[0].localeCompare(y[0]) || x[1].localeCompare(y[1]); });
+  }
+
+  function directoryPart() {
+    var st = dirState();
+    if (!st || st === 'none') return '';
+    if (st === 'nophone') return '<p class="dir-note">There\'s no mobile number on file for you yet. Text the studio to add it, then the directory opens here.</p>';
+    if (st === 'disputed') return '<p class="dir-note">Thanks for letting us know. Your number stays out of the directory while the studio corrects it.</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Review my information</button>';
+    if (st !== 'ok') return '<p class="dir-note">' + (st === 'changed' ? 'Your number was updated. Confirm it to open the directory again.' : 'Confirm your own contact information to open the directory.') + '</p><button class="btn btn-outline dir-btn" data-dirsetup="1">Confirm my information</button>';
+    if (state.dir && state.dir.error) return '<div class="dir-retry" role="status"><span>The directory didn\'t load.</span><button data-dirretry="1">Try again</button></div>';
+    if (!state.dir) return '<div aria-busy="true" aria-label="Loading the directory">' + [0, 1, 2, 3].map(function () { return '<div class="dir-row"><span class="portrait sk"></span><span class="dir-main"><span class="sk dir-sk"></span></span></div>'; }).join('') + '</div>';
+    return '<ul class="dir-list" aria-label="Team directory">' + state.dir.people.map(function (p, i) {
+      return '<li><button class="dir-row" data-dir="' + i + '" aria-haspopup="dialog">' + portrait(p) + '<span class="dir-main"><span class="dir-name">' + esc(p.name) + '</span> ' +
+        (p.title ? '<span class="dir-title">' + esc(p.title) + '</span>' : '') + '</span></button></li>';
+    }).join('') + '</ul>';
+  }
+
+  function dirSheet(i) {
+    var p = state.dir && state.dir.people && state.dir.people[i]; if (!p) return;
+    var row = function (what, ic, words) { return '<button class="dir-act" data-sheet="' + what + '">' + icon(ic) + '<span>' + words + '</span></button>'; };
+    sheet('<div class="grab" aria-hidden="true"></div>' +
+      '<div class="dir-top">' + portrait(p, 'xl') + '<h2>' + esc(p.name) + '</h2>' + (p.title ? '<p>' + esc(p.title) + '</p>' : '') + '<p class="dir-sheet-num" id="dir-num">' + esc(fmtPhone(p.phone)) + '</p></div>' +
+      '<div class="dir-main-acts"><a class="btn btn-primary" href="sms:' + esc(p.phone) + '" target="_blank" rel="noopener">' + icon('message-circle') + '<span>Text</span></a>' +
+      '<a class="btn btn-primary" href="tel:' + esc(p.phone) + '">' + icon('phone') + '<span>Call</span></a></div>' +
+      '<div class="dir-acts">' + row('dircopy', 'copy', 'Copy number') + (p.me ? row('dirwrong', 'flag', 'Report an incorrect number') : row('diradd', 'user-plus', 'Add to contacts')) + '</div>' +
       '<button class="btn btn-ghost" data-sheet="close">Cancel</button>');
+    var box = document.querySelector('.sheet'); box.classList.add('dir-sheet'); box.setAttribute('data-who', p.name + p.phone);
+  }
+  /* Swiping the contact sheet down closes it. Only this sheet: the others hold unsaved choices. Cancel, Escape and tapping outside do the same. */
+  var sd = null;
+  document.addEventListener('touchstart', function (e) {
+    var box = e.target.closest && e.target.closest('.dir-sheet');
+    sd = box && e.touches.length === 1 && box.scrollTop <= 0 ? { box: box, x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), dy: 0, on: false } : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!sd) return;
+    if (e.touches.length !== 1) return sdEnd(true);
+    var dx = e.touches[0].clientX - sd.x, dy = e.touches[0].clientY - sd.y;
+    if (!sd.on) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (dy <= 0 || Math.abs(dx) > dy) { sd = null; return; }   // reading further down, or sideways
+      sd.on = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    sd.dy = Math.max(0, dy); sd.box.style.transition = 'none'; sd.box.style.transform = 'translateY(' + sd.dy + 'px)';
+  }, { passive: false });
+  function sdEnd(stay) {
+    var g = sd; sd = null;
+    if (!g || !g.on) return;
+    var quick = g.dy > 40 && g.dy / Math.max(1, Date.now() - g.at) > 0.35;
+    if (stay !== true && document.contains(g.box) && (g.dy > 100 || quick)) return closeSheet();
+    g.box.style.transition = ''; g.box.style.transform = '';
+  }
+  document.addEventListener('touchend', function () { sdEnd(); });
+  document.addEventListener('touchcancel', function () { sdEnd(true); });
+  /** A contact file made on the phone when asked for: name, title, studio and number. The phone's own Contacts app does the saving. */
+  function dirCard(p) {
+    var t = function (v) { return String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, ' ').replace(/([;,])/g, '\\$1'); };
+    var n = p.name.trim().split(/\s+/), first = n.shift();
+    return ['BEGIN:VCARD', 'VERSION:3.0', 'N:' + t(n.join(' ')) + ';' + t(first) + ';;;', 'FN:' + t(p.name), 'ORG:Village West Pilates'].concat(p.title ? ['TITLE:' + t(p.title)] : [], ['TEL;TYPE=CELL,VOICE:' + p.phone, 'END:VCARD', '']).join('\r\n');
+  }
+  function dirAdd() {
+    var box = document.querySelector('.dir-sheet'), who = box && box.getAttribute('data-who');
+    var p = ((state.dir && state.dir.people) || []).filter(function (x) { return x.name + x.phone === who; })[0]; if (!p) return;
+    try {
+      var url = URL.createObjectURL(new Blob([dirCard(p)], { type: 'text/vcard;charset=utf-8' })), a = document.createElement('a');
+      a.href = url; a.download = p.name.replace(/[^\p{L}\p{N} .'-]/gu, '').trim() + '.vcf';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      toast('Open the contact card to save it.');
+    } catch (e) { toast('That didn\'t work here. Copy the number instead.'); }
+  }
+  function dirCopy() {
+    var el = document.getElementById('dir-num'); if (!el) return;
+    copyText(el.textContent).then(function () { toast('Number copied.'); }, function () {
+      if (!document.contains(el)) return;
+      try { var r = document.createRange(); r.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch (e) {}
+      if (!document.getElementById('dir-manual')) el.insertAdjacentHTML('afterend', '<p class="fine" id="dir-manual" role="alert">Copying is blocked here. Press and hold the number to copy it.</p>');
+    });
+  }
+
+  /* The setup step: each person sees their own entry and agrees before it is shared. */
+  function dirAsk() {
+    if (dirLater || (dirState() !== 'needed' && dirState() !== 'changed') || modalOpen() || state.view !== 'tab' || state.tab !== 'home') return;
+    openDirSetup();
+  }
+  function openDirSetup() {
+    state.view = 'dirsetup'; state.dirMine = null; loadDirMine();
+    pushRoute('#/directory'); render('fade'); window.scrollTo(0, 0);
+  }
+  function loadDirMine() {
+    state.dirMine = null; dirRedraw();
+    api('directorySetup').then(function (res) {
+      if (!state.me) return;
+      if (res && res.code === 'auth') return lostAccess();
+      if (res && res.directory) state.me.directory = res.directory;
+      state.dirMine = res && res.ok ? res : { error: true };
+      if (state.view === 'dirsetup') render();
+    }).catch(function () { if (!state.me) return; state.dirMine = { error: true }; if (state.view === 'dirsetup') render(); });
+  }
+  function renderDirSetup() {
+    var m = state.dirMine, line = studioLine();
+    var foot = '<div class="dir-foot">' + (line ? '<a class="contact-form-link muted" href="' + esc(studioSms()) + '" target="_blank" rel="noopener">Text the studio</a>' : '') + '<button class="contact-form-link muted" data-dirlater="1">Not now</button></div>';
+    var top = '<div class="screen contact dir-setup"><h1 class="page-title">Your contact information</h1>';
+    if (!m) return top + '<div class="dir-me" aria-busy="true" aria-label="Loading"><span class="portrait big sk"></span><span class="sk dir-sk"></span></div>' + foot + '</div>';
+    if (m.error) return top + '<div class="dir-retry" role="status"><span>That didn\'t load.</span><button data-dirretry="1">Try again</button></div>' + foot + '</div>';
+    return top + '<div class="dir-me">' + portrait(m, 'big') + '<div><div class="dir-me-name">' + esc(m.name) + '</div><div class="dir-sheet-num">' + (m.phone ? esc(fmtPhone(m.phone)) : 'No mobile number on file') + '</div></div></div>' +
+      (m.phone ? '<button class="contact-form-link" data-dirwrong="1">Report an incorrect number</button>' +
+        (m.directory === 'disputed' ? '<p class="dir-note">You reported this number. If it\'s right after all, you can confirm it here.</p>' : '') +
+        '<label class="dir-check"><input type="checkbox" id="dir-agree" aria-describedby="dir-err"><span>I understand and agree that my name, mobile number and profile photo, if available, will be visible to all active Village West team members, including management, instructors and apprentices, for work-related communication.</span></label>' +
+        '<p class="dir-note">Please keep team contact information private. Don\u2019t share it outside Village West or use it for personal solicitation.</p>' +
+        '<p class="dir-err" id="dir-err" role="alert"></p>' +
+        '<button class="btn btn-primary" data-diragree="1">Confirm and continue</button>'
+      : '<p class="dir-note">Text the studio to add your mobile number. The directory opens once you\'ve confirmed it.</p>') + foot + '</div>';
+  }
+  var dirBusy = false;
+  function dirAgree() {
+    var box = document.getElementById('dir-agree'), err = document.getElementById('dir-err'), m = state.dirMine;
+    if (dirBusy || !box || !m) return;
+    if (!box.checked) { err.textContent = 'Check the box to continue.'; box.focus(); return; }
+    var btn = document.querySelector('[data-diragree]'); dirBusy = true; btn.disabled = true; err.textContent = '';
+    api('directoryConfirm', { agree: true, policy: m.policy, phone: m.phone }).then(function (res) {
+      dirBusy = false;
+      if (!state.me) return;
+      if (res && res.code === 'auth') return lostAccess();
+      if (res && res.ok) {
+        state.me.directory = res.directory; state.dirMine = null; saveLocalSnapshot();
+        state.view = 'tab'; state.tab = 'contact'; replaceRoute('#/contact'); loadDir();
+        render('fade'); window.scrollTo(0, 0);
+        return toast('You\'re all set.');
+      }
+      if (res && res.code === 'changed') { toast(res.message); return loadDirMine(); }
+      btn.disabled = false; err.textContent = (res && res.message) || 'That didn\'t save. Try again.';
+    }).catch(function () { dirBusy = false; btn.disabled = false; err.textContent = 'That didn\'t save. Check your connection and try again.'; });
+  }
+  /** Reporting takes the number out of the directory first, then offers the text to the studio. Nothing is changed in Arketa. */
+  function dirWrong() {
+    var mine = state.dirMine && state.dirMine.phone ? state.dirMine : ((state.dir && state.dir.people) || []).filter(function (p) { return p.me; })[0];
+    if (!mine || dirBusy) return;
+    dirBusy = true;
+    api('directoryDispute', { phone: mine.phone }).then(function (res) {
+      dirBusy = false;
+      if (!state.me) return;
+      if (res && res.code === 'auth') return lostAccess();
+      if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t save. Text the studio instead.');
+      state.me.directory = res.directory; state.dir = null; dirTurn++; saveLocalSnapshot();
+      if (state.view === 'dirsetup') loadDirMine(); else dirRedraw();
+      sheet('<h2>Your number is hidden</h2><p>It stays out of the directory until it\'s corrected and you confirm it. Send the studio the right one.</p>' +
+        '<a class="btn btn-primary" href="' + esc(studioSms('Hi! The mobile number listed for me in the team app is incorrect. The right number is ')) + '" target="_blank" rel="noopener">Text the studio</a><button class="btn btn-ghost" data-sheet="close">Done</button>');
+    }).catch(function () { dirBusy = false; toast('That didn\'t save. Check your connection, or text the studio.'); });
+  }
+
+  /* The studio line, for admins in Edit mode. */
+  function contactForm() {
+    var c = studioLine();
+    sheet('<h2>Edit the studio number</h2><p>Everyone\'s "Text the studio" button uses this number.</p>' +
+      '<label class="lbl" for="cf-phone">Studio number</label><input class="input" id="cf-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="(443) 555-0100" value="' + esc(c ? fmtPhone(c.phone) : '') + '">' +
+      '<button class="btn btn-primary" data-sheet="savecontact" style="margin-top:14px">Save</button><button class="btn btn-ghost" data-sheet="close">Cancel</button>');
   }
   var contactBusy = false;
-  function saveContact(remove) {
-    var f = state.contactForm; if (!f || contactBusy) return;
-    var list = state.contacts.map(function (c) { return { name: c.name, label: c.label, phone: c.phone, note: c.note || '', call: !!c.call, primary: !!c.primary }; });
-    if (remove) list.splice(f.index, 1);
-    else {
-      var name = document.getElementById('cf-name').value.replace(/\s+/g, ' ').trim(), phone = document.getElementById('cf-phone').value.replace(/[^\d+]/g, '');
-      if (!name) return toast('Add a name');
-      if (!/^\+?\d{7,15}$/.test(phone)) return toast('That number doesn\'t look right');
-      if (f.wasPrimary && !f.primary) return toast('To change the main studio line, open the other contact and switch it on there.');
-      var entry = { name: name, label: f.primary ? 'Text the studio' : 'Text ' + name, phone: phone, note: document.getElementById('cf-note').value.trim(), call: f.call, primary: f.primary };
-      if (f.primary) list.forEach(function (c) { c.primary = false; });
-      if (f.index === -1) list.push(entry); else list[f.index] = entry;
-    }
+  function saveContact() {
+    if (contactBusy) return;
+    var phone = document.getElementById('cf-phone').value.replace(/[^\d+]/g, '');
+    if (!/^\+?\d{10,15}$/.test(phone)) return toast('That number doesn\'t look right');
     contactBusy = true;
-    api('saveContacts', { contacts: list }).then(function (res) {
+    api('saveContacts', { contacts: [{ name: 'The studio', label: 'Text the studio', phone: phone, primary: true }] }).then(function (res) {
       contactBusy = false;
       if (!res || !res.ok) return toast((res && res.message) || 'That didn\'t save. Try again.');
-      state.contacts = res.contacts; saveLocalSnapshot(); closeSheet();
-      if (state.view === 'tab' && state.tab === 'contact') { var y = window.scrollY; render(); window.scrollTo(0, y); }
-      toast(remove ? 'Contact removed' : 'Saved');
+      state.contacts = studioOnly(res.contacts); saveLocalSnapshot(); closeSheet();
+      if (onContact()) dirRedraw();
+      toast('Saved');
     }).catch(function () { contactBusy = false; toast('That didn\'t save. Check your connection and try again.'); });
   }
 
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],#markread');
+    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],[data-dir],[data-dirsetup],[data-dirretry],[data-diragree],[data-dirlater],[data-dirwrong],#markread');
     if (!t) return replyClick(e) || composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
@@ -2724,6 +2925,12 @@
     if (t.hasAttribute('data-progress')) return openProgress();
     if (t.hasAttribute('data-watch')) return openWatch();
     if (t.hasAttribute('data-today')) return openToday();
+    if (t.hasAttribute('data-dir')) return dirSheet(Number(t.getAttribute('data-dir')));
+    if (t.hasAttribute('data-dirsetup')) return openDirSetup();
+    if (t.hasAttribute('data-dirretry')) { if (state.view === 'dirsetup') loadDirMine(); else loadDir(true); return; }
+    if (t.hasAttribute('data-diragree')) return dirAgree();
+    if (t.hasAttribute('data-dirlater')) { dirLater = true; return goBack(); }
+    if (t.hasAttribute('data-dirwrong')) return dirWrong();
     if (t.hasAttribute('data-w-set')) return setWatch(t.getAttribute('data-w-set'), t.hasAttribute('data-w-done'));
     if (t.hasAttribute('data-w-tab')) { state.wTab = t.getAttribute('data-w-tab'); render(); window.scrollTo(0, 0); return; }
     if (t.hasAttribute('data-co-set')) return setCoteach(t.getAttribute('data-co-set'), t.hasAttribute('data-co-claim'));
@@ -2777,9 +2984,13 @@
     } else if (h === '#/watch' && canWatch()) {
       state.view = 'watch'; state.tab = 'home'; state.flow = null;
       if (!state.watch) loadWatch();
+    } else if (h === '#/directory' && dirWaiting()) {
+      state.view = 'dirsetup'; state.tab = 'contact'; state.flow = null;
+      if (!state.dirMine) loadDirMine();
     } else {
       var tab = (/^#\/(home|bulletins|resources|contact|team)$/.exec(h) || [])[1] || 'home';
       state.view = 'tab'; state.tab = tab; state.flow = null;
+      if (tab === 'contact') loadDir();
     }
   }
   window.addEventListener('popstate', function () {
@@ -2876,6 +3087,16 @@
     if (!history.state) replaceRoute(location.hash || '#/home');
   }
 
+  /** The link has stopped working. Everything shown or kept from the server goes away with it. */
+  function lostAccess() {
+    // The link is the source of truth. A bad link never falls back to a saved one.
+    lsSet(CACHE_KEY, '');
+    if (!new URLSearchParams(location.search).get('k')) lsSet(STORE_KEY, '');
+    state.me = null; state.dir = null; state.dirMine = null; state.team = null; state.people = []; state.posts = [];
+    closeSheet();
+    showLinkProblem();
+  }
+
   var booting = false, seenSaved = false;
   function boot() {
     if (booting) return;
@@ -2906,12 +3127,9 @@
         if (first) { firstRoute(); render('fade'); }
         else if (state.view === 'tab' && !wasTyping) { var y = window.scrollY; render(); window.scrollTo(0, y); }
         else if (state.view === 'tab') { refreshBulletins(); renderTabbar(); }
+        dirAsk();
       } else if (res && res.code === 'auth') {
-        // The link is the source of truth. A bad link never falls back to a saved one.
-        lsSet(CACHE_KEY, '');
-        if (!fromLink) lsSet(STORE_KEY, '');
-        state.me = null;
-        showLinkProblem();
+        lostAccess();
       } else if (!state.me) {
         showOffline();
       }
@@ -2930,13 +3148,15 @@
         var typing = document.activeElement && document.activeElement.id === 'search';
         applyData(res); saveCache(res);
         if (state.view === 'tab' && !typing) { var y = window.scrollY; render(); window.scrollTo(0, y); }
-      }
+      } else if (res && res.code === 'auth') lostAccess();
       if (done) done(!!(res && res.ok));
     }).catch(function () { if (done) done(false); });
   }
 
   // When someone comes back to the app after a while, quietly check for new posts.
   document.addEventListener('visibilitychange', function () {
+    // Staff numbers are checked again every time the app comes back, however short the break.
+    if (document.visibilityState === 'visible' && state.me && state.dir) { if (onContact()) { loadDir(); dirRedraw(); } else state.dir = null; }
     if (document.visibilityState === 'visible' && state.me && Date.now() - state.loadedAt > 60000 && !marking) refresh();
   });
 
