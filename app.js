@@ -448,7 +448,7 @@
       if (canProgress()) html += '<button class="co-link" data-progress="1">' +
         '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
       if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
-        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">' + (state.me.coteach ? 'Claim the classes you\'ll co-teach' : 'Who has claimed which classes') + '</span></span>' + icon('chevron-right') + '</button>';
       if (canWatch()) html += '<button class="co-link" data-watch="1">' +
         '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
       html += '</div></section>';
@@ -962,7 +962,7 @@
     }
     var c = state.contacts.filter(function (x) { return x.primary; })[0] || state.contacts[0];
     return html + '<div id="st-root"></div>' +
-      (c && c.phone ? '<p class="st-note"><b>Apprentices:</b> coming in to practice or film? <a href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener">Text the studio first</a>.</p>' : '') + '</div>';
+      (state.me.apprentice && c && c.phone ? '<p class="st-note">Coming in to practice or film? <a href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener">Text the studio first</a>.</p>' : '') + '</div>';
   }
   function stMin(t) { var p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
   function stFmt(n) { var h = Math.floor(n / 60), m = n % 60, s = h >= 12 ? 'p' : 'a'; h = h % 12; if (h === 0) h = 12; return h + ':' + (m < 10 ? '0' : '') + m + s; }
@@ -2978,7 +2978,7 @@
     } else if (h === '#/progress' && canProgress()) {
       state.view = 'progress'; state.tab = 'home'; state.flow = null;
       if (!state.progress) loadProgress();
-    } else if (h === '#/today') {
+    } else if (h === '#/today' && todayRes()) {
       state.view = 'today'; state.tab = 'studio'; state.flow = null;
       if (!state.today) loadToday();
     } else if (h === '#/watch' && canWatch()) {

@@ -41,6 +41,8 @@ v = view(adam);
 ok('an admin is told who holds each class', v.months[0].slots.filter(s => s.state === 'taken').map(s => s.who).join() === 'Bea,Bea' && v.months[0].slots.filter(s => s.state === 'open').every(s => s.who === undefined));
 ok('an admin gets each apprentice\'s month, with classes already taught marked', JSON.stringify(v.months[0].people.map(p => [p.name, p.claimed, p.target, p.classes.map(k => k.date + (k.done ? '*' : '')).join('+')])) === '[["Aubrey",1,2,"2026-12-02*"],["Bea",2,3,"2026-12-07+2026-12-09"]]', JSON.stringify(v.months[0].people.map(p => [p.name, p.claimed, p.target, p.classes.map(k => k.date + (k.done ? '*' : '')).join('+')])));
 ok('an apprentice gets no such list', view(ash).months[0].people === undefined);
+{ const both = w.person('Ada', 'admin', true, on), b = view(both); ok('an admin who is also an apprentice gets an apprentice\'s view: no names, no overview', b.ok && b.canClaim === true && b.months.every(m => m.people === undefined && m.slots.every(s => s.who === undefined))); w.tables.Team = w.tables.Team.filter(t => t.PersonId !== both.PersonId); }
+v = view(adam);
 ok('an admin can look but cannot claim', v.ok && v.canClaim === false && set(adam, '2026-12-07 16:30|Lead One', true).code === 'forbidden' && writes.length === 0);
 
 // Claiming

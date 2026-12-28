@@ -285,6 +285,16 @@ Built from the owner's replacement brief. The owner approved the overall directi
 - **Order for going live:** server first (it adds the columns and tabs), then the numbers, titles and portraits, then the app. Until the app is merged, Contact in v68 shows only the studio line.
 - **Checks:** `directory.js` (screens) and `server_test_directory.js` (who gets what). Not tested: a real iPhone or Android phone, VoiceOver or TalkBack by ear, and sending the Arketa form.
 
+## v71 (2026-12-28): who sees what at launch
+
+The owner's decisions, enforced on the server and followed by the app. They replace the earlier rules where they differ.
+
+- **Everyone's apprentice progress** (and who holds which co-teaching class) goes only to an app admin who isn't an apprentice (`oversees_`). An admin who is an apprentice gets an apprentice's own view. If that person finishes the program and stays an admin, they start to see everyone's: ask the owner first.
+- **Co-teaching:** apprentices with it switched on (all of them today), plus those who oversee them.
+- **Watch list:** off for everyone (`WATCH_ON` in the server). The screen, its checks and the check-offs stay for when it comes back.
+- **Studio Today:** management only, by Arketa role (`TODAY_FOR` in the server). For everyone else the server refuses it and leaves out the Resources entry, so the Studio tab and the Home band go too, and Home shows the Open and close button. Setting it to `'team'` opens the version already cut down for the team: classes, who is on shift and when each studio is free, with no client details beyond the person's own sessions.
+- **The note about texting the studio before practice**, at the bottom of Studio Today, shows only to apprentices.
+
 ## One-handed use (reviewed and built 2026-12-28)
 
 Yardsticks: Apple's guidelines (44 point controls; the middle and bottom of the screen are easier to reach; tab bars are for navigation, not actions), Android's 48dp targets, and WCAG 2.2 (nothing sticky may hide the focused item). The owner approved 1, 2, 3, 4 and 6; they are part of v69.

@@ -54,7 +54,12 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('one Now line shows for today, inside a timeline that opens near Now', (await page.$$('.st-nowline')).length === 1 && !!(await page.$('.st-pill')) && (await page.$eval('.st-scroll', (b) => b.scrollTop >= 0)));
   check('a team member does not get the manager list', !(await page.$('details.st-team')));
   check('no colour key (owner, 2026-12-20)', !(await page.$('.st-key')));
-  check('the note to text first uses the Contact number', (await page.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
+  check('someone who isn\'t an apprentice gets no note about texting first', !(await page.$('.st-note')));
+  { const p2 = await ctx.newPage(); boot.me.apprentice = true; await fake(p2); await p2.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p2.waitForSelector('[data-tab="studio"]'); await p2.tap('[data-tab="studio"]'); await p2.waitForSelector('.st-note');
+    check('an apprentice does, and it uses the Contact number', (await p2.textContent('.st-note')) === 'Coming in to practice or film? Text the studio first.' && (await p2.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
+    const kept = boot.resources; boot.resources = kept.filter((r) => r.screen !== 'today'); await p2.goto('about:blank'); await p2.goto('http://localhost:' + port + '/#/today'); await p2.waitForSelector('#tabbar:not([hidden])'); await p2.waitForTimeout(500);
+    check('without Studio Today there is no tab or band, and an old link to it lands on Home', !(await p2.$('[data-tab="studio"]')) && !(await p2.$('.band')) && !!(await p2.$('.home-b')) && !(await p2.$('.st')));
+    boot.resources = kept; boot.me.apprentice = false; await p2.close(); }
   check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
   await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });

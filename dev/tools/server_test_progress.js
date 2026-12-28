@@ -38,7 +38,7 @@ ok('an apprentice who is not on the sheet yet gets an empty answer, not an error
 v = view(adam);
 ok('an admin gets every apprentice and no card of their own', v.ok && v.apprentice === false && v.me === null && v.people.map(p => p.name).join() === 'Jamie,Bea,Nia,Ada');
 v = view(ada);
-ok('an admin who is also an apprentice gets both', v.ok && v.apprentice === true && v.me.name === 'Ada' && v.people.length === 4);
+ok('an admin who is also an apprentice gets only their own', v.ok && v.apprentice === true && v.me.name === 'Ada' && v.people === undefined && !/Jamie|Bea/.test(JSON.stringify(v)));
 ok('broken cells in the sheet are left off, never passed along', v.me.hasLog === false && v.me.studio === undefined && v.me.coteach === undefined && JSON.stringify(v).indexOf('#') === -1, JSON.stringify(v.me));
 
 // Trouble
