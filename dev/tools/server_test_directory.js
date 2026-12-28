@@ -21,8 +21,8 @@ const refused = {
 };
 const gone = w.person('Gia', 'member', false, link(20, INSTRUCTOR, { Deactivated: true }));
 
-// Before anyone agrees
-ok('nobody can open it before agreeing', [olive, lee, ivy, ann].every(p => names(p) === 'setup:needed') && names(nora) === 'setup:nophone' && names(zed) === 'setup:nophone');
+// Before anyone confirms
+ok('nobody can open it before confirming', [olive, lee, ivy, ann].every(p => names(p) === 'setup:needed') && names(nora) === 'setup:nophone' && names(zed) === 'setup:nophone');
 let r = ask(ivy, 'directorySetup'); ok('setup shows only your own name, number and photo', r.ok && Object.keys(r).sort().join() === 'directory,name,ok,phone,photo,policy' && r.phone === '+14435550103' && r.policy === POLICY, JSON.stringify(r));
 ok('agreeing needs the box, the current wording and the number you were shown', ask(ivy, 'directoryConfirm', { policy: POLICY, phone: r.phone }).code === 'invalid' && ask(ivy, 'directoryConfirm', { agree: 'yes', policy: POLICY, phone: r.phone }).code === 'invalid' && ask(ivy, 'directoryConfirm', { agree: true, policy: 'old', phone: r.phone }).code === 'changed' && ask(ivy, 'directoryConfirm', { agree: true, policy: POLICY, phone: '+14435559999' }).code === 'changed' && ask(ivy, 'directoryConfirm', { agree: true }).code === 'changed' && !w.tables.DirectoryLog.length);
 for (const [what, p] of Object.entries(refused)) ok(what + ' is refused everywhere', names(p) === 'forbidden:none' && ask(p, 'directorySetup').code === 'forbidden' && ask(p, 'directoryConfirm', { agree: true, policy: POLICY, phone: p.Mobile }).code === 'forbidden' && ask(p, 'directoryDispute', { phone: p.Mobile }).code === 'forbidden');
@@ -32,11 +32,15 @@ ok('a deactivated person and a wrong link are refused before anything is read', 
 ok('...and a stray confirmation does not let them in', Object.values(refused).every(p => names(p) === 'forbidden:none'));
 
 // Agreeing
-ok('someone who has agreed is in, and sees only others who have', agree(ivy).directory === 'ok' && names(ivy) === 'Ivy');
+const ALL = 'Ann,Ivy,Lee,Ned,Nora,Olive,Zed';
+ok('the first person to confirm sees every active team member, confirmed or not', agree(ivy).directory === 'ok' && names(ivy) === ALL, names(ivy));
+{ const seen = ask(ivy, 'directory').people, num = n => seen.find(p => p.name.startsWith(n)).phone;
+  ok('...with the numbers on file, and none for a missing or broken one', num('Lee') === '+14435550102' && num('Nora') === '' && num('Zed') === '');
+  ok('...and never a shared, test, unlinked or deactivated account', !/Desk|Testy|Uma|Con|Rae|Nia|Gia/.test(names(ivy))); }
 const row = w.tables.DirectoryLog.filter(x => x.PersonId === ivy.PersonId); agree(ivy);
 ok('the record holds the staff id, the wording version, the number and the time, once', row.length === 1 && row[0].ArketaStaffId === 'arketa_3' && row[0].PolicyVersion === POLICY && !isNaN(new Date(row[0].At)) && w.tables.DirectoryLog.filter(x => x.PersonId === ivy.PersonId).length === 1);
 [olive, lee, ann, ned].forEach(agree);
-ok('management, instructors and apprentices all see the same list', [olive, lee, ivy, ann].every(p => names(p) === 'Ann,Ivy,Lee,Ned,Olive'), names(ann));
+ok('management, instructors and apprentices all see the same list', [olive, lee, ivy, ann].every(p => names(p) === ALL), names(ann));
 w.tables.Portraits.push({ PersonId: ivy.PersonId, Data: 'data:image/jpeg;base64,AAAA' }, { PersonId: ned.PersonId, Data: 'https://example.com/private.jpg' }, { PersonId: lee.PersonId, Data: 'data:image/svg+xml;base64,AAAA' });
 r = ask(ann, 'directory'); const by = n => r.people.find(p => p.name.startsWith(n));
 ok('only the name, title, number and photo are sent', r.people.every(p => Object.keys(p).filter(k => k !== 'me').sort().join() === 'name,phone,photo,title') && Object.keys(r).join() === 'ok,people' && r.people.filter(p => p.me).length === 1 && !/@example|arketa_|token|p_ivy/i.test(JSON.stringify(r)));
@@ -44,18 +48,19 @@ ok('titles: the Team tab\'s own first, otherwise from the Arketa role; someone w
 ok('only small embedded pictures are used, never links', by('Ivy').photo === 'data:image/jpeg;base64,AAAA' && by('Ned').photo === '' && by('Lee').photo === '');
 ok('a leadership title grants nothing', !w.call(lee, { action: 'team' }).ok && !w.call(lee, { action: 'saveContacts', contacts: [{ phone: '4435550100', primary: true }] }).ok);
 w.person('Ivytwo', 'member', false, { ArketaStaffId: 'arketa_3', ArketaRole: INSTRUCTOR, Mobile: '4435550103' }); put('DirectoryLog', [{ PersonId: 'p_ivytwo', ArketaStaffId: 'arketa_3', Kind: 'confirmed', PolicyVersion: POLICY, Phone: '+14435550103' }]);
-ok('two rows for one staff id show once', names(ann) === 'Ann,Ivy,Lee,Ned,Olive');
+ok('two rows for one staff id show once', names(ann) === ALL);
 w.tables.Team.find(t => t.PersonId === 'p_ivytwo').Deactivated = true;
 
 // Changes
+const shown = p => { const x = ask(ann, 'directory').people.find(y => y.name.startsWith(p.FirstName || p.Name.split(' ')[0])); return x && x.phone; };
 const team = p => w.tables.Team.find(t => t.PersonId === p.PersonId);
-team(ned).Mobile = '4435550166'; ok('a changed number is hidden from everyone until that person agrees again', names(ann) === 'Ann,Ivy,Lee,Olive' && names(ned) === 'setup:changed');
-agree(ned); ok('...and back once they do', names(ann) === 'Ann,Ivy,Lee,Ned,Olive' && ask(ann, 'directory').people.find(p => /^Ned/.test(p.name)).phone === '+14435550166');
-r = ask(ned, 'directoryDispute', { phone: '+14435550166' }); ok('reporting a wrong number hides it at once, and closes the directory for that person', r.directory === 'disputed' && names(ann) === 'Ann,Ivy,Lee,Olive' && names(ned) === 'setup:disputed');
+team(ned).Mobile = '4435550166'; ok('a changed number shows right away, and that person is asked to confirm it', names(ann) === ALL && shown(ned) === '+14435550166' && names(ned) === 'setup:changed');
+agree(ned); ok('...and is let back in once they do', names(ned) === ALL && shown(ned) === '+14435550166');
+r = ask(ned, 'directoryDispute', { phone: '+14435550166' }); ok('reporting a wrong number hides the number at once, keeps the name, and closes the directory for that person', r.directory === 'disputed' && names(ann) === ALL && shown(ned) === '' && names(ned) === 'setup:disputed');
 ok('...without changing the number on file', team(ned).Mobile === '4435550166');
-team(ned).Mobile = '4435550177'; ok('a corrected number waits for them', names(ann) === 'Ann,Ivy,Lee,Olive' && names(ned) === 'setup:changed' && agree(ned).directory === 'ok' && names(ann) === 'Ann,Ivy,Lee,Ned,Olive');
-team(ned).ArketaStaffId = 'arketa_someone_else'; ok('a confirmation belongs to one staff id', names(ned) === 'setup:needed' && names(ann) === 'Ann,Ivy,Lee,Olive');
-team(ivy).Deactivated = true; ok('deactivating someone removes them and closes it on their next request', names(ann) === 'Ann,Lee,Olive' && ask(ivy, 'directory').code === 'auth');
+team(ned).Mobile = '4435550177'; ok('a corrected number shows again', shown(ned) === '+14435550177' && names(ned) === 'setup:changed' && agree(ned).directory === 'ok');
+team(ned).ArketaStaffId = 'arketa_someone_else'; ok('a confirmation belongs to one staff id', names(ned) === 'setup:needed' && names(ann) === ALL);
+team(ivy).Deactivated = true; ok('deactivating someone removes them and closes it on their next request', names(ann) === 'Ann,Lee,Ned,Nora,Olive,Zed' && ask(ivy, 'directory').code === 'auth');
 vm.runInContext("DIR_POLICY = 'v2099-01-01'", w.ctx); ok('new wording asks everyone again', names(ann) === 'setup:needed' && names(olive) === 'setup:needed'); vm.runInContext('DIR_POLICY = ' + JSON.stringify(POLICY), w.ctx);
 
 // Titles are words only: changing one changes nothing about what a person can see or do
@@ -73,7 +78,7 @@ const save = (who, person) => w.call(who, { action: 'savePerson', person }); con
 ok('only admins can change a number or title', save(ann, Object.assign({ mobile: '4435550188' }, base)).code === 'forbidden');
 ok('an admin\'s wrong number is caught', save(olive, Object.assign({ mobile: '555' }, base)).code === 'invalid');
 ok('an older app that sends neither leaves both alone', save(olive, base).ok && team(ann).Mobile === '(443) 555-0104');
-ok('an admin\'s change waits for that person to agree', save(olive, Object.assign({ mobile: '443 555 0188', title: ' Second  Year ' }, base)).ok && team(ann).Mobile === '+14435550188' && team(ann).Title === 'Second Year' && names(olive) === 'Lee,Olive');
+ok('an admin\'s change shows right away', save(olive, Object.assign({ mobile: '443 555 0188', title: ' Second  Year ' }, base)).ok && team(ann).Mobile === '+14435550188' && team(ann).Title === 'Second Year' && ask(olive, 'directory').people.find(p => p.name.startsWith('Ann')).phone === '+14435550188' && names(ann) === 'setup:changed');
 ok('no name or number is written to the server log', !/555|Test/.test(logged.join('\n')), logged.join(' | '));
 console.log(out.join('\n'));
 console.log('directory server pass=' + out.filter(l => l.startsWith('PASS')).length + ' fail=' + out.filter(l => l.startsWith('FAIL')).length);
