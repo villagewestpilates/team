@@ -865,6 +865,7 @@ html, body { background: var(--bg); }
 .band-v.hot { color: #F2B8AB; }
 .band-foot { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 4px 0 2px; border-top: 1px solid var(--navy-line); }
 .band-rows + .band-foot { border-top: 1px solid var(--navy-line); }
+.band-big + .band-foot, .band-sub + .band-foot { margin-top: 14px; }
 .band-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; color: #FAF7F1; font-weight: 600; font-size: 15px; text-decoration: none; }
 .band-link svg.ic { width: 18px; height: 18px; }
 .band-sub { font-size: 14px; color: var(--on-navy); margin-top: 6px; font-variant-numeric: tabular-nums; }

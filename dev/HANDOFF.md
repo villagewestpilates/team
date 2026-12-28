@@ -294,6 +294,7 @@ The owner's decisions, enforced on the server and followed by the app. They repl
 - **Co-teaching:** apprentices with it switched on (all of them today), plus those who oversee them.
 - **Watch list:** off for everyone (`WATCH_ON` in the server). The screen, its checks and the check-offs stay for when it comes back.
 - **Studio Today:** management only, by Arketa role (`TODAY_FOR` in the server). For everyone else the server refuses it and leaves out the Resources entry, so the Studio tab and the Home band go too, and Home shows the Open and close button. Setting it to `'team'` opens the version already cut down for the team: classes, who is on shift and when each studio is free, with no client details beyond the person's own sessions.
+- **One label on the Home band:** always "Today". The headline says whose it is ("You have 2 sessions" or "2 sessions left at the studio"). A shift on Studio Today is just its times, without the word "Shift".
 - **The note about texting the studio before practice**, at the bottom of Studio Today, shows only to apprentices.
 
 ## One-handed use (reviewed and built 2026-12-28)
