@@ -1089,7 +1089,7 @@ button.dir-row:active { background: #EFE8DB; }
 .dir-setup .btn { min-height: 48px; margin-top: 4px; }
 .dir-setup.screen { padding-bottom: calc(24px + var(--safe-b)); }
 .dir-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 10px; }
-@media (max-width: 340px) { .contact { padding-left: 18px; padding-right: 18px; } .studio-bar { padding-left: 12px; padding-right: 12px; } .studio-bar .btn { gap: 5px; padding: 8px 3px; font-size: 14px; } .studio-bar svg.ic { width: 16px; height: 16px; } }
+@media (max-width: 340px) { .contact { padding-left: 18px; padding-right: 18px; } .studio-bar { padding-left: 10px; padding-right: 10px; } .studio-acts { gap: 6px; } .studio-bar .btn { gap: 4px; padding: 8px 5px; font-size: 13.5px; } .studio-bar svg.ic { width: 16px; height: 16px; } }
 .contact .page-title + .contact-form-link { margin-top: -10px; }
 @media (prefers-reduced-motion: reduce) { .dir-sheet { transition: none; } }
 @media (forced-colors: active) { .portrait { border: 1px solid; } }
