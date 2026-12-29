@@ -244,7 +244,7 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 
 - Six categories, in this order: Essentials, Arketa how-to, In the studio, Teaching, Apprenticeship, Leadership. A row of category buttons sits under the search (All first), shown only when the person can see more than one category and hidden while searching; typing a search clears the chosen category. Headings carry a count.
 - Each entry can say what it is (Team column `Kind` in the Resources tab: video, document, spreadsheet, form, folder, link). The word shows under the title and picks the icon; without it the icon is guessed from the link as before.
-- Who sees an entry is the server's call (`resCanSee_` in `Code.js`), from the person's Arketa role with a linked staff id, never the app's Role: `everyone`; `studio` (teaching roles, management and the Front Desk iPad role); `instructors` (VWP Instructor, Apprentice Instructor, Guest Instructor and management); `apprentices` (Apprentices tick or management, same as Apprentices posts); `leadership` (`isManagement_`: Arketa Admin, Manager, Lead Instructor). The old `admins` value reads as leadership, and an unknown value as leadership. No Arketa link means Essentials only. Admins with editing tools still receive everything, including entries with no link, so they can manage the list. Marketing and Bookkeeping see Essentials only (owner approved).
+- Who sees an entry is the server's call (`resCanSee_` in `Code.js`), from the person's Arketa role with a linked staff id, never the app's Role: `everyone`; `studio` (teaching roles, Marketing, management and the Front Desk iPad role); `instructors` (VWP Instructor, Apprentice Instructor, Guest Instructor, Marketing and management); `apprentices` (Apprentices tick or management, same as Apprentices posts); `leadership` (`isManagement_`: Arketa Admin, Manager, Lead Instructor). The old `admins` value reads as leadership, and an unknown value as leadership. No Arketa link means Essentials only. Admins with editing tools still receive everything, including entries with no link, so they can manage the list. Marketing sees everything instructors see (owner's decision, 2026-12-28; server version 33); this covers Resources only, not client names or the Arketa role. Bookkeeping sees Essentials only.
 - `seedV14_` (SEED_VERSION 14) moves the original 28 entries, by title, into the approved layout once, and only while they still sit in an original section, so anything an admin already changed is left alone. Studio Today stays `everyone` in Essentials: the Studio tab and Home band depend on it.
 - The editor's Section is now called Category, and it gains "What it is" and five audience choices.
 - Checks: `server_test_resources.js` (each role, the move, saving), and new category checks in `stage5.js`.
@@ -315,3 +315,11 @@ Already good: tabs at the bottom, Back and Mark as read in the bottom bar, New p
 6. **Bottom spacing:** every screen has a scroll margin for the bar it has at the bottom, so keyboard focus never lands behind it.
 
 Leave alone: search and filters at the top (people read the list first), and the Settings circle's place on Home (rarely used).
+
+## v74 (2026-12-28): a cleaner Home, server version 33
+
+- The owner asked for a cleaner Home. For the people who follow the apprentices (`oversees_`), Apprentice progress and Co-teaching left Home. Their Resources entries (the co-teaching sheet and the progress workbook) now open the app's own screens: the server marks them `screen: 'coteach'` and `screen: 'progress'`, matched by the sheet's id in the link. Each screen ends with a link to the sheet itself.
+- If Resources has no such entry (archived, or its link changed), the row comes back to Home, so a screen can't get lost.
+- Apprentices are unchanged: their rows stay on Home and their Resources entry opens the sheet.
+- The progress workbook is left out of Resources for anyone who doesn't follow the apprentices, editing tools or not. This doesn't change who can open the file in Drive.
+- Marketing gets the resources instructors get.

@@ -28,7 +28,7 @@ const expect = [
   ['VWP Instructor', inst, 'r1,r2,r3'],
   ['Apprentice Instructor with the Apprentices tick', appr, 'r1,r2,r3,r4'],
   ['Guest Instructor', guest, 'r1,r2,r3'],
-  ['Marketing (even with posting tools)', mkt, 'r1'],
+  ['Marketing sees what an instructor sees', mkt, 'r1,r2,r3'],
   ['Front Desk iPad', desk, 'r1,r2'],
   ['Bookkeeping', books, 'r1'],
   ['no Arketa link', none, 'r1'],
@@ -41,6 +41,17 @@ ok('resources: an admin with editing tools gets everything to manage, including 
 const one = (who, id) => w.call(who, { action: 'boot', quiet: true }).resources.find(r => r.id === id);
 ok('resources: the old "admins" audience is sent as leadership', one(lead, 'r6').audience === 'leadership');
 ok('resources: an unknown audience value is treated as leadership, never as everyone', one(owner, 'r7').audience === 'leadership' && !ids(inst).includes('r7'));
+
+// The two apprentice sheets: who gets them, and for whom they open the app's own screens (owner, 2026-12-28)
+{
+  const x = makeWorld(), CO = 'https://docs.google.com/spreadsheets/d/1kn0BHD0mMGTcYtUxlnJj2-MND4HAEftXMoQeQlu49W4/edit', PR = 'https://docs.google.com/spreadsheets/d/1Qi9-aTF4oLJKr6iqyw5ygBZi4M0WmcF8O3bzJdlmr18/edit';
+  const boss = x.person('Olive', 'admin', false, link('admin', 's1')), leadAdmin = x.person('Leah', 'admin', false, link(ROLE.lead, 's2')), both = x.person('Bea', 'admin', true, link('admin', 's3')), app = x.person('Ada', 'member', true, link(ROLE.appr, 's4')), ins = x.person('Ian', 'member', false, link(ROLE.instr, 's5'));
+  x.tables.Resources.push(R('r1', 'apprentices', CO), R('r2', 'leadership', PR));
+  const see = who => x.call(who, { action: 'boot', quiet: true }).resources.map(r => r.id + ':' + (r.screen || 'link')).join();
+  ok('sheets: the owner and the Lead Instructor get both, opening in the app', see(boss) === 'r1:coteach,r2:progress' && see(leadAdmin) === 'r1:coteach,r2:progress', see(boss));
+  ok('sheets: a manager who is an apprentice never gets the progress workbook, even with editing tools', see(both) === 'r1:link', see(both));
+  ok('sheets: an apprentice keeps the sign-up sheet as it was, an instructor gets neither', see(app) === 'r1:link' && see(ins) === '', see(app));
+}
 
 // Saving: audiences and kinds are checked by the server
 let r = w.call(owner, { action: 'saveResource', resource: { title: 'Alarm video', url: 'https://example.com/alarm', section: 'In the studio', audience: 'studio', kind: 'video' } });
