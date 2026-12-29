@@ -329,3 +329,11 @@ Leave alone: search and filters at the top (people read the list first), and the
 - Open and close is off Home for everyone, both the button and the link in the Today band. It lives in Resources. This replaces the daily buttons of v58; `quickTools()` is gone.
 - "In today" on the management band is one line per person. Someone with a gap in the day gets a line for each block of time.
 - The Android steps now cover newer Chrome, which offers Install ("Install and create shortcut", then Install again) where it used to say Add to Home screen. Reported from a real Android phone. The same sentence is in the server's link email (`Code.js`).
+
+## v76 (2026-12-29): new versions load by themselves (owner's yes)
+
+- An app left open on a phone kept its old code until it was closed fully; pull to refresh only brought new data. Now, on coming back after a minute away and after a pull to refresh, the app reads `version.json` and reloads itself if the number differs (`checkVersion`). It returns to the same tab.
+- It waits (`canReload`) while anything is open, being written, chosen or saved, and while someone is reading a post. The next return tries again. When you add a screen that holds unsaved work, make sure `canReload` says no there.
+- The new files are fetched before reloading. Each version is tried once per session, so it can't loop.
+- Phones still on v75 or older need one full close and reopen to get this.
+- Check: `version.js`.
