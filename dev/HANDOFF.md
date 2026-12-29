@@ -297,6 +297,10 @@ The owner's decisions, enforced on the server and followed by the app. They repl
 - **One label on the Home band:** always "Today". The headline says whose it is ("You have 2 sessions" or "2 sessions left at the studio"). A shift on Studio Today is just its times, without the word "Shift".
 - **The note about texting the studio before practice**, at the bottom of Studio Today, shows only to apprentices.
 
+## v72 (2026-12-29): launch to the full team
+
+The owner skipped the small pilot and asked for a text to each person with the app link. Settings, Team, "Text everyone their link" lists every active person. Text opens Messages with the number, the words and that person's own link filled in; the owner presses send. Nothing is sent by the app, and which texts were started is remembered only on that device. "Has opened the app" comes from the server.
+
 ## One-handed use (reviewed and built 2026-12-28)
 
 Yardsticks: Apple's guidelines (44 point controls; the middle and bottom of the screen are easier to reach; tab bars are for navigation, not actions), Android's 48dp targets, and WCAG 2.2 (nothing sticky may hide the focused item). The owner approved 1, 2, 3, 4 and 6; they are part of v69.

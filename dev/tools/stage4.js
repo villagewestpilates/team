@@ -12,7 +12,7 @@ const log = []; const check = (n, ok, x) => log.push((ok ? 'PASS ' : 'FAIL ') + 
 const THUMB = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(ROOT, 'icons', 'icon-180.png')).toString('base64'); // any small image works for layout
 function world() {
   const tok = i => ('tok' + i).padEnd(32, 'x');
-  const team = ['Adam Caldwell|admin|0', 'Bethany Bradshaw|admin|1', 'Charlotte Holt|poster|0', 'Molly Hartman|member|0', 'Aubrey Walsh|member|1'].map((s, i) => { const [name, role, a] = s.split('|'); return { id: 'p' + i, name, firstName: name.split(' ')[0], email: name.split(' ')[0].toLowerCase() + '@example.com', role, apprentice: a === '1', deactivated: false, token: tok(i), lastVisit: i < 3 ? '2026-11-2' + (2 + i) + 'T15:00:00Z' : '', linkSentAt: '' }; });
+  const team = ['Adam Caldwell|admin|0', 'Bethany Bradshaw|admin|1', 'Charlotte Holt|poster|0', 'Molly Hartman|member|0', 'Aubrey Walsh|member|1'].map((s, i) => { const [name, role, a] = s.split('|'); return { id: 'p' + i, name, firstName: name.split(' ')[0], email: name.split(' ')[0].toLowerCase() + '@example.com', role, apprentice: a === '1', deactivated: false, token: tok(i), mobile: i === 4 ? '' : '+1443555010' + i, lastVisit: i < 3 ? '2026-11-2' + (2 + i) + 'T15:00:00Z' : '', linkSentAt: '' }; });
   const categories = [{ id: 'cat_announcements', name: 'Announcements', color: '#3F5FC0', archived: false }, { id: 'cat_policies', name: 'Policies', color: '#7B52B9', archived: false }, { id: 'cat_old', name: 'Old one', color: '#5A6470', archived: true }];
   const base = { categoryId: 'cat_announcements', pinned: false, needsRead: true, readBy: '', eventDate: '', updated: false, buttonText: '', links: [], forMe: true, photo: null };
   const posts = [
@@ -97,6 +97,15 @@ function world() {
   check('team list shows 5 people', (await pg.$$('[data-person-open]')).length === 5);
   check('Settings has My settings and Team buttons for an admin', (await pg.$$('.set-tabs .seg-btn')).length === 2 && (await pg.textContent('.set-tabs .seg-btn.on')) === 'Team');
   await shot(pg, '04-team'); await pg.screenshot({ path: path.join(OUT, '04-team-full.png'), fullPage: true });
+  await pg.click('[data-text-links]'); await pg.waitForSelector('.tl-row');
+  const tl = await pg.$$eval('.tl-row', e => e.map(x => { const a = x.querySelector('a'); return { name: x.querySelector('.person-name').textContent, sub: x.querySelector('.person-sub').textContent, href: a ? a.getAttribute('href') : '' }; }));
+  const mates = w.team.filter(x => !x.deactivated && x.id !== 'p0');
+  check('Text everyone: every active person but you, each with their own link and number', tl.length === mates.length && mates.filter(x => x.mobile).length > 0 && mates.every((x, i) => tl[i].name === x.name && (x.mobile ? tl[i].href.startsWith('sms:' + x.mobile + '?&body=') && decodeURIComponent(tl[i].href).includes('?k=' + x.token + '\n') && !mates.some(y => y !== x && tl[i].href.includes(y.token)) : !tl[i].href)), tl.map(x => x.sub).join(' / '));
+  check('it fits the phone', await pg.evaluate(() => [...document.querySelectorAll('.tl-row a')].every(a => a.getBoundingClientRect().height >= 44 && a.getBoundingClientRect().right <= innerWidth)));
+  await shot(pg, '05-text-links');
+  const before = s.sent.length; await pg.evaluate(() => { const a = document.querySelector('.tl-row a'); a.addEventListener('click', e => e.preventDefault()); a.click(); }); await pg.waitForTimeout(800);
+  check('starting a text marks that person only, and the app sends nothing itself', (await pg.$$eval('.tl-row a', e => e.filter(x => x.textContent === 'Again').length)) === 1 && s.sent.length === before);
+  await pg.click('[data-sheet="close"]'); await pg.waitForTimeout(250);
   await pg.click('[data-person-open="p3"]'); await pg.waitForSelector('.linkbox'); await pg.waitForTimeout(250);
   const link0 = await pg.textContent('.linkbox'); await shot(pg, '05-person-sheet');
   await pg.click('[data-sheet="copy"]'); await pg.waitForTimeout(300);

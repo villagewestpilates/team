@@ -1095,3 +1095,9 @@ button.dir-row:active { background: #EFE8DB; }
 .contact .page-title + .contact-form-link { margin-top: -10px; }
 @media (prefers-reduced-motion: reduce) { .dir-sheet { transition: none; } }
 @media (forced-colors: active) { .portrait { border: 1px solid; } }
+
+/* Text everyone their link (Settings, Team) */
+.tl-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; min-height: 64px; border-top: 1px solid var(--line); }
+.tl-list { margin: 14px 0 6px; border-bottom: 1px solid var(--line); }
+.tl-row .btn { width: auto; min-width: 84px; min-height: 44px; margin: 0; flex: none; text-decoration: none; }
+[data-text-links] { margin-top: 12px; }
