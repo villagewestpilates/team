@@ -55,7 +55,7 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
 
   // Daily tools on Home, and your own number left off Contact (2026-12-18).
   page = await open(line, false, 390);
-  check('no daily tools in Resources: Home shows no buttons', !(await page.$('.quick')));
+  check('no Studio Today in Resources: Home shows no band', !(await page.$('.band')));
   await page.context().close();
   const tools = [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Forms and tools', audience: 'everyone', screen: 'today' },
     { id: 'r2', title: 'Opening and Closing Quick Reference', url: 'https://example.com/openclose', section: 'Documents', audience: 'everyone' },
@@ -63,8 +63,8 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
   const people = [line[0], { name: 'Molly', phone: '+14105550111' }, { name: 'Jordan', phone: '+14105550122' }];
   for (const w of [390, 320]) {
     page = await open(people, false, w, w === 320 ? 'xl' : null, tools);
-    const q = await page.evaluate(() => { const b = [...document.querySelectorAll('.band-foot .band-link')]; return { n: b.length, text: b.map(e => e.textContent.trim()).join('|'), href: b[1] && b[1].getAttribute('href'), minH: Math.min(...b.map(e => e.getBoundingClientRect().height)), fits: document.documentElement.scrollWidth <= window.innerWidth, cut: b.some(e => e.scrollWidth > e.clientWidth + 1) }; });
-    check('Home shows Full schedule and Open and close under today at ' + w + ' wide', q.n === 2 && q.text === 'Full schedule|Open and close' && q.href === 'https://example.com/openclose', JSON.stringify(q));
+    const q = await page.evaluate(() => { const b = [...document.querySelectorAll('.band-foot .band-link')]; return { n: b.length, text: b.map(e => e.textContent.trim()).join('|'), minH: Math.min(...b.map(e => e.getBoundingClientRect().height)), fits: document.documentElement.scrollWidth <= window.innerWidth, cut: b.some(e => e.scrollWidth > e.clientWidth + 1) }; });
+    check('Home shows only Full schedule under today, no Open and close, at ' + w + ' wide', q.n === 1 && q.text === 'Full schedule' && !(await page.$('.screen a[href="https://example.com/openclose"]')), JSON.stringify(q));
     check('...big enough to tap, nothing cut off or off the side', q.minH >= 40 && q.fits && !q.cut, JSON.stringify(q));
     await page.screenshot({ path: path.join(OUT, 'home-tools-' + w + '.png') });
     if (w === 390) {
@@ -72,6 +72,8 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
       check('the Studio Today button opens the screen', /#\/today$/.test(page.url()));
       await page.goBack(); await page.waitForSelector('.band');
       check('back returns to Home', !!(await page.$('.top')));
+      await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row');
+      check('Open and close is in Resources', !!(await page.$('.screen a[href="https://example.com/openclose"]')));
       await page.tap('[data-tab="contact"]'); await page.waitForSelector('.studio-bar');
       check('Contact never shows staff numbers from the opening data', !/Jordan|555-0122/.test(await page.textContent('.screen')));
       await page.screenshot({ path: path.join(OUT, 'contact.png') });
