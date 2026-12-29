@@ -3,6 +3,8 @@
   'use strict';
 
   var API = 'https://script.google.com/macros/s/AKfycbz7i8unoDEf_x9vOwhwvel71qbyrDs0QVSsQWK7Gm33_LzL9L3EVv3RS_AEXhrVUKMJjQ/exec';
+  /** The version this copy of the app was loaded as. index.html puts it in the address of this file. */
+  var RUNNING = (/[?&]v=([^&]+)/.exec((document.currentScript && document.currentScript.src) || '') || [])[1] || '';
   var STORE_KEY = 'vwp.k';
   var CACHE_KEY = 'vwp.data';
   var EDIT_KEY = 'vwp.edit';
@@ -3107,6 +3109,8 @@
     var keep = [];
     qs.forEach(function (v, k) { if (k !== 'p') keep.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
     if (p && byId(p)) start = '#/post/' + p;
+    // The app just loaded a newer version of itself: stay on the screen the person was on.
+    try { var back = sessionStorage.getItem('vwp.back'); sessionStorage.removeItem('vwp.back'); if (/^#\/(home|bulletins|resources|contact|today)$/.test(back || '')) start = back; } catch (e) {}
     try { history.replaceState({ vwp: 1, d: 0 }, '', location.pathname + (keep.length ? '?' + keep.join('&') : '') + start); } catch (e) {}
     routeFromHash();
     if (!history.state) replaceRoute(location.hash || '#/home');
@@ -3178,11 +3182,45 @@
     }).catch(function () { if (done) done(false); });
   }
 
+  /* ---------- New versions ---------- */
+
+  /** True only when loading the app again would lose nothing: a plain screen, nothing open, nothing half written, nothing being saved. */
+  function canReload() {
+    var el = document.activeElement;
+    if (!state.me || marking || state.draft || modalOpen() || state.search || state.resSearch || state.resForm || state.coBusy || state.wBusy) return false;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+    if (Object.keys(rpDraft).some(function (id) { var d = rpDraft[id]; return d.sending || d.files.length || String(d.note || '').trim(); })) return false;
+    return state.view === 'today' || (state.view === 'tab' && ['home', 'bulletins', 'resources', 'contact'].indexOf(state.tab) !== -1);
+  }
+  var versionAt = Date.now(), versionBusy = false;
+  /** Loads a newer version of the app, if there is one, when that is safe. If it isn't, the next return or pull to refresh tries again.
+   *  The new files are fetched first, so a weak signal never leaves an empty screen, and each version is tried once per session, so it can't loop. */
+  function checkVersion() {
+    if (!RUNNING || versionBusy || !canReload()) return;
+    versionBusy = true; versionAt = Date.now();
+    var next = '';
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+      next = String((j && j.v) || '');
+      if (!/^[\w.-]+$/.test(next) || next === RUNNING || sessionStorage.getItem('vwp.tried') === next) { next = ''; return; }
+      return Promise.all(['app.css', 'icons.js', 'app.js'].map(function (f) {
+        return fetch(f + '?v=' + next).then(function (r) { if (!r.ok) throw 0; return r.text(); });
+      }));
+    }).then(function () {
+      versionBusy = false;
+      if (!next || !canReload()) return;
+      sessionStorage.setItem('vwp.tried', next);
+      sessionStorage.setItem('vwp.back', state.view === 'today' ? '#/today' : '#/' + state.tab);
+      lsSet('vwp.v', next);
+      location.reload();
+    }).catch(function () { versionBusy = false; });
+  }
+
   // When someone comes back to the app after a while, quietly check for new posts.
   document.addEventListener('visibilitychange', function () {
     // Staff numbers are checked again every time the app comes back, however short the break.
     if (document.visibilityState === 'visible' && state.me && state.dir) { if (onContact()) { loadDir(); dirRedraw(); } else state.dir = null; }
     if (document.visibilityState === 'visible' && state.me && Date.now() - state.loadedAt > 60000 && !marking) refresh();
+    if (document.visibilityState === 'visible' && Date.now() - versionAt > 60000) checkVersion();
   });
 
   // Pull down on Home, Bulletins or Studio Today to check for new posts and a newer schedule.
@@ -3214,7 +3252,7 @@
       var after = function (ok) {
         pull.busy = false;
         ptr.classList.remove('spin'); ptr.style.transform = ''; ptr.style.opacity = 0;
-        if (!ok) toast('Couldn\'t check right now. Try again in a moment.');
+        if (!ok) toast('Couldn\'t check right now. Try again in a moment.'); else checkVersion();
       };
       if (state.view === 'today') loadToday(true).then(after); else refresh(after);
     } else { ptr.style.transform = ''; ptr.style.opacity = 0; }
