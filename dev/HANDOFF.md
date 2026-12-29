@@ -328,3 +328,4 @@ Leave alone: search and filters at the top (people read the list first), and the
 
 - Open and close is off Home for everyone, both the button and the link in the Today band. It lives in Resources. This replaces the daily buttons of v58; `quickTools()` is gone.
 - "In today" on the management band is one line per person. Someone with a gap in the day gets a line for each block of time.
+- The Android steps now cover newer Chrome, which offers Install ("Install and create shortcut", then Install again) where it used to say Add to Home screen. Reported from a real Android phone. The same sentence is in the server's link email (`Code.js`).

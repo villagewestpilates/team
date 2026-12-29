@@ -308,7 +308,7 @@
     if (which === 'cats') return sheet('<h2>Categories</h2><div class="rows-list" style="margin-top:10px">' + (state.catRows || '') + '</div><button class="link-btn" data-cat-open="">' + icon('plus') + 'Add a category</button><button class="btn btn-ghost" data-sheet="close">Done</button>');
     if (which === 'size') return sheet('<h2>Text size</h2><p>Makes everything in the app bigger. It only changes this phone.</p>' + textSizeControl() + '<button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
     sheet('<h2>Add the app to your Home Screen</h2><p><b>iPhone:</b> open your link in Safari, tap the Share button, then "Add to Home Screen."</p>' +
-      '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the three dots, then "Add to Home screen."</p><button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
+      '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the menu, then "Add to Home screen" or "Install." If it asks again, tap "Install."</p><button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
   }
   function textSizeControl() {
     var cur = curSize();
@@ -2352,7 +2352,7 @@
   function texted() { return lsGet(TEXTED_KEY).split(',').filter(Boolean); }
   function linkText(x) {
     return 'Hi ' + x.firstName + ', our team app is ready! This is your own link, so please don\'t share it.\n\n' + linkFor(x) +
-      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen.\nAfter that, just tap the icon.\n\nHave a look around and try everything! To share what you think of the app, open Bulletins and reply to "Tell us what you think of the app". If you can\'t get in, text me. ' + state.me.firstName;
+      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen or Install. If it asks again, tap Install.\nAfter that, just tap the icon.\n\nHave a look around and try everything! To share what you think of the app, open Bulletins and reply to "Tell us what you think of the app". If you can\'t get in, text me. ' + state.me.firstName;
   }
   function textLinksSheet() {
     var done = texted(), list = state.team.team.filter(function (x) { return !x.deactivated && x.id !== state.me.id; });
