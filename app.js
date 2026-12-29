@@ -2301,6 +2301,7 @@
     state.catRows = cats;
     return head +
       '<button class="btn btn-primary" data-person-add="1">' + icon('plus') + 'Add team member</button>' +
+      '<button class="btn btn-outline" data-text-links="1">' + icon('message-circle') + 'Text everyone their link</button>' +
       '<h2 class="section-label">On the team <span class="n">' + on.length + '</span></h2><div class="rows-list">' + on.map(row).join('') + '</div>' +
       (off.length ? '<h2 class="section-label">Deactivated <span class="n">' + off.length + '</span></h2><div class="rows-list">' + off.map(row).join('') + '</div>' : '') +
       '<div class="group set-group" style="margin-top:26px">' + toggle('beta', state.settings.beta, 'Show the Beta tag', 'The small tag above the logo on Home.').replace('data-toggle="beta"', 'data-setting="Beta"') +
@@ -2347,6 +2348,25 @@
           '<div class="sheet-links"><button data-sheet="editperson" data-arg="' + esc(x.id) + '">Edit details</button><button data-sheet="asknewlink" data-arg="' + esc(x.id) + '">New link</button>' +
           (me ? '' : '<button class="red" data-sheet="askdeactivate" data-arg="' + esc(x.id) + '">Deactivate</button>') + '</div>') +
       '<button class="btn btn-ghost" data-sheet="close">Done</button>');
+  }
+
+  // Texting everyone their link: each button opens Messages with the number, the words and that person's own link filled in.
+  // The app never sends anything. Which ones were opened is remembered on this device only.
+  var TEXTED_KEY = 'vwp.texted';
+  function texted() { return lsGet(TEXTED_KEY).split(',').filter(Boolean); }
+  function linkText(x) {
+    return 'Hi ' + x.firstName + ', our team app is ready! This is your own link, so please don\'t share it.\n\n' + linkFor(x) +
+      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen.\nAfter that, just tap the icon.\n\nAny trouble, text me. ' + state.me.firstName;
+  }
+  function textLinksSheet() {
+    var done = texted(), list = state.team.team.filter(function (x) { return !x.deactivated && x.id !== state.me.id; });
+    sheet('<h2>Text everyone their link</h2><p>Tap Text, then send it from Messages. Nothing goes out until you press send.</p><div class="tl-list">' +
+      list.map(function (x) {
+        var opened = done.indexOf(x.id) !== -1;
+        return '<div class="tl-row"><span class="person-row-text"><span class="person-name">' + esc(x.name) + '</span><span class="person-sub">' +
+          (x.lastVisit ? 'Has opened the app' : !x.mobile ? 'No mobile number on file' : opened ? 'Text started' : 'Not texted yet') + '</span></span>' +
+          (x.mobile ? '<a class="btn ' + (opened ? 'btn-outline' : 'btn-primary') + ' sm" data-sheet="texted" data-arg="' + esc(x.id) + '" aria-label="Text ' + esc(x.name) + '" href="sms:' + esc(x.mobile) + '?&body=' + encodeURIComponent(linkText(x)) + '" target="_blank" rel="noopener">' + (opened ? 'Again' : 'Text') + '</a>' : '') + '</div>';
+      }).join('') + '</div><button class="btn btn-ghost" data-sheet="close">Done</button>');
   }
 
   function personForm(id) {
@@ -2415,6 +2435,11 @@
   function teamSheetAction(what, arg) {
     var x = arg ? person(arg) : null, first = x ? x.firstName : '';
     if (what === 'copy') { copyText(linkFor(x)).then(function () { toast('Link copied. Paste it into a text or email to ' + first + '.'); }, function () { toast('Couldn\'t copy. Press and hold the link to copy it.'); }); return true; }
+    if (what === 'texted') {
+      if (texted().indexOf(arg) === -1) lsSet(TEXTED_KEY, texted().concat(arg).join(','));
+      setTimeout(function () { var s = document.querySelector('.sheet'), y = s ? s.scrollTop : 0; textLinksSheet(); s = document.querySelector('.sheet'); if (s) s.scrollTop = y; }, 600); // after Messages has opened
+      return true;
+    }
     if (what === 'emaillink') {
       if (emailingLink) return true;
       emailingLink = true;
@@ -2469,6 +2494,7 @@
   }
 
   function stage4Click(e) {
+    if (e.target.closest('[data-text-links]')) return textLinksSheet();
     var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
