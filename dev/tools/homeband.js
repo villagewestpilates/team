@@ -50,8 +50,8 @@ const who = { manager: { id: 'p1', name: 'Casey Lark', firstName: 'Casey', role:
     check('her own shift is the first row', rows[0] === '11:30aYour shift, until 7:30p', rows[0]);
     check('a full class with a waitlist reads Full +2', rows.some(r => r.startsWith('6:30pYou: Ref 1.5') && r.endsWith('Full +2')), rows.join(' | '));
     check('no highlighted "needs a look" rows for other people\u2019s classes', !(await page.$('.band-v.hot')) && !band.includes('Nothing needs a look') && !band.includes('with Riley'));
-    const inToday = rows.filter(r => r.startsWith('In today'))[0] || '';
-    check('In today lists everyone scheduled in the studio, shifts and teaching, in order', inToday === 'In todayRiley 5:30a to 7:20a. Sam 8:30a to 10:20a. Casey 11:30a to 7:30p', inToday);
+    const inToday = (await page.$$eval('.in-p', r => r.map(x => x.firstChild.textContent + ' ' + [...x.querySelectorAll('.in-t')].map(t => t.textContent).join(', ')))).join(' | ');
+    check('In today lists everyone scheduled in the studio, shifts and teaching, in order, a line each', inToday === 'Riley 5:30a to 7:20a | Sam 8:30a to 10:20a | Casey 11:30a to 7:30p', inToday);
     check('a virtual-only teacher is not counted as in the studio', !inToday.includes('Vic'));
     await page.evaluate(() => { const t = document.getElementById('tabbar'); if (t) t.style.position = 'static'; });
     await page.screenshot({ path: path.join(OUT, '1-home-manager.png'), fullPage: true });

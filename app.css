@@ -548,10 +548,6 @@ body { background: var(--bg); }
 .sched-box .lbl svg.ic { width: 16px; height: 16px; }
 
 /* Daily tools on Home */
-.quick { display: flex; gap: 10px; margin: 20px 0 18px; }
-.quick-btn { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px 10px; background: #fff; border: 1px solid var(--line); border-radius: 16px; font-size: 15px; font-weight: 600; color: inherit; text-decoration: none; }
-.quick-btn:active { background: #F3F3F1; }
-.quick-btn svg.ic { color: var(--green); width: 20px; height: 20px; flex: none; }
 
 /* Co-teaching sign-up */
 .co-link { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px 12px 14px 16px; min-height: 64px; }
@@ -1101,3 +1097,11 @@ button.dir-row:active { background: #EFE8DB; }
 .tl-list { margin: 14px 0 6px; border-bottom: 1px solid var(--line); }
 .tl-row .btn { width: auto; min-width: 84px; min-height: 44px; margin: 0; flex: none; text-decoration: none; }
 [data-text-links] { margin-top: 12px; }
+
+/* Management's "In today": one line per person, a split day on lines of its own */
+.in-today { padding: 11px 0 9px; border-top: 1px solid var(--navy-line); font-size: 15px; }
+.in-h { color: var(--on-navy); margin: 0 0 3px; }
+.in-p { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.in-p > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.in-p > span:last-child { flex: none; text-align: right; }
+.in-t { display: block; line-height: 1.5; font-variant-numeric: tabular-nums; }

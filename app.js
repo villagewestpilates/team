@@ -308,7 +308,7 @@
     if (which === 'cats') return sheet('<h2>Categories</h2><div class="rows-list" style="margin-top:10px">' + (state.catRows || '') + '</div><button class="link-btn" data-cat-open="">' + icon('plus') + 'Add a category</button><button class="btn btn-ghost" data-sheet="close">Done</button>');
     if (which === 'size') return sheet('<h2>Text size</h2><p>Makes everything in the app bigger. It only changes this phone.</p>' + textSizeControl() + '<button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
     sheet('<h2>Add the app to your Home Screen</h2><p><b>iPhone:</b> open your link in Safari, tap the Share button, then "Add to Home Screen."</p>' +
-      '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the three dots, then "Add to Home screen."</p><button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
+      '<p style="margin-top:10px"><b>Android:</b> open it in Chrome, tap the menu, then "Add to Home screen" or "Install." If it asks again, tap "Install."</p><button class="btn btn-primary" data-sheet="close" style="margin-top:18px">Done</button>');
   }
   function textSizeControl() {
     var cur = curSize();
@@ -320,19 +320,6 @@
 
   /* ---------- Home ---------- */
 
-  // The two things people open every shift, one tap from Home. Both come from
-  // Resources, so each person only sees what they are allowed to see there.
-  function quickTools() {
-    var live = state.resources.filter(function (r) { return r.url || r.screen; });
-    var today = live.filter(function (r) { return r.screen === 'today'; })[0];
-    var oc = live.filter(function (r) { return r.screen !== 'today' && r.url && /open/i.test(r.title) && /clos/i.test(r.title); })[0];
-    if (!today && !oc) return '';
-    var html = '<div class="quick">';
-    if (today) html += '<button class="quick-btn" data-today="1">' + icon('clock') + '<span>Studio Today</span></button>';
-    if (oc) html += '<a class="quick-btn" href="' + esc(safeUrl(oc.url)) + '" target="_blank" rel="noopener">' + icon('clipboard-list') + '<span>Open and close</span></a>';
-    return html + '</div>';
-  }
-
   /* The navy "today" band on Home, built from the Studio Today schedule. Shows only what is still ahead. */
   /** The Resources entry the server marked as opening one of the app's own screens. */
   function screenRes(name) { return state.resources.filter(function (r) { return r.screen === name; })[0]; }
@@ -343,7 +330,6 @@
     return r ? '<a class="link-btn" data-sheet-link href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon('external-link') + words + '</a>' : '';
   }
   function todayRes() { return state.resources.filter(function (r) { return r.screen === 'today'; })[0]; }
-  function openCloseRes() { return state.resources.filter(function (r) { return r.screen !== 'today' && r.url && /open/i.test(r.title) && /clos/i.test(r.title); })[0]; }
   function stDate(off) {
     try { return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + (off || 0) * 864e5)); } catch (e) { return ''; }
   }
@@ -381,16 +367,14 @@
     return order.map(function (who) {
       var bl = people[who].sort(function (x, y) { return x.a - y.a; }), out = [];
       bl.forEach(function (x) { var cur = out[out.length - 1]; if (cur && x.a - cur.b <= 10) cur.b = Math.max(cur.b, x.b); else out.push({ a: x.a, b: x.b }); });
-      return { who: who, first: out[0].a, text: who + ' ' + out.map(function (x) { return stFmt(x.a) + ' to ' + stFmt(x.b); }).join(', ') };
-    }).sort(function (x, y) { return x.first - y.first; }).map(function (x) { return x.text; }).join('. ');
+      return { who: who, first: out[0].a, times: out.map(function (x) { return stFmt(x.a) + ' to ' + stFmt(x.b); }) };
+    }).sort(function (x, y) { return x.first - y.first; });
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function homeBand() {
     if (!todayRes()) return '';
     var w = state.today, now = stNow();
     var foot = '<div class="band-foot"><button class="band-link" data-today="1">' + icon('calendar') + 'Full schedule</button>';
-    var oc = openCloseRes();
-    if (oc) foot += '<a class="band-link" href="' + esc(safeUrl(oc.url)) + '" target="_blank" rel="noopener">' + icon('clipboard-list') + 'Open and close</a>';
     foot += '</div>';
     if (!w) {
       if (!state.tError && !state.tHomeAsked) { state.tHomeAsked = true; loadToday(true); }
@@ -430,7 +414,8 @@
     // Your own shift goes first in your list (owner, 2026-12-21). Matched by first name like isMine(), until the feed carries staff ids on shifts.
     var mineShift = shifts.filter(function (x) { return stMin(x.end) > now && me.firstName && String(x.who).trim().toLowerCase() === String(me.firstName).trim().toLowerCase(); });
     rows = mineShift.map(function (x) { return bandRow(stFmt(stMin(x.start)), 'Your shift, until ' + stFmt(stMin(x.end)), ''); }).join('') + rows;
-    if (admin) { var inToday = stInToday(shifts, all); if (inToday) rows += bandRow('In today', inToday, ''); }
+    if (admin) { var inToday = stInToday(shifts, all); if (inToday.length) rows += '<div class="in-today"><p class="in-h">In today</p>' + inToday.map(function (x) {
+      return '<div class="in-p"><span>' + esc(x.who) + '</span><span>' + x.times.map(function (t) { return '<span class="in-t">' + esc(t) + '</span>'; }).join(' ') + '</span></div>'; }).join('') + '</div>'; }
     return '<section class="band"><p class="band-label">' + label + '</p><div class="band-big">' + big + '</div>' + (sub ? '<p class="band-sub">' + esc(sub) + '</p>' : '') +
       (rows ? '<div class="band-rows">' + rows + '</div>' : '') + foot +
       (w.updated ? '<p class="band-fresh">From Arketa, ' + esc(w.updated) + '</p>' : '') + '</section>';
@@ -439,7 +424,7 @@
   function renderHome() {
     var unread = unreadQueue();
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
-    var html = '<div class="screen home-b">' + header() + (todayRes() ? homeBand() : quickTools());
+    var html = '<div class="screen home-b">' + header() + homeBand();
 
     if (unread.length) {
       html += '<section class="vw-sec"><div class="vw-h"><h2>Needs your attention</h2><span>' + unread.length + '</span></div>' +
@@ -2367,7 +2352,7 @@
   function texted() { return lsGet(TEXTED_KEY).split(',').filter(Boolean); }
   function linkText(x) {
     return 'Hi ' + x.firstName + ', our team app is ready! This is your own link, so please don\'t share it.\n\n' + linkFor(x) +
-      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen.\nAfter that, just tap the icon.\n\nHave a look around and try everything! To share what you think of the app, open Bulletins and reply to "Tell us what you think of the app". If you can\'t get in, text me. ' + state.me.firstName;
+      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen or Install. If it asks again, tap Install.\nAfter that, just tap the icon.\n\nHave a look around and try everything! To share what you think of the app, open Bulletins and reply to "Tell us what you think of the app". If you can\'t get in, text me. ' + state.me.firstName;
   }
   function textLinksSheet() {
     var done = texted(), list = state.team.team.filter(function (x) { return !x.deactivated && x.id !== state.me.id; });
