@@ -25,7 +25,7 @@ const SLOW = { name: 'Sam', hasLog: true, pct: 20, hoursToGo: 240, finish: 'No h
     page.on('pageerror', e => errors.push(String(e)));
     await page.route('**/script.google.com/**', async route => {
       const req = JSON.parse(route.request().postData() || '{}'); let out = { ok: true };
-      if (req.action === 'boot') { const me = { id: 'p0', name: 'Jamie Test', firstName: 'Jamie', role: who.role, apprentice: !!who.apprentice, coteach: !!who.coteach, tools: who.role === 'admin' }; if (who.progress !== undefined) me.progress = who.progress; if (who.log) me.log = who.log; out = { ok: true, me, settings: { beta: true }, categories: [], posts: [], canPost: who.role !== 'member', people: [], resources: [], contacts: [] }; }
+      if (req.action === 'boot') { const me = { id: 'p0', name: 'Jamie Test', firstName: 'Jamie', role: who.role, apprentice: !!who.apprentice, coteach: !!who.coteach, tools: who.role === 'admin' }; if (who.progress !== undefined) me.progress = who.progress; if (who.log) me.log = who.log; out = { ok: true, me, settings: { beta: true }, categories: [], posts: [], canPost: who.role !== 'member', people: [], resources: who.resources || [], contacts: [] }; }
       else if (req.action === 'progress') { sent.push(req); if (mode.offline) return route.abort(); out = mode.down ? { ok: false, code: 'error', message: 'Your progress did not load. Try again in a minute.' } : Object.assign({ ok: true, apprentice: !!who.apprentice }, who.reply); }
       else if (req.action === 'coteach') out = { ok: true, canClaim: true, months: [] };
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) });
@@ -125,6 +125,31 @@ const SLOW = { name: 'Sam', hasLog: true, pct: 20, hoursToGo: 240, finish: 'No h
   s = await session({ role: 'admin', apprentice: false, progress: true, reply: { me: null, people: [] } }); pg = s.page;
   await pg.click('[data-progress]'); await pg.waitForFunction(() => !document.querySelector('#pr-loading'));
   check('an empty sheet is explained to an admin', (await text(pg)).includes('No apprentices on the progress sheet yet.'));
+  await s.ctx.close();
+
+  // The people who follow the apprentices: both screens live in Resources, and Home is clear
+  const SHEETS = [
+    { id: 'r1', title: 'Co-Teaching Sign Up', url: 'https://docs.google.com/spreadsheets/d/co/edit', section: 'Apprenticeship', audience: 'apprentices', kind: 'spreadsheet', about: '', words: '', screen: 'coteach' },
+    { id: 'r2', title: 'Apprentice Progress Dashboard', url: 'https://docs.google.com/spreadsheets/d/pr/edit', section: 'Apprenticeship', audience: 'leadership', kind: 'spreadsheet', about: '', words: '', screen: 'progress' }];
+  s = await session({ role: 'admin', apprentice: false, progress: true, resources: SHEETS, reply: { me: null, people: [JAMIE, BEA] } }); pg = s.page;
+  check('Home has no apprentice section once Resources opens both screens', !(await pg.$('[data-progress],[data-coteach]')) && !(await text(pg)).includes('Apprentices'));
+  await shot(pg, 'home-admin-clean');
+  await pg.click('[data-tab="resources"]'); await pg.waitForSelector('.res-row[data-progress]');
+  check('Resources says what each one is', (await text(pg)).includes('Who has claimed which classes') && (await text(pg)).includes('Hours, meetings and co-teaching'));
+  await shot(pg, 'resources-admin');
+  await pg.click('.res-row[data-progress]'); await pg.waitForSelector('.pr-card');
+  check('the progress entry opens the app\'s own screen, with a link to the full dashboard', (await pg.getAttribute('[data-sheet-link]', 'href')) === SHEETS[1].url && (await pg.textContent('[data-sheet-link]')).trim() === 'Open the full dashboard');
+  check('Resources stays lit in the tab bar', (await pg.getAttribute('[data-tab="resources"]', 'aria-current')) === 'page');
+  await shot(pg, 'progress-from-resources');
+  await pg.goBack(); await pg.waitForSelector('.res-row[data-coteach]');
+  await pg.click('.res-row[data-coteach]'); await pg.waitForSelector('[data-sheet-link]');
+  check('the co-teaching entry opens the app\'s own screen, with a link to the sheet', (await pg.textContent('.page-title')) === 'Co-teaching' && (await pg.getAttribute('[data-sheet-link]', 'href')) === SHEETS[0].url);
+  check('no script errors on that path', s.errors.length === 0, s.errors.join(';'));
+  await s.ctx.close();
+  s = await session({ role: 'member', apprentice: true, coteach: true, progress: true, resources: [Object.assign({}, SHEETS[0], { screen: undefined })], reply: { me: JAMIE } }); pg = s.page;
+  check('an apprentice\'s Home keeps both rows', (await pg.$$eval('.co-link-title', e => e.map(x => x.textContent).join('|'))) === 'Your progress|Co-teaching');
+  await pg.click('[data-tab="resources"]'); await pg.waitForSelector('a.res-row');
+  check('and their Resources still opens the sheet itself', (await pg.getAttribute('a.res-row', 'href')) === SHEETS[0].url);
   await s.ctx.close();
 
   // Trouble

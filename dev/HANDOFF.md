@@ -315,3 +315,11 @@ Already good: tabs at the bottom, Back and Mark as read in the bottom bar, New p
 6. **Bottom spacing:** every screen has a scroll margin for the bar it has at the bottom, so keyboard focus never lands behind it.
 
 Leave alone: search and filters at the top (people read the list first), and the Settings circle's place on Home (rarely used).
+
+## v74 (2026-12-28): a cleaner Home, server version 33
+
+- The owner asked for a cleaner Home. For the people who follow the apprentices (`oversees_`), Apprentice progress and Co-teaching left Home. Their Resources entries (the co-teaching sheet and the progress workbook) now open the app's own screens: the server marks them `screen: 'coteach'` and `screen: 'progress'`, matched by the sheet's id in the link. Each screen ends with a link to the sheet itself.
+- If Resources has no such entry (archived, or its link changed), the row comes back to Home, so a screen can't get lost.
+- Apprentices are unchanged: their rows stay on Home and their Resources entry opens the sheet.
+- The progress workbook is left out of Resources for anyone who doesn't follow the apprentices, editing tools or not. This doesn't change who can open the file in Drive.
+- Marketing gets the resources instructors get.

@@ -334,6 +334,14 @@
   }
 
   /* The navy "today" band on Home, built from the Studio Today schedule. Shows only what is still ahead. */
+  /** The Resources entry the server marked as opening one of the app's own screens. */
+  function screenRes(name) { return state.resources.filter(function (r) { return r.screen === name; })[0]; }
+  /** Where a co-teaching or progress screen was opened from, so the right tab stays lit. */
+  function screenTab(name) { return screenRes(name) ? 'resources' : 'home'; }
+  function screenSheet(name, words) {
+    var r = screenRes(name);
+    return r ? '<a class="link-btn" data-sheet-link href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon('external-link') + words + '</a>' : '';
+  }
   function todayRes() { return state.resources.filter(function (r) { return r.screen === 'today'; })[0]; }
   function openCloseRes() { return state.resources.filter(function (r) { return r.screen !== 'today' && r.url && /open/i.test(r.title) && /clos/i.test(r.title); })[0]; }
   function stDate(off) {
@@ -440,13 +448,16 @@
       html += '<p class="vw-ok">' + icon('check') + '<span class="calm-title">' + (state.posts.length ? 'You\'re all caught up' : 'Nothing posted yet') + '</span></p>';
     }
 
-    if (canCoteach() || canProgress() || canWatch()) {
+    // The people who follow the apprentices open these from Resources instead (owner, 2026-12-28). A row stays here only
+    // when Resources has no entry for it, so neither screen can ever be out of reach.
+    var hProgress = canProgress() && !screenRes('progress'), hCoteach = canCoteach() && !screenRes('coteach');
+    if (hCoteach || hProgress || canWatch()) {
       html += '<section class="vw-sec"><div class="vw-h"><h2>' + (state.me.apprentice ? 'Your apprenticeship' : 'Apprentices') + '</h2></div><div class="vw-list">';
-      if (canProgress()) html += '<button class="co-link" data-progress="1">' +
+      if (hProgress) html += '<button class="co-link" data-progress="1">' +
         '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
       if (state.me.apprentice && state.me.log) html += '<a class="co-link" data-log href="' + esc(safeUrl(state.me.log)) + '" target="_blank" rel="noopener">' +
         '<span class="co-link-text"><span class="co-link-title">Your hours log</span><span class="co-link-sub">Your LEAD log, in Google Drive</span></span>' + icon('external-link') + '</a>';
-      if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
+      if (hCoteach) html += '<button class="co-link" data-coteach="1">' +
         '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">' + (state.me.coteach ? 'Claim the classes you\'ll co-teach' : 'Who has claimed which classes') + '</span></span>' + icon('chevron-right') + '</button>';
       if (canWatch()) html += '<button class="co-link" data-watch="1">' +
         '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
@@ -642,7 +653,7 @@
     }).catch(function () { state.coError = 'The sign-up list didn\'t load. Check your connection and try again.'; coRedraw(); });
   }
   function openCoteach() {
-    state.view = 'coteach'; state.tab = 'home'; state.flow = null;
+    state.view = 'coteach'; state.tab = screenTab('coteach'); state.flow = null;
     if (location.hash !== '#/coteach') pushRoute('#/coteach');
     loadCoteach();
     render('fade');
@@ -699,7 +710,7 @@
       });
     });
     if (c.canClaim && c.months.length) html += '<p class="fine co-foot">After you claim a class, text that instructor so they know you\'re coming and you can plan what you\'ll teach together. Tap Yours to give one back.</p>';
-    return html + '</div>';
+    return html + screenSheet('coteach', 'Open the sign-up sheet') + '</div>';
   }
 
   // Apprentice progress: hours, meetings and co-teaching, read by the server from the studio's progress workbook.
@@ -714,7 +725,7 @@
     }).catch(function () { state.prError = 'Your progress didn\'t load. Check your connection and try again.'; prRedraw(); });
   }
   function openProgress() {
-    state.view = 'progress'; state.tab = 'home'; state.flow = null;
+    state.view = 'progress'; state.tab = screenTab('progress'); state.flow = null;
     if (location.hash !== '#/progress') pushRoute('#/progress');
     loadProgress();
     render('fade');
@@ -763,7 +774,7 @@
       if (others.length) html += (own ? '<h2 class="section-label">Everyone else</h2>' : '') + others.map(function (p) { return prCard(p, true); }).join('');
       else if (!own) html += '<p class="fine">No apprentices on the progress sheet yet.</p>';
     }
-    return html + '</div>';
+    return html + screenSheet('progress', 'Open the full dashboard') + '</div>';
   }
 
   // Apprentice watch list: LEAD meetings and live workouts to work through. The list comes from the studio's tracker through the server.
@@ -2625,7 +2636,8 @@
       var rows = list.filter(function (r) { return r.section === sec; });
       html += '<h2 class="section-label">' + esc(sec) + ' <span class="n">' + rows.length + '</span></h2><div class="rows-list">' + rows.map(function (r) {
         var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + (AUD_WORDS[r.audience] || 'Leadership') + ' only</span>' : '';
-        var sub = [KIND_WORDS[r.kind] || '', r.about ? esc(r.about) : ''].filter(String).join(' \u00b7 ');
+        var opens = ({ coteach: ['data-coteach', 'Who has claimed which classes'], progress: ['data-progress', 'Hours, meetings and co-teaching'] })[r.screen];
+        var sub = opens ? (r.about ? esc(r.about) : opens[1]) : [KIND_WORDS[r.kind] || '', r.about ? esc(r.about) : ''].filter(String).join(' \u00b7 ');
         var edit = admin ? '<button class="res-edit" data-res-edit="' + esc(r.id) + '" aria-label="Edit ' + esc(r.title) + '">' + icon('pencil') + '</button>' : '';
         if (!r.url) { // only admins ever receive these
           return '<div class="res-item"><button class="res-row todo-link" data-res-edit="' + esc(r.id) + '">' + icon('link') +
@@ -2634,6 +2646,7 @@
         var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (sub ? '<span class="res-sub">' + sub + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
         // The server marks an entry that now opens a screen inside the app.
         if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
+        if (opens) return '<div class="res-item"><button class="res-row" ' + opens[0] + '="1">' + inner + '</button>' + edit + '</div>';
         return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + inner + '</a>' + edit + '</div>';
       }).join('') + '</div>';
     });
@@ -3000,10 +3013,10 @@
     } else if (h === '#/compose' && state.draft && state.canPost) {
       state.view = 'compose';
     } else if (h === '#/coteach' && canCoteach()) {
-      state.view = 'coteach'; state.tab = 'home'; state.flow = null;
+      state.view = 'coteach'; state.tab = screenTab('coteach'); state.flow = null;
       if (!state.coteach) loadCoteach();
     } else if (h === '#/progress' && canProgress()) {
-      state.view = 'progress'; state.tab = 'home'; state.flow = null;
+      state.view = 'progress'; state.tab = screenTab('progress'); state.flow = null;
       if (!state.progress) loadProgress();
     } else if (h === '#/today' && todayRes()) {
       state.view = 'today'; state.tab = 'studio'; state.flow = null;
