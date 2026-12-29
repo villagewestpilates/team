@@ -1105,3 +1105,10 @@ button.dir-row:active { background: #EFE8DB; }
 .in-p > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .in-p > span:last-child { flex: none; text-align: right; }
 .in-t { display: block; line-height: 1.5; font-variant-numeric: tabular-nums; }
+
+/* The one-time line on Home about notifications */
+.push-ask { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; border-bottom: 1px solid var(--line); }
+.push-ask-on { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; font-size: 15px; font-weight: 600; color: var(--green); }
+.push-ask-on svg.ic { width: 18px; height: 18px; }
+.push-ask-x { width: 44px; height: 44px; margin-right: -12px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.push-ask-x svg.ic { width: 18px; height: 18px; }

@@ -42,6 +42,7 @@ if [ -f src/Code.js ]; then
   node tools/server_test_replies.js | tail -1
   node tools/server_test_today.js | tail -1
   node tools/server_test_stale.js | tail -1
+  node tools/server_test_alerts.js | tail -1
   node tools/server_test_resources.js | tail -1
   node tools/server_test_directory.js | tail -1
 else
