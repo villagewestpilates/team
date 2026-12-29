@@ -28,7 +28,7 @@ const expect = [
   ['VWP Instructor', inst, 'r1,r2,r3'],
   ['Apprentice Instructor with the Apprentices tick', appr, 'r1,r2,r3,r4'],
   ['Guest Instructor', guest, 'r1,r2,r3'],
-  ['Marketing (even with posting tools)', mkt, 'r1'],
+  ['Marketing sees what an instructor sees', mkt, 'r1,r2,r3'],
   ['Front Desk iPad', desk, 'r1,r2'],
   ['Bookkeeping', books, 'r1'],
   ['no Arketa link', none, 'r1'],
