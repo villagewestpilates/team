@@ -2356,7 +2356,7 @@
   function texted() { return lsGet(TEXTED_KEY).split(',').filter(Boolean); }
   function linkText(x) {
     return 'Hi ' + x.firstName + ', our team app is ready! This is your own link, so please don\'t share it.\n\n' + linkFor(x) +
-      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen.\nAfter that, just tap the icon.\n\nHave a look around and try everything! Share feedback or ideas anytime in the app: tap Contact, then Requests + Ideas. If you can\'t get in, text me. ' + state.me.firstName;
+      '\n\niPhone: open it in Safari, tap Share, then Add to Home Screen.\nAndroid: open it in Chrome, tap the menu, then Add to Home screen.\nAfter that, just tap the icon.\n\nHave a look around and try everything! To share what you think of the app, open Bulletins and reply to "Tell us what you think of the app". If you can\'t get in, text me. ' + state.me.firstName;
   }
   function textLinksSheet() {
     var done = texted(), list = state.team.team.filter(function (x) { return !x.deactivated && x.id !== state.me.id; });
