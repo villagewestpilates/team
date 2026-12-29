@@ -15,6 +15,9 @@ const feed = [
 ];
 w.ctx.progressRows_ = () => { if (broken) throw new Error('no sheet'); return JSON.parse(JSON.stringify(feed)); };
 w.ctx.console = { error() {}, log() {} };
+const LOG = n => (n + '-made-up-log-id-0123456789abcdef').slice(0, 34), URL_ = n => 'https://docs.google.com/spreadsheets/d/' + LOG(n) + '/edit';
+const imp = n => '=IMPORTRANGE("' + LOG(n) + '", "Dashboard!D4:F7")', row = (name, tab) => ({ name, formulas: ['', "='" + tab + "'!B30", "=IFERROR('" + tab + "'!B24,\"\")"] });
+let reads = 0; w.ctx.progressLogsRead_ = () => { reads++; return { jamie: LOG('jamie'), ada: LOG('ada') }; };
 const view = who => w.call(who, { action: 'progress' });
 const boot = who => w.call(who, { action: 'boot', quiet: true }).me;
 
@@ -38,8 +41,24 @@ ok('an apprentice who is not on the sheet yet gets an empty answer, not an error
 v = view(adam);
 ok('an admin gets every apprentice and no card of their own', v.ok && v.apprentice === false && v.me === null && v.people.map(p => p.name).join() === 'Jamie,Bea,Nia,Ada');
 v = view(ada);
-ok('an admin who is also an apprentice gets both', v.ok && v.apprentice === true && v.me.name === 'Ada' && v.people.length === 4);
+ok('an admin who is also an apprentice gets only their own', v.ok && v.apprentice === true && v.me.name === 'Ada' && v.people === undefined && !/Jamie|Bea/.test(JSON.stringify(v)));
 ok('broken cells in the sheet are left off, never passed along', v.me.hasLog === false && v.me.studio === undefined && v.me.coteach === undefined && JSON.stringify(v).indexOf('#') === -1, JSON.stringify(v.me));
+
+// The shortcut to each apprentice's own hours log
+const logs = (rows, tabs) => JSON.stringify(w.ctx.progressLogsFrom_(rows, t => tabs[t] || []));
+const T = { _Sync_Jamie: ['', imp('jamie'), '=IMPORTRANGE("' + LOG('studio') + '", "Attendance!A1")'], _Sync_Bea: ['=IMPORTRANGE("https://docs.google.com/spreadsheets/d/' + LOG('bea') + '/edit#gid=0"; "Dashboard!A1")'] };
+ok('each name gets the log its own numbers are imported from', logs([row('jamie', '_Sync_Jamie'), row('bea', '_Sync_Bea')], T) === JSON.stringify({ jamie: LOG('jamie'), bea: LOG('bea') }), logs([row('jamie', '_Sync_Jamie'), row('bea', '_Sync_Bea')], T));
+ok('a name listed twice gets no link', logs([row('jamie', '_Sync_Jamie'), row('jamie', '_Sync_Bea')], T) === '{}');
+ok('two names pointing at one log get no link', logs([row('jamie', '_Sync_Jamie'), row('bea', '_Sync_Jamie')], T) === '{}');
+ok('a row that points at two people\'s tabs gets no link', logs([{ name: 'jamie', formulas: ["='_Sync_Jamie'!B1", "='_Sync_Bea'!B2"] }], T) === '{}');
+ok('a tab with two logs, or none, gets no link', logs([row('jamie', '_Sync_Two'), row('nia', '_Sync_Gone')], { _Sync_Two: [imp('jamie'), imp('bea')] }) === '{}');
+ok('sign-in gives an apprentice their own log only', boot(jamie).log === URL_('jamie') && boot(ada).log === URL_('ada') && !JSON.stringify(boot(jamie)).includes(LOG('ada')));
+ok('nobody else is sent a log at sign-in, and an apprentice without one gets none', boot(molly).log === '' && boot(adam).log === '' && boot(bea).log === '');
+ok('those who oversee apprentices get each person\'s log', JSON.stringify(view(adam).people.map(p => p.log || '')) === JSON.stringify([URL_('jamie'), '', '', URL_('ada')]));
+ok('the workbook is looked through once a day, not at every sign-in', reads === 1, String(reads));
+w.ctx.PropertiesService.getScriptProperties().setProperty('PROGRESS_LOGS', ''); const good = w.ctx.progressLogsRead_; w.ctx.progressLogsRead_ = () => { throw new Error('no sheet'); };
+ok('if the workbook does not open, sign-in works with no link', boot(jamie).progress === true && boot(jamie).log === '');
+w.ctx.progressLogsRead_ = good;
 
 // Trouble
 broken = true;

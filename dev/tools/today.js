@@ -46,7 +46,7 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   fail = false; await page.tap('.st [data-today]'); await page.waitForSelector('.st-grid');
   check('the schedule opens on today with seven day buttons', (await page.$$('.st-tab')).length === 7 && (await page.getAttribute('.st-tab >> nth=0', 'aria-pressed')) === 'true' && (await page.textContent('.st-day')) === new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(day(0) + 'T12:00:00Z')));
   check('the summary counts classes and privates', /^3 classes, 1 private\. Last class end/.test(await page.textContent('.st-sum')), await page.textContent('.st-sum'));
-  check('a team member sees a compact On shift list, not a paragraph', ((await page.textContent('.st-team-compact')) || '').includes('Robin9:00a\u20131:00p Shift') && !(await page.$('.st-shift')), await page.textContent('.st-team-compact'));
+  check('a team member sees a compact On shift list, not a paragraph', ((await page.textContent('.st-team-compact')) || '').includes('Robin9:00a\u20131:00p') && !/shift/i.test((await page.textContent('.st-team-compact')).replace('On shift', '')) && !(await page.$('.st-shift')), await page.textContent('.st-team-compact'));
   check('both rooms show, with bookings and a waitlist', (await page.$$eval('.st-head', (h) => h.map((x) => x.textContent).filter(Boolean).join('|'))) === 'Group studio|Private studio' && (await page.textContent('.st-grid')).includes('Pat, 6/8 +1'));
   check('an empty class is flagged', (await page.textContent('.st-zero')) === '0 booked');
   check('the Right now box and Both in use are gone (owner, 2026-12-20)', !(await page.$('.st-status')) && !(await page.textContent('.st-grid')).includes('Both in use'));
@@ -54,7 +54,12 @@ const fake = (page) => page.route('**/script.google.com/**', (route) => {
   check('one Now line shows for today, inside a timeline that opens near Now', (await page.$$('.st-nowline')).length === 1 && !!(await page.$('.st-pill')) && (await page.$eval('.st-scroll', (b) => b.scrollTop >= 0)));
   check('a team member does not get the manager list', !(await page.$('details.st-team')));
   check('no colour key (owner, 2026-12-20)', !(await page.$('.st-key')));
-  check('the note to text first uses the Contact number', (await page.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
+  check('someone who isn\'t an apprentice gets no note about texting first', !(await page.$('.st-note')));
+  { const p2 = await ctx.newPage(); boot.me.apprentice = true; await fake(p2); await p2.goto('http://localhost:' + port + '/?k=' + 'k'.repeat(30)); await p2.waitForSelector('[data-tab="studio"]'); await p2.tap('[data-tab="studio"]'); await p2.waitForSelector('.st-note');
+    check('an apprentice does, and it uses the Contact number', (await p2.textContent('.st-note')) === 'Coming in to practice or film? Text the studio first.' && (await p2.getAttribute('.st-note a', 'href')) === 'sms:+15555550100');
+    const kept = boot.resources; boot.resources = kept.filter((r) => r.screen !== 'today'); await p2.goto('about:blank'); await p2.goto('http://localhost:' + port + '/#/today'); await p2.waitForSelector('#tabbar:not([hidden])'); await p2.waitForTimeout(500);
+    check('without Studio Today there is no tab or band, and an old link to it lands on Home', !(await p2.$('[data-tab="studio"]')) && !(await p2.$('.band')) && !!(await p2.$('.home-b')) && !(await p2.$('.st')));
+    boot.resources = kept; boot.me.apprentice = false; await p2.close(); }
   check('no side scroll', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   check('day buttons are big enough to tap', await page.$$eval('.st-tab', (b) => b.every((x) => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 40)));
   await page.screenshot({ path: path.join(OUT, '01-today.png'), fullPage: true });

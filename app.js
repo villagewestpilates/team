@@ -386,18 +386,17 @@
     foot += '</div>';
     if (!w) {
       if (!state.tError && !state.tHomeAsked) { state.tHomeAsked = true; loadToday(true); }
-      return '<section class="band" aria-busy="' + (state.tError ? 'false' : 'true') + '"><p class="band-label">Today at the studio</p><div class="band-big">' +
+      return '<section class="band" aria-busy="' + (state.tError ? 'false' : 'true') + '"><p class="band-label">Today</p><div class="band-big">' +
         (state.tError ? 'The schedule didn\'t load.' : 'Getting today\'s schedule\u2026') + '</div>' + foot + '</section>';
     }
     var all = stSessions(stDay(0)), ahead = all.filter(function (x) { return x.b > now; });
-    var me = state.me, admin = me.role === 'admin', label, big, sub = '', rows = '';
+    var me = state.me, admin = me.role === 'admin', label = 'Today', big, sub = '', rows = '';
     var mine = all.filter(isMine), mineAhead = ahead.filter(isMine);
     var nextDay = function () {
       for (var i = 1; i < 7; i++) { var d = stSessions(stDay(i)); var m = d.filter(isMine); if (m.length) return { off: i, x: m[0] }; }
       return null;
     };
     if (admin) {
-      label = 'The studio today';
       var cls = all.filter(function (x) { return x.k === 'g' || x.k === 'a'; }), pv = all.filter(function (x) { return x.k === 'p' || x.k === 'd' || x.k === 'v'; });
       var booked = 0, cap = 0;
       cls.forEach(function (x) { booked += Number(x.s.booked) || 0; cap += Number(x.s.cap) || 0; });
@@ -409,14 +408,12 @@
       mineAhead.forEach(function (x) { rows += bandRow(stFmt(x.a), 'You: ' + stName(x), stSpots(x)); });
       if (all.length && !ahead.length) rows += bandRow('', 'That\'s everything for today.', '');
     } else if (mine.length) {
-      label = 'Your day';
-      if (mineAhead.length) big = esc(plural(mineAhead.length, 'session', 'sessions')) + ', <em>next at ' + stFmt(mineAhead[0].a) + '</em>';
+      if (mineAhead.length) big = 'You have ' + esc(plural(mineAhead.length, 'session', 'sessions')) + ', <em>next at ' + stFmt(mineAhead[0].a) + '</em>';
       else { var nx = nextDay(); big = 'You\'re done for today.' + (nx ? ' <em>Next: ' + esc(nx.off === 1 ? 'tomorrow' : stDay(nx.off).label.split(' ')[0]) + ' at ' + stFmt(nx.x.a) + '.</em>' : ''); }
       mineAhead.slice(0, 4).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), stSpots(x)); });
     } else {
-      label = 'Today at the studio';
       var nx2 = me.apprentice ? nextDay() : null;
-      if (ahead.length) big = esc(plural(ahead.length, 'session', 'sessions')) + ' still ahead, <em>next at ' + stFmt(ahead[0].a) + '</em>';
+      if (ahead.length) big = esc(plural(ahead.length, 'session', 'sessions')) + ' left at the studio, <em>next at ' + stFmt(ahead[0].a) + '</em>';
       else big = all.length ? 'That\'s everything for today.' : 'Nothing on the schedule today.';
       ahead.filter(function (x) { return x.k === 'm'; }).forEach(function (x) { rows += bandRow(stFmt(x.a), stName(x), ''); });
       if (nx2) rows += bandRow(stDay(nx2.off).label.split(' ')[0], stName(nx2.x) + ' at ' + stFmt(nx2.x.a), '');
@@ -447,8 +444,10 @@
       html += '<section class="vw-sec"><div class="vw-h"><h2>' + (state.me.apprentice ? 'Your apprenticeship' : 'Apprentices') + '</h2></div><div class="vw-list">';
       if (canProgress()) html += '<button class="co-link" data-progress="1">' +
         '<span class="co-link-text"><span class="co-link-title">' + (state.me.apprentice ? 'Your progress' : 'Apprentice progress') + '</span><span class="co-link-sub">Hours, meetings and co-teaching</span></span>' + icon('chevron-right') + '</button>';
+      if (state.me.apprentice && state.me.log) html += '<a class="co-link" data-log href="' + esc(safeUrl(state.me.log)) + '" target="_blank" rel="noopener">' +
+        '<span class="co-link-text"><span class="co-link-title">Your hours log</span><span class="co-link-sub">Your LEAD log, in Google Drive</span></span>' + icon('external-link') + '</a>';
       if (canCoteach()) html += '<button class="co-link" data-coteach="1">' +
-        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">Claim the classes you\'ll co-teach</span></span>' + icon('chevron-right') + '</button>';
+        '<span class="co-link-text"><span class="co-link-title">Co-teaching</span><span class="co-link-sub">' + (state.me.coteach ? 'Claim the classes you\'ll co-teach' : 'Who has claimed which classes') + '</span></span>' + icon('chevron-right') + '</button>';
       if (canWatch()) html += '<button class="co-link" data-watch="1">' +
         '<span class="co-link-text"><span class="co-link-title">Watch list</span><span class="co-link-sub">LEAD meetings and live workouts</span></span>' + icon('chevron-right') + '</button>';
       html += '</div></section>';
@@ -746,6 +745,7 @@
     if (p.studio) more += prRow('Studio meetings', p.studio.attended + ' attended' + (p.studio.missed ? ', ' + p.studio.missed + ' missed' : ''));
     if (more) html += '<div class="pr-sub">Meetings and co-teaching</div>' + more;
     if (p.hasLog && p.lastLogged) html += '<p class="fine pr-foot">' + (named ? 'Last log entry ' : 'Hours come from your LEAD log. Last entry ') + esc(p.lastLogged) + '.</p>';
+    if (named && p.log) html += '<a class="link-btn" href="' + esc(safeUrl(p.log)) + '" target="_blank" rel="noopener">' + icon('external-link') + 'Open hours log</a>';
     return html + '</section>';
   }
   function renderProgress() {
@@ -889,7 +889,7 @@
   /** One row per person: shifts from the shift calendar, then what they teach from Arketa. Scheduled times only, never presence. */
   function stTeam(day, S, shifts, now, isToday, full) {
     var people = {}, add = function (who, blk) { who = String(who || '').trim(); if (!who) return; (people[who] = people[who] || []).push(blk); };
-    shifts.forEach(function (x) { add(x.who, { a: stMin(x.start), b: stMin(x.end), what: x.remote ? 'Remote' : 'Shift', kind: x.remote ? 'remote' : 'shift' }); });
+    shifts.forEach(function (x) { add(x.who, { a: stMin(x.start), b: stMin(x.end), what: x.remote ? 'Remote' : '', kind: x.remote ? 'remote' : 'shift' }); });
     if (full) {
       (day.practice || []).forEach(function (x) { if (x && x.who && x.start && x.end) add(x.who, { a: stMin(x.start), b: stMin(x.end), what: 'Practice (planned)', kind: 'planned' }); });
       S.forEach(function (s) {
@@ -899,7 +899,7 @@
       });
     }
     var rows = Object.keys(people).map(function (who) {
-      var bl = people[who].sort(function (x, y) { return x.a - y.a || x.b - y.b; }), out = [], cur = null;
+      var bl = people[who].sort(function (x, y) { return x.a - y.a || y.b - x.b; }), out = [], cur = null;   // a shift comes before the sessions inside it
       bl.forEach(function (x) {
         // Back-to-back teaching (10 minutes or less apart) reads as one block; real gaps stay split. Shifts, remote, planned and virtual stay their own blocks.
         if (cur && x.kind === 'teach' && cur.kind === 'teach' && x.a - cur.b <= 10) { cur.b = Math.max(cur.b, x.b); cur.what.push(x.what); return; }
@@ -922,7 +922,8 @@
       r.blocks.forEach(function (x) {
         var c = stEl('span', 'st-blk st-blk-' + x.kind + (now >= 0 && x.a <= now && now < x.b ? ' st-blk-now' : now >= 0 && x.b <= now ? ' st-blk-past' : ''));
         c.appendChild(stEl('b', '', stFmt(x.a) + '\u2013' + stFmt(x.b)));
-        c.appendChild(document.createTextNode(' ' + x.what.join(', ')));
+        // A shift is just its times (owner, 2026-12-28). Everything else says what it is.
+        if (x.what.join('')) c.appendChild(document.createTextNode(' ' + x.what.join(', ')));
         bl.appendChild(c);
       });
       row.appendChild(bl);
@@ -962,7 +963,7 @@
     }
     var c = state.contacts.filter(function (x) { return x.primary; })[0] || state.contacts[0];
     return html + '<div id="st-root"></div>' +
-      (c && c.phone ? '<p class="st-note"><b>Apprentices:</b> coming in to practice or film? <a href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener">Text the studio first</a>.</p>' : '') + '</div>';
+      (state.me.apprentice && c && c.phone ? '<p class="st-note">Coming in to practice or film? <a href="sms:' + esc(c.phone) + '" target="_blank" rel="noopener">Text the studio first</a>.</p>' : '') + '</div>';
   }
   function stMin(t) { var p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
   function stFmt(n) { var h = Math.floor(n / 60), m = n % 60, s = h >= 12 ? 'p' : 'a'; h = h % 12; if (h === 0) h = 12; return h + ':' + (m < 10 ? '0' : '') + m + s; }
@@ -2978,7 +2979,7 @@
     } else if (h === '#/progress' && canProgress()) {
       state.view = 'progress'; state.tab = 'home'; state.flow = null;
       if (!state.progress) loadProgress();
-    } else if (h === '#/today') {
+    } else if (h === '#/today' && todayRes()) {
       state.view = 'today'; state.tab = 'studio'; state.flow = null;
       if (!state.today) loadToday();
     } else if (h === '#/watch' && canWatch()) {

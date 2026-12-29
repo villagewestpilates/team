@@ -25,6 +25,11 @@ const set = (who, item, done) => w.call(who, { action: 'watchSet', item, done })
 const boot = who => w.call(who, { action: 'boot', quiet: true }).me;
 const live = () => w.tables.Watch.filter(r => !r.Voided).map(r => r.PersonId + ':' + r.ItemId).join();
 
+// Off for everyone at launch (owner, 2026-12-28)
+ok('at launch nobody can open it or check anything off', [adam, molly, jamie, ada].every(p => view(p).code === 'forbidden' && set(p, 'l1r-1', true).code === 'forbidden' && boot(p).watch === false) && !live());
+// The rest checks it as it was, for when it comes back
+vm.runInContext('WATCH_ON = true', w.ctx);
+
 // Who can see it
 ok('a team member who is not an apprentice is refused', view(molly).code === 'forbidden' && set(molly, 'l1r-1', true).code === 'forbidden');
 ok('sign-in tells the app who may see the watch list', boot(molly).watch === false && boot(jamie).watch === true && boot(adam).watch === true);
@@ -62,7 +67,7 @@ ok('an admin sees the lists but has no boxes', v.ok && v.canCheck === false && v
 ok('an admin gets a count per apprentice per list, log and check-offs together', JSON.stringify(v.people.map(p => [p.name, p.counts.map(c => c.key + ' ' + c.done + '/' + c.total).join(',')])) === '[["Jamie","meet 3/3,l1r 1/2"],["Bea","meet 1/3,l1r 1/2"],["Ada","meet 1/3,l1r 0/2"]]', JSON.stringify(v.people.map(p => [p.name, p.counts.map(c => c.key + ' ' + c.done + '/' + c.total).join(',')])));
 ok('someone who has left is not counted', !v.people.some(p => p.name === 'Gia'));
 v = view(ada);
-ok('an admin who is also an apprentice gets boxes and the counts', v.canCheck === true && v.groups[0].items[1].state === 'log' && v.people.length === 3 && set(ada, 'l1r-1', true).ok);
+ok('an admin who is also an apprentice gets boxes, and nobody else\'s counts', v.canCheck === true && v.groups[0].items[1].state === 'log' && v.people === undefined && set(ada, 'l1r-1', true).ok);
 
 // Trouble
 extrasBroken = true;

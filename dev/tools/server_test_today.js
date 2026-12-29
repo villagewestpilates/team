@@ -15,6 +15,22 @@ w.ctx.CacheService = { getScriptCache: () => ({ get: (k) => cache[k] || null, pu
 w.ctx.Utilities = Object.assign({}, w.ctx.Utilities, { formatDate: (d, tz, f) => f === 'yyyyMMdd' ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).replace(/-/g, '') : '' });
 const today = (who) => w.call(who, { action: 'today' });
 
+// At launch only management may open it, by Arketa role (owner, 2026-12-28)
+{
+  const w2 = makeWorld(); w2.ctx.console = { error() {}, log() {} };
+  const full = Object.keys(vm.runInContext('TODAY_FULL_ROLES', w2.ctx)), other = Object.keys(vm.runInContext('ARKETA_PRIVATES', w2.ctx)).filter(k => !full.includes(k));
+  let read = 0; w2.ctx.studioTodayRaw_ = () => { read++; return good('x'); }; w2.ctx.CacheService = { getScriptCache: () => ({ get: () => null, put() {} }) };
+  w2.tables.Resources.push({ ResourceId: 't', Title: 'Studio Today', Url: vm.runInContext('TODAY_OLD_PAGE', w2.ctx) + 'exec', Section: 'Essentials', Audience: 'everyone', SortOrder: 1 }, { ResourceId: 'h', Title: 'Handbook', Url: 'https://example.com/h', Section: 'Essentials', Audience: 'everyone', SortOrder: 2 });
+  const sees = p => { const b = w2.call(p, { action: 'boot', quiet: true }); return w2.call(p, { action: 'today' }).ok + ':' + b.resources.map(x => x.screen || x.title).join('+'); };
+  const lead = full.map((k, i) => w2.person('Lead' + i, 'member', false, { ArketaStaffId: 'a' + i, ArketaRole: k })), rest = other.map((k, i) => w2.person('Rest' + i, 'member', i % 2 === 0, { ArketaStaffId: 'b' + i, ArketaRole: k }));
+  const odd = [w2.person('Post', 'poster', false), w2.person('Appadmin', 'admin', false), w2.person('Noid', 'admin', false, { ArketaRole: 'admin' })];
+  ok('at launch, management opens Studio Today', lead.length === 3 && lead.every(p => sees(p) === 'true:today+Handbook'));
+  const n = read; ok('...and every other role, app admins without an Arketa management role included, is refused and never sees the entry', rest.length === 5 && rest.concat(odd).every(p => sees(p) === 'false:Handbook'), rest.concat(odd).map(sees).join());
+  ok('...before the schedule is read', read === n);
+}
+// The rest checks what the team would see when it is opened to everyone
+vm.runInContext("TODAY_FOR = 'team'", w.ctx);
+
 ok('someone without a working link is refused', today({ Token: 'nope'.padEnd(32, 'x') }).code === 'auth' && today(gone).code === 'auth');
 let r = today(molly);
 ok('no schedule file gives a plain message, not an error page', r.ok === false && /No schedule yet/.test(r.message) && searches.length === 8, String(searches.length));

@@ -25,7 +25,7 @@ const SLOW = { name: 'Sam', hasLog: true, pct: 20, hoursToGo: 240, finish: 'No h
     page.on('pageerror', e => errors.push(String(e)));
     await page.route('**/script.google.com/**', async route => {
       const req = JSON.parse(route.request().postData() || '{}'); let out = { ok: true };
-      if (req.action === 'boot') { const me = { id: 'p0', name: 'Jamie Test', firstName: 'Jamie', role: who.role, apprentice: !!who.apprentice, coteach: !!who.coteach, tools: who.role === 'admin' }; if (who.progress !== undefined) me.progress = who.progress; out = { ok: true, me, settings: { beta: true }, categories: [], posts: [], canPost: who.role !== 'member', people: [], resources: [], contacts: [] }; }
+      if (req.action === 'boot') { const me = { id: 'p0', name: 'Jamie Test', firstName: 'Jamie', role: who.role, apprentice: !!who.apprentice, coteach: !!who.coteach, tools: who.role === 'admin' }; if (who.progress !== undefined) me.progress = who.progress; if (who.log) me.log = who.log; out = { ok: true, me, settings: { beta: true }, categories: [], posts: [], canPost: who.role !== 'member', people: [], resources: [], contacts: [] }; }
       else if (req.action === 'progress') { sent.push(req); if (mode.offline) return route.abort(); out = mode.down ? { ok: false, code: 'error', message: 'Your progress did not load. Try again in a minute.' } : Object.assign({ ok: true, apprentice: !!who.apprentice }, who.reply); }
       else if (req.action === 'coteach') out = { ok: true, canClaim: true, months: [] };
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) });
@@ -70,6 +70,21 @@ const SLOW = { name: 'Sam', hasLog: true, pct: 20, hoursToGo: 240, finish: 'No h
   await pg.goBack(); await pg.waitForSelector('[data-progress]');
   check('going back returns to Home', !(await pg.$('.pr-card')));
   check('no script errors for an apprentice', s.errors.length === 0, s.errors.join(';'));
+  await s.ctx.close();
+
+  // The shortcut to their hours log
+  const LOG = 'https://docs.google.com/spreadsheets/d/made-up/edit';
+  s = await session({ role: 'member', apprentice: true, coteach: true, progress: true, log: LOG, reply: { me: JAMIE } }); pg = s.page;
+  check('an apprentice has a shortcut to their hours log on Home, between progress and co-teaching', (await pg.$$eval('.co-link-title', e => e.map(x => x.textContent).join('|'))) === 'Your progress|Your hours log|Co-teaching');
+  check('it opens their log in a new window', (await pg.$eval('[data-log]', e => e.href + ' ' + e.target)) === LOG + ' _blank');
+  check('the row lines up with the ones around it', (await pg.$$eval('.co-link', e => new Set(e.map(x => [x.offsetLeft, x.offsetWidth, Math.round(x.offsetHeight / 4)].join())).size)) === 1 && (await pg.$eval("[data-log] .co-link-title", e => getComputedStyle(e.parentNode.parentNode).textDecorationLine)) === "none" && await fits(pg));
+  await shot(pg, 'home-hours-log');
+  await s.ctx.close();
+  s = await session({ role: 'admin', apprentice: false, progress: true, log: LOG, reply: { me: null, people: [Object.assign({ log: LOG }, JAMIE), NIA] } }); pg = s.page;
+  check('someone who is not an apprentice has no hours log of their own', !(await pg.$('[data-log]')));
+  await pg.click('[data-progress]'); await pg.waitForSelector('.pr-card');
+  check('their list links to a log only for people who have one', (await pg.$$eval('.pr-card', e => e.map(x => (x.querySelector('a') || { href: '' }).href).join('|'))) === LOG + '|' && await fits(pg));
+  await shot(pg, 'progress-admin-log');
   await s.ctx.close();
 
   // Edge cases in what the sheet holds

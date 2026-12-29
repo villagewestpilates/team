@@ -66,7 +66,7 @@ const who = { manager: { id: 'p1', name: 'Casey Lark', firstName: 'Casey', role:
   { // Instructor: no counts, no In today.
     const { ctx, page } = await open('instructor');
     const band = await page.textContent('.band');
-    check('an instructor gets their own day, no utilization and no In today', (await page.textContent('.band-label')) === 'Your day' && !(await page.$('.band-sub')) && !band.includes('In today'), band.slice(0, 80));
+    check('an instructor gets their own day, no utilization and no In today', (await page.textContent('.band-label')) === 'Today' && (await page.textContent('.band-big')).startsWith('You') && !(await page.$('.band-sub')) && !band.includes('In today'), band.slice(0, 80));
     await page.evaluate(() => { const t = document.getElementById('tabbar'); if (t) t.style.position = 'static'; });
     await page.screenshot({ path: path.join(OUT, '2-home-instructor.png'), fullPage: true });
     await ctx.close();
