@@ -1010,6 +1010,18 @@ button.link-row { width: 100%; text-align: left; }
 .rp-remove { margin-left: auto; min-height: 44px; min-width: 44px; padding: 0 0 0 10px; color: var(--muted); font-size: 14px; }
 .rp-note { margin-top: 12px; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rp-head + .rp-note { margin-top: 0; }
+.link-row .rp-got { flex: none; letter-spacing: 2px; }
+.rc-pic { font-size: 17px; line-height: 1; }
+[data-rc-tap] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rc-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-height: 44px; margin: 8px 0 -12px; }
+.rc-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.rc-add { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0 -11px 0 auto; color: var(--muted); }
+.rc-row > .rc-add:first-child { margin-left: -11px; }
+.rc-add svg.ic { width: 22px; height: 22px; stroke-width: 1.5; }
+.rc-add[aria-expanded="true"] { color: var(--green); }
+.rc-tray { display: flex; justify-content: space-between; max-width: 320px; margin-top: 14px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: #FFFDF9; }
+.rc-tray button { width: 48px; height: 48px; border-radius: 50%; font-size: 25px; line-height: 1; }
+.rc-tray button[aria-pressed="true"], .rc-tray button:active { background: var(--green-soft); }
 .rp-more { margin-top: 26px; font-family: var(--serif); font-size: 21px; font-weight: 500; }
 .rp-more + .rp-form { margin-top: 14px; }
 .rp-byrow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; padding: 2px 16px 14px; font-size: 16px; font-weight: 600; }

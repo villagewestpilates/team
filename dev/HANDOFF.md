@@ -346,3 +346,12 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **Reminder the day before Read by** (`remindIfDue_`): only to people who haven't read the post, once per date (Posts column `RemindedFor`), between 9am and 8pm. There is no timer, because one would need a new Google permission: the first use of the app that day sends it, and a missed day is caught up the next morning. Posts sent quietly are never reminded.
 - **"Turn on notifications" line on Home** (`pushAsk`): until it's on or closed, per phone. Never where it can't work, such as Safari on an iPhone.
 - Checks: `server_test_alerts.js`, `push.js`. Not tested: a real phone.
+
+## v78 (2026-12-30): reactions on replies. Server first, then this app release
+
+- The owner asked for a tap on a reply to give a thumbs up, heart, celebrate and so on. Replies only, not the bulletins themselves.
+- **Who:** the people who can see everyone's replies (the poster and managers), one reaction each, never on their own reply. Tapping the same one takes it back; another one replaces it. Whoever sent the reply sees the reactions with first names, and beside "Reply sent" on the bulletin.
+- **No alert** goes out for a reaction (our choice, to keep things quiet).
+- **Where it's kept:** `Reactions` on the reply's own row in the Sheet, as { PersonId: kind }, so boot reads no extra tab and it goes when the reply goes. The kinds are in `REACTIONS` (server) and `REACTS` (app); keep the two in step.
+- Emoji are the phone's own, so they look slightly different on iPhone and Android.
+- Checks: `replies.js`, `server_test_replies.js`. Not tested: a real phone.

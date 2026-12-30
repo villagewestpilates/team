@@ -37,6 +37,7 @@ const basePost = { id: 'a', title: 'Mother\'s Day photos', body: 'We\'re making 
         if (s.refuse) { out = { ok: false, code: 'error', message: 'That didn\'t send. Try again in a moment.' }; s.refuse = false; }
         else { s.replies = [{ id: 'r' + s.replies.length, name: who.name, mine: true, at: '2026-11-25T18:44:00Z', note: q.note.trim(), files: q.fileIds.map(id => ({ id, mime: s.files[id].mime, size: s.files[id].size, thumb: s.files[id].thumb })) }].concat(s.replies); s.posts[0].myReplies = 1; out = { ok: true, posts: s.posts }; }
       } else if (q.action === 'replyGet') { const f = s.files[q.fileId], e = Math.min(f.buf.length, q.start + CH); out = { ok: true, data: f.buf.subarray(q.start, e).toString('base64'), next: e, size: f.buf.length, mime: f.mime }; }
+      else if (q.action === 'replyReact') { if (s.hold) await s.hold; const r = s.replies.find(x => x.id === q.replyId); if (s.noReact) out = { ok: false, code: 'gone', message: 'That reply was removed.' }; else { const l = (r.reactions || []).map(x => ({ kind: x.kind, mine: x.kind === q.kind, names: x.names })); if (q.kind && !l.some(x => x.mine)) l.push({ kind: q.kind, mine: true, names: [] }); r.reactions = l.filter(x => x.mine || x.names.length); out = { ok: true, reactions: r.reactions }; } }
       else if (q.action === 'replyRemove') { s.replies = s.replies.filter(r => r.id !== q.replyId); s.posts[0].myReplies = 0; if (s.posts[0].replies !== undefined) s.posts[0].replies--; out = { ok: true, posts: s.posts }; }
       else if (q.action === 'savePost') { s.posts[0] = Object.assign({}, s.posts[0], { title: q.post.title, ask: q.post.askReplies, replyBy: q.post.replyBy }); out = { ok: true, postId: 'a', isNew: !q.post.id, posts: s.posts }; }
       route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(out) });
@@ -112,6 +113,21 @@ await s.page.click('[data-reply]'); await s.page.waitForSelector('.rp-item'); aw
     await s.page.click('[data-replies]'); await s.page.waitForSelector('.rp-item'); await s.page.waitForTimeout(300); await s.shot('4-replies' + size); check('list fits the screen' + (size && ', largest text'), await s.noSideways());
     if (size) { await s.ctx.close(); break; }
     check('a note is shown as plain text', /<b>to<\/b>/.test(await s.page.textContent('.rp-note')));
+    // Reactions
+    const rows = () => s.page.$$eval('.rp-item', els => els.map(e => [...e.querySelectorAll('.rc-chip')].map(c => c.querySelector('.rc-pic').getAttribute('aria-label') + ':' + c.lastChild.textContent).join('|')));
+    check('nothing is open to start', !(await s.page.$('.rc-tray')) && (await s.page.$$('.rc-add')).length === 2);
+    await s.page.click('.rp-item:nth-of-type(1) .rp-note'); await s.page.waitForSelector('.rc-tray'); check('tapping a reply opens five reactions', (await s.page.$$('.rc-tray button')).length === 5);
+    check('each is big enough to tap and fits', await s.noSideways() && await s.page.$$eval('.rc-tray button, .rc-add', b => b.every(x => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 44)));
+    await s.page.locator('.rc-tray').scrollIntoViewIfNeeded(); await s.page.evaluate(() => scrollBy(0, 120)); await s.page.waitForTimeout(300); await s.shot('6-react');
+    let free; s.hold = new Promise(r => { free = r; });
+    await s.page.click('[data-rc-give="like"]'); check('it shows at once and the tray closes', (await rows())[0] === 'Thumbs up:You' && !(await s.page.$('.rc-tray')));
+    await s.page.click('[data-rc-open="r1"]'); await s.page.click('[data-rc-give="love"]'); free(); s.hold = null; await s.page.waitForTimeout(500);
+    check('changing it quickly keeps the last one', (await rows())[0] === 'Heart:You' && s.sent.filter(q => q.action === 'replyReact').map(q => q.kind).join() === 'like,love', (await rows()).join(' / '));
+    list[1].reactions = [{ kind: 'party', mine: false, names: ['Leah'] }]; await s.page.click('[data-back]'); await s.page.click('[data-replies]'); await s.page.waitForSelector('.rc-chip'); await s.page.click('[data-rc-open="r2"]'); await s.page.click('[data-rc-give="party"]'); await s.page.waitForTimeout(300);
+    check('the same one from two people is one line of names', (await rows())[1] === 'Celebrate:You, Leah', (await rows())[1]);
+    await s.page.locator('.rp-item:nth-of-type(2)').scrollIntoViewIfNeeded(); await s.page.waitForTimeout(300); await s.shot('6b-reacted');
+    await s.page.click('[data-rc-open="r1"]'); check('the one given is marked', (await s.page.getAttribute('[data-rc-give="love"]', 'aria-pressed')) === 'true'); await s.page.click('[data-rc-give="love"]'); await s.page.waitForTimeout(300); check('tapping it again takes it back', (await rows())[0] === '');
+    s.noReact = true; await s.page.click('[data-rc-open="r1"]'); await s.page.click('[data-rc-give="clap"]'); await s.page.waitForTimeout(400); check('one that did not save comes off again, and says so', (await rows())[0] === '' && /was removed/.test(await s.page.textContent('#toast'))); s.noReact = false;
     await s.page.click('[data-rp-view="rf0"]'); await s.page.waitForSelector('.viewer img'); await s.page.waitForFunction(() => document.querySelector('.viewer img').naturalWidth === 1620); await s.shot('5-viewer');
     const [dl] = await Promise.all([s.page.waitForEvent('download'), s.page.click('.rp-save')]); check('a photo saves full size with a name on it', dl.suggestedFilename() === 'Ian-1.jpg' && files.rf0.buf.equals(fs.readFileSync(await dl.path())));
     check('Close and Save sit together at the bottom, clear of the photo', await s.page.evaluate(() => { const c = document.querySelector('.viewer-close').getBoundingClientRect(), v = document.querySelector('.rp-save').getBoundingClientRect(), i = document.querySelector('.viewer img').getBoundingClientRect(); return c.top === v.top && c.height === v.height && c.height >= 48 && c.bottom > innerHeight - 90 && i.bottom <= c.top && c.right < v.left; }));
@@ -123,5 +139,10 @@ await s.page.click('[data-reply]'); await s.page.waitForSelector('.rp-item'); aw
     await s.page.click('[data-edit]'); await s.page.waitForSelector('#f-title'); await s.page.click('[data-more]'); await s.page.click('[data-archive]'); check('removing the post warns about its replies', /2 replies are removed too/.test(await s.page.textContent('.sheet')));
     check('no script errors, viewer', !s.errors.length, s.errors.join(' ')); await s.ctx.close();
   }
+  // Whoever sent it sees the reactions, and cannot add one
+  s = await session(ian, { ask: true, myReplies: 1, reacts: ['love', 'party'] }, [Object.assign({}, list[0], { mine: true, files: [], reactions: [{ kind: 'love', mine: false, names: ['Mia', 'Olive'] }, { kind: 'party', mine: false, names: ['Leah'] }] })]);
+  await open(s); check('the bulletin hints at the reactions', (await s.page.$$('.rp-sent .rc-pic')).length === 2); await s.page.waitForTimeout(500); await s.shot('7-sent-reacted');
+  await s.page.click('[data-reply]'); await s.page.waitForSelector('.rc-chip'); check('the sender sees who reacted and has no button', (await s.page.$$eval('.rc-chip', c => c.map(x => x.lastChild.textContent).join('|'))) === 'Mia, Olive|Leah' && !(await s.page.$('.rc-add'))); await s.page.waitForTimeout(300); await s.shot('8-your-reply-reacted');
+  await s.page.click('.rp-note'); check('tapping their own reply does nothing', !(await s.page.$('.rc-tray'))); check('no script errors, reactions', !s.errors.length, s.errors.join(' ')); await s.ctx.close();
   console.log(log.join('\n')); await browser.close(); server.close();
 })().catch(e => { console.log(log.join('\n')); console.log('FAIL Error ' + e.message.split('\n').slice(0, 3).join(' ')); process.exit(1); });

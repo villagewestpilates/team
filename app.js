@@ -1411,7 +1411,7 @@
   function replyLinks(p, unread) {
     if (p.status) return '';
     var out = '';
-    if (p.myReplies && !p.mine) out += '<button class="link-row rp-sent" data-reply="' + esc(p.id) + '">' + icon('check') + '<span>Reply sent</span>' + icon('chevron-right') + '</button>';
+    if (p.myReplies && !p.mine) out += '<button class="link-row rp-sent" data-reply="' + esc(p.id) + '">' + icon('check') + '<span>Reply sent</span>' + ((p.reacts || []).length ? '<span class="rp-got">' + p.reacts.map(rcPic).join('') + '</span>' : '') + icon('chevron-right') + '</button>';
     else if (p.ask && !p.mine) out += '<div class="rp-ask"><button class="btn ' + (unread ? 'btn-outline' : 'btn-primary') + '" data-reply="' + esc(p.id) + '">Reply to ' + esc(rpFirst(p)) + '</button>' +
       (p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') + '</div>';
     if (p.replies !== undefined && (p.ask || p.replies)) out += '<button class="link-row" data-replies="' + esc(p.id) + '"><span>' + (p.replies ? p.replies + (p.replies === 1 ? ' reply' : ' replies') : 'No replies yet') + '</span>' + icon('chevron-right') + '</button>';
@@ -1419,7 +1419,7 @@
   }
 
   function rpOpen(view, id) {
-    state.view = view; state.postId = id;
+    state.view = view; state.postId = id; rcOpen = '';
     pushRoute('#/' + view + '/' + id);
     rpLoad(id, view === 'reply');
     render('fade'); window.scrollTo(0, 0);
@@ -1446,18 +1446,58 @@
   function rpTop(head, p) {
     return '<div class="screen post-screen rp-screen"><p class="rp-over">' + esc(p.title) + '</p><h1 class="post-title">' + esc(head) + '</h1>';
   }
+  /* Reactions. The poster and managers can give one each to a reply; whoever sent it sees them. No alert goes out. */
+  var REACTS = [['like', 'Thumbs up', '\uD83D\uDC4D'], ['love', 'Heart', '\u2764\uFE0F'], ['party', 'Celebrate', '\uD83C\uDF89'], ['laugh', 'Laugh', '\uD83D\uDE02'], ['clap', 'Applause', '\uD83D\uDC4F']];
+  var rcOpen = '', rcWait = {};
+  function rcPic(kind) {
+    var k = REACTS.filter(function (x) { return x[0] === kind; })[0];
+    return k ? '<span class="rc-pic" role="img" aria-label="' + k[1] + '">' + k[2] + '</span>' : '';
+  }
+  function rcMine(x) { return ((x.reactions || []).filter(function (r) { return r.mine; })[0] || {}).kind || ''; }
+  function rcRow(x, manage) {
+    var can = manage && !x.mine, open = can && rcOpen === x.id, mine = rcMine(x);
+    var got = (x.reactions || []).map(function (r) { return '<span class="rc-chip">' + rcPic(r.kind) + '<span>' + esc((r.mine ? ['You'] : []).concat(r.names).join(', ')) + '</span></span>'; }).join('');
+    if (!can && !got) return '';
+    return '<div class="rc-row">' + got + (can ? '<button class="rc-add" data-rc-open="' + esc(x.id) + '" aria-expanded="' + open + '" aria-label="React to the reply from ' + esc(x.name) + '">' + icon('smile-plus') + '</button>' : '') + '</div>' +
+      (open ? '<div class="rc-tray" role="group" aria-label="Reactions">' + REACTS.map(function (k) { return '<button data-rc-give="' + k[0] + '" data-rc-to="' + esc(x.id) + '" aria-label="' + k[1] + '" aria-pressed="' + (mine === k[0]) + '">' + k[2] + '</button>'; }).join('') + '</div>' : '');
+  }
+  function rcFind(rid) { return ((state.replies || {}).list || []).filter(function (x) { return x.id === rid; })[0]; }
+  /** Shows at once, then saves. Quick changes of mind go one after another, so the last tap is the one that stays. */
+  function rcGive(rid, kind) {
+    var x = rcFind(rid), r = state.replies; if (!x) return;
+    var next = rcMine(x) === kind ? '' : kind, w = rcWait[rid];
+    if (!w) w = rcWait[rid] = { was: x.reactions || [], busy: false };
+    w.want = next;
+    var list = (x.reactions || []).map(function (c) { return { kind: c.kind, mine: c.kind === next, names: c.names }; });
+    if (next && !list.some(function (c) { return c.mine; })) list.push({ kind: next, mine: true, names: [] });
+    var order = REACTS.map(function (k) { return k[0]; });
+    x.reactions = list.filter(function (c) { return c.mine || c.names.length; }).sort(function (a, b) { return order.indexOf(a.kind) - order.indexOf(b.kind); });
+    rcOpen = ''; rpRedraw(r.postId);
+    if (!w.busy) rcSave(rid, r.postId);
+  }
+  function rcSave(rid, postId) {
+    var w = rcWait[rid], sent = w.want;
+    w.busy = true;
+    var end = function (list, say) { var x = rcFind(rid); delete rcWait[rid]; if (x) { x.reactions = list; rpRedraw(postId); } if (say) toast(say); };
+    api('replyReact', { replyId: rid, kind: sent }, 45000).then(function (res) {
+      if (!res || !res.ok) return end(w.was, (res && res.message) || 'That didn\'t save. Try again.');
+      if (w.want !== sent) { w.was = res.reactions; return rcSave(rid, postId); }
+      end(res.reactions);
+    }).catch(function () { end(w.was, 'That didn\'t save. Check your connection and try again.'); });
+  }
+
   function rpList(manage) {
     var r = state.replies;
     if (!r || (!r.list && !r.error)) return '<div class="sk" style="height:120px;border-radius:10px;margin-top:28px"></div>';
     if (r.error) return '<div class="empty"><div class="calm-title">' + esc(r.error) + '</div><button class="btn btn-outline sm" data-rp-reload="1">Try again</button></div>';
     return r.list.map(function (x) {
-      return '<article class="rp-item"><div class="rp-head">' + (manage ? '<h2 class="rp-name">' + esc(x.name) + '</h2>' : '') + '<span class="rp-when">' + esc(dayKey(asDate(x.at)) === dayKey(new Date()) ? 'Today' : fmt(x.at, { month: 'short', day: 'numeric' })) + '</span>' +
+      return '<article class="rp-item"' + (manage && !x.mine ? ' data-rc-tap="' + esc(x.id) + '"' : '') + '><div class="rp-head">' + (manage ? '<h2 class="rp-name">' + esc(x.name) + '</h2>' : '') + '<span class="rp-when">' + esc(dayKey(asDate(x.at)) === dayKey(new Date()) ? 'Today' : fmt(x.at, { month: 'short', day: 'numeric' })) + '</span>' +
         '<button class="rp-remove" data-rp-remove="' + esc(x.id) + '"' + (manage && !x.mine ? ' aria-label="Remove the reply from ' + esc(x.name) + '"' : '') + '>Remove</button></div>' +
         (x.files.length ? '<div class="rp-grid' + (x.files.length === 1 ? ' one' : '') + '">' + x.files.map(function (f, i) {
           var video = /^video/.test(f.mime);
           return '<button class="rp-tile" data-rp-view="' + esc(f.id) + '" aria-label="Open ' + (video ? 'video ' : 'photo ') + (i + 1) + (manage ? ' from ' + esc(x.name) : '') + '">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="">' : '') + (video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') + '</button>';
         }).join('') + '</div>' : '') +
-        (x.note ? '<p class="rp-note">' + esc(x.note) + '</p>' : '') + '</article>';
+        (x.note ? '<p class="rp-note">' + esc(x.note) + '</p>' : '') + rcRow(x, manage) + '</article>';
     }).join('');
   }
 
@@ -1669,7 +1709,7 @@
   });
   document.addEventListener('input', function (e) { if (e.target.id === 'rp-note') rpFor(state.postId).note = e.target.value; });
   function replyClick(e) {
-    var t = e.target.closest('[data-reply],[data-replies],[data-rp-reload],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-note],[data-rp-drop],[data-rp-send]');
+    var t = e.target.closest('[data-reply],[data-replies],[data-rp-reload],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-note],[data-rp-drop],[data-rp-send],[data-rc-open],[data-rc-give],[data-rc-tap]');
     if (!t) return false;
     var id = state.postId, d;
     if (t.hasAttribute('data-reply')) rpOpen('reply', t.getAttribute('data-reply'));
@@ -1680,7 +1720,13 @@
     else if (t.hasAttribute('data-rp-add')) document.getElementById('rp-input').click();
     else if (t.hasAttribute('data-rp-note')) { rpFor(id).noteOpen = true; rpRedraw(id); var ta = document.getElementById('rp-note'); if (ta) ta.focus(); }
     else if (t.hasAttribute('data-rp-drop')) { d = rpFor(id); d.files = d.files.filter(function (f) { return String(f.n) !== t.getAttribute('data-rp-drop'); }); d.error = ''; rpRedraw(id); }
-    else rpSend(id);
+    else if (t.hasAttribute('data-rc-give')) rcGive(t.getAttribute('data-rc-to'), t.getAttribute('data-rc-give'));
+    else if (t.hasAttribute('data-rc-open') || t.hasAttribute('data-rc-tap')) {
+      // Anywhere on a reply opens the reactions, except while words in it are being selected.
+      if (!t.hasAttribute('data-rc-open') && String(window.getSelection && window.getSelection())) return true;
+      var rid = t.getAttribute('data-rc-open') || t.getAttribute('data-rc-tap');
+      rcOpen = rcOpen === rid ? '' : rid; rpRedraw(id);
+    } else rpSend(id);
     return true;
   }
 

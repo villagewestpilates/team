@@ -100,6 +100,19 @@ const only = post(olive, { askReplies: true, audience: 'people', audienceIds: [j
 ok('a post they cannot see gives a person nothing', w.call(ian, { action: 'replies', postId: only }).code === 'gone' && w.call(ian, { action: 'replySend', postId: only, note: 'x' }).code === 'gone' && w.call(lead, { action: 'replies', postId: only }).code === 'gone');
 ok('nothing in the Sheet holds a picture', !/data:image|\/9j\//.test(JSON.stringify([w.tables.Replies, w.tables.ReplyFiles])));
 
+// Reactions
+{ const jid = w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId, give = (who, kind, id) => w.call(who, { action: 'replyReact', replyId: id || jid, kind }), on = who => list(who).replies.find(r => r.note === 'From Jo').reactions;
+  const mail = w.tables.EmailLog.length;
+  ok('the poster and managers can react', give(mia, 'love').ok && give(olive, 'love').ok && give(lead, 'party').ok);
+  ok('each sees their own marked, and the others by first name', JSON.stringify(on(mia)) === JSON.stringify([{ kind: 'love', mine: true, names: ['Olive'] }, { kind: 'party', mine: false, names: ['Leah'] }]), JSON.stringify(on(mia)));
+  ok('the sender sees who reacted, and a hint on the bulletin', on(jo)[0].names.join() === 'Mia,Olive' && see(jo, pid).reacts.join() === 'love,party' && see(ian, pid).reacts.join() === '' && see(mia, pid).reacts === undefined);
+  ok('one each: another replaces it, and an empty one takes it back', give(mia, 'clap').reactions.map(x => x.kind).join() === 'love,party,clap' && give(mia, '').reactions.every(x => !x.mine));
+  ok('nobody else can react, the sender included', [jo, ian, pat].every(p => give(p, 'like').code === 'gone') && give(mia, 'like', 'nope').code === 'gone');
+  ok('only the reactions on offer', ['<b>', 'constructor', 'Love'].every(k => give(mia, k).code === 'invalid'));
+  ok('no person ids reach the phone', !/p_/.test(JSON.stringify(on(jo))));
+  ok('a manager can\'t react on a post they can\'t see', (() => { w.call(jo, { action: 'replySend', postId: only, note: 'Just me' }); const id = w.tables.Replies.find(r => r.Note === 'Just me').ReplyId; return give(lead, 'like', id).code === 'gone' && give(olive, 'like', id).ok; })());
+  ok('a reaction alerts nobody', give(mia, 'like').ok && w.tables.EmailLog.length === mail); }
+
 // Removing
 const beach = w.tables.Replies.find(r => r.Note === 'Us at the beach').ReplyId, joId = w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId;
 ok('nobody can remove another person\'s reply', w.call(jo, { action: 'replyRemove', replyId: beach }).code === 'gone' && w.call(pat, { action: 'replyRemove', replyId: beach }).code === 'gone');
@@ -108,6 +121,7 @@ ok('if Drive will not delete, it is not called removed', w.call(ian, { action: '
 drive.down = false;
 ok('the sender\'s own files are deleted for good', w.call(ian, { action: 'replyRemove', replyId: beach }).ok && drive.deleted.length === 4 && !drive.trashed.length && pull(mia, photo.fileId) === null && list(mia).replies.length === 2);
 ok('the note goes too', !w.tables.Replies.some(r => r.Note === 'Us at the beach'));
+ok('and so do its reactions', !w.tables.Replies.some(r => r.Voided && r.Reactions));
 const p2 = send(jo, JPG, 'image/jpeg'); w.call(jo, { action: 'replySend', postId: pid, fileIds: [p2.fileId] });
 ok('the poster can remove one; its files go to the trash', w.call(mia, { action: 'replyRemove', replyId: list(mia).replies.find(r => r.files.length).id }).ok && drive.trashed.length === 2);
 const p3 = send(jo, JPG, 'image/jpeg'); w.call(jo, { action: 'replySend', postId: pid, fileIds: [p3.fileId] });
