@@ -337,3 +337,10 @@ Leave alone: search and filters at the top (people read the list first), and the
 - The new files are fetched before reloading. Each version is tried once per session, so it can't loop.
 - Phones still on v75 or older need one full close and reopen to get this.
 - Check: `version.js`.
+
+## Resources layout 2 and named exceptions (2026-12-30, owner approved; server only)
+
+- The owner approved the Lead Instructor's list. `resLayoutV2_` in the server reorganises Resources once, gated by its own Script Property `RES_LAYOUT_V2` (not `SEED_VERSION`, so it can't collide with other branches): Essentials (adds E-Verify Participation), Arketa how-to (10 videos, the Dec 30 recordings), Studio how-to (panic button stays for everyone), In the studio (adds Borrow Log), Class guidelines (four PDFs, for instructors and apprentices), Apprenticeship (now holding the progress dashboard row). Studio Cleaning, Printing a milestone photo and the whole Leadership section are archived; the files stay in Drive. It only runs on the studio's own list.
+- `STAFF_EXTRAS` in the server, by Arketa staff id (kept only in the private server code): one instructor follows the apprentices like an admin (`oversees_`); Marketing & Brand gets the same plus Studio Today. Studio Today client details still follow `todayAccess_`, so this adds no client names.
+- Apprenticeship resources are now also sent to anyone who `oversees_`.
+- Checks: `server_test_resources.js` reads the ids from the server code, so none are written in this public repository.
