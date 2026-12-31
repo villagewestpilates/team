@@ -15,7 +15,7 @@ The owner is not technical and manages everything from an iPhone. See `CLAUDE.md
 ## 2. Status
 
 - **Live and working:** everything in section 5. The owner is the only real user so far. Nothing has been sent to the team.
-- **Email and notifications are in Test mode.** Emails go only to the owner's own address, and a sample notification goes only to the phone of whoever is posting. Only the owner switches it to Live. Never switch it for them.
+- **Email and notifications are Live** since 2026-12-29, on the owner's explicit yes. The switch is the owner's decision. Never change it without one.
 - **Not written yet, on purpose:** the admin guide, the team guide, and the message that sends the team their links. The owner will say when.
 - **Design is no longer parked (2026-12-15).** The owner chose a stationery feel: warm paper, ivory cards with a fine inset border, serif titles (Newsreader, free license, in `fonts/`), small tracked capitals for labels. Step one is the block at the end of `app.css` headed "The stationery look". It changes colours and type everywhere and the Home banner wording. Steps two to four followed the same day, each a block at the end of `app.css`: open post lists with bold for unread, the inside of a post (one quiet byline, a larger short opening paragraph), and the centred Home greeting. Step five is the Text the studio button (icon only, lower right on Home and beside the sentence in posts that say "text the studio" or "text us"; the number comes from the primary entry in the Contact list). Decisions from the first day of beta, 2026-12-15 and 16: posting is separate from Edit mode (New post, drafts and your own post's pencil always show for anyone who can post); the role alone decides who can post, and the app fills the server's tools field from the role on save; a post that only needs reading is not called a task and "needs your read" is never used; emails put the studio's words first and the author's post in a box labelled with their name; the note under Mark as read ends "Still reading? It'll stay on your list." The first beta tester got her link on 2026-12-15 and uses Android, which had never been tested. The preview at `/lab/look/` shows the target. Brand fonts Aestetico and Bradford are not used: no license. Older note follows. 
 - **Design was parked.** An independent audit was done on 2026-11-25 and three visual directions were mocked up. The owner chose to settle functionality first. The mock-ups and the audit findings are in the tracker.
@@ -260,7 +260,7 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 - **Sending:** the phone sends 4 MB pieces (`replyFile`, `replyChunk`), the server passes each to a Google resumable upload, and `replySend` ties the files to a reply. No lock is held while a piece travels. A dropped piece is sent again; Google says what it already has. Files that never became a reply are cleared after a day. Opening one works the same way in reverse (`replyGet`).
 - **Limits:** video 100 MB, six files per reply, 24 per person per post. Photos are redrawn as a JPEG up to 2160 on the long side, which also drops their location. Videos go as they are, location included.
 - **Removing:** a sender's own files are deleted for good. When the poster or a manager removes a reply, or the post is removed, files go to the Drive trash (30 days). Nothing is called removed until Drive agrees. Notes can remain in earlier weekly Sheet backups.
-- No notification goes out when a reply arrives. The poster sees the count on the post.
+- (Superseded in v77: the poster gets an alert when a reply arrives.)
 - Deploy the server first, then merge the front end.
 - Checks: `replies.js` and `server_test_replies.js`. Not tested: a real iPhone, and the real Drive (the checks use a pretend one built from Google's published rules).
 
@@ -344,3 +344,12 @@ Leave alone: search and filters at the top (people read the list first), and the
 - `STAFF_EXTRAS` in the server, by Arketa staff id (kept only in the private server code): one instructor follows the apprentices like an admin (`oversees_`); Marketing & Brand gets the same plus Studio Today. Studio Today client details still follow `todayAccess_`, so this adds no client names.
 - Apprenticeship resources are now also sent to anyone who `oversees_`.
 - Checks: `server_test_resources.js` reads the ids from the server code, so none are written in this public repository.
+
+## v77 (2026-12-29): alerts the owner asked for. Server first, then this app release
+
+- **Unread number on the app icon** (`iconBadge`, and `sw.js` when the app is closed). An iPhone shows it only once notifications are allowed. Many Android phones show a dot instead.
+- **What a notification was for:** it still arrives empty. The phone asks the server (`pushInfo`) with its own notification address as the key, and gets back a kind and an unread count, never names or titles. With no answer in 6 seconds it shows the usual wording. The server address is in `sw.js` as well as `app.js`; a check keeps them the same.
+- **Reply alert** (`notifyReply_`): goes to the person the post is from, by phone or else email. It says who replied, never what they wrote. The sender's reply is saved first and never fails because of it.
+- **Reminder the day before Read by** (`remindIfDue_`): only to people who haven't read the post, once per date (Posts column `RemindedFor`), between 9am and 8pm. There is no timer, because one would need a new Google permission: the first use of the app that day sends it, and a missed day is caught up the next morning. Posts sent quietly are never reminded.
+- **"Turn on notifications" line on Home** (`pushAsk`): until it's on or closed, per phone. Never where it can't work, such as Safari on an iPhone.
+- Checks: `server_test_alerts.js`, `push.js`. Not tested: a real phone.
