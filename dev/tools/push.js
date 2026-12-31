@@ -97,7 +97,8 @@ function fakePhone(o) {
   };
   let a = await arrive({ ok: true, kind: 'post', unread: 3 });
   check('a new post: the usual words, and the number on the icon', a.title === 'Something new to read' && a.body === 'Open the app to see it.' && a.badge === 3 && a.asked.action === 'pushInfo' && !a.asked.k, JSON.stringify(a));
-  a = await arrive({ ok: true, kind: 'reply', unread: 0 }); check('a reply says so, and an empty count clears the icon', a.title === 'New reply to your post' && a.badge === 0, JSON.stringify(a));
+  a = await arrive({ ok: true, kind: 'reply', unread: 0 }); check('a comment says so, and an empty count clears the icon', a.title === 'New comment on your post' && a.badge === 0, JSON.stringify(a));
+  a = await arrive({ ok: true, kind: 'answer', unread: 1 }); check('so does an answer', a.title === 'Someone answered your comment', JSON.stringify(a));
   a = await arrive({ ok: true, kind: 'remind', unread: 1 }); check('a reminder says Still to read', a.title === 'Still to read' && a.badge === 1);
   for (const bad of ['hang', 'down']) { a = await arrive(bad); check('server ' + bad + ': a notification still shows, the icon is left alone', a.title === 'Something new to read' && a.badge === null); }
   a = await arrive({ ok: true, kind: 'post', unread: 2 }, true); check('a phone without icon numbers still gets the notification', a.title === 'Something new to read');

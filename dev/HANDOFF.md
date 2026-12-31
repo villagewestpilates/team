@@ -251,6 +251,8 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 
 ## v68 (2026-12-21): Ask for replies (owner approved building it; live 2026-12-26, server v28)
 
+(Superseded in v78: replies are now comments that everyone on the bulletin sees. How files travel, limits and Drive are unchanged.)
+
 - A switch on each post, off by default (Posts column `AskReplies`). With it on, people can send up to six photos or videos and a private note. Not open comments: that was considered and turned down (moderation, noise).
 - **Who sees them:** the sender sees their own; the poster and every manager (`isManagement_`) who can see the post see them all (`canSeeReplies_`). The count on the post goes only to those people.
 - **No permission box** (owner: "we don't need that level of authorization"). When the post itself mentions Instagram or social, the reply screen adds one quiet line, "Photos may be shared on Instagram." (`rpShares`).
@@ -347,11 +349,16 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **"Turn on notifications" line on Home** (`pushAsk`): until it's on or closed, per phone. Never where it can't work, such as Safari on an iPhone.
 - Checks: `server_test_alerts.js`, `push.js`. Not tested: a real phone.
 
-## v78 (2026-12-30): reactions on replies. Server first, then this app release
+## v78 (2026-12-31): comments on bulletins. Server first, then this app release
 
-- The owner asked for a tap on a reply to give a thumbs up, heart, celebrate and so on. Replies only, not the bulletins themselves.
-- **Who:** the people who can see everyone's replies (the poster and managers), one reaction each, never on their own reply. Tapping the same one takes it back; another one replaces it. Whoever sent the reply sees the reactions with first names, and beside "Reply sent" on the bulletin.
-- **No alert** goes out for a reaction (our choice, to keep things quiet).
-- **Where it's kept:** `Reactions` on the reply's own row in the Sheet, as { PersonId: kind }, so boot reads no extra tab and it goes when the reply goes. The kinds are in `REACTIONS` (server) and `REACTS` (app); keep the two in step.
-- Emoji are the phone's own, so they look slightly different on iPhone and Android.
-- Checks: `replies.js`, `server_test_replies.js`. Not tested: a real phone.
+- The owner asked for replies to feel like a social app, and two teammates asked for threads. This replaces the private replies of v68, which the owner had chosen over open comments then.
+- **Who sees them:** everyone who can see the bulletin (`canSee_`), and nobody else. The bulletin's audience is the audience of its comments.
+- **Private replies stay private.** A comment is a row in `Replies` with `Open` = TRUE. Rows without it were sent under "Private to you and managers", or come from a phone still on an older copy that says so. Only the sender, the poster and managers get those, marked "Private reply"; they can't be answered. Never fill in `Open` on old rows.
+- **Threads** are one level deep: `ParentId` is the comment at the top, `AnswerTo` the one answered. An answer to an answer shows "To (first name)".
+- **On by default** for new posts; the poster can turn them off (the same `AskReplies` column). Posts written before keep what they had. "Reply by" moved to More options.
+- **Where:** under the bulletin itself. The Reply and Replies screens are gone; their old addresses open the bulletin. The list (`cmDraw`) and the writing box (`rpRedraw`) are drawn apart, so a comment arriving never disturbs typing or closes the keyboard.
+- **Reactions** (owner, 2026-12-30): one each, on anyone's comment but your own. Kept on the comment's row as { PersonId: kind } in `Reactions`. The kinds are in `REACTIONS` (server) and `REACTS` (app); keep them in step. Emoji are the phone's own.
+- **Alerts: one person at most for each comment.** An answer alerts the person answered; any other comment alerts whoever posted. Reactions alert nobody. Builds on v77.
+- **Removing:** your own, or anyone's for the poster and managers. A removed comment with answers leaves an empty place, so other people's words stay.
+- Portraits come from the Directory, only for people who may see the Directory. Everyone else gets initials.
+- Checks: `replies.js`, `server_test_replies.js`, `server_test_alerts.js`. Not tested: a real phone.

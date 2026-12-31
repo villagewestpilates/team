@@ -1,4 +1,4 @@
-// Replies to a bulletin: who can send, who can see, files in pieces, and removal. Made-up people, a pretend Drive.
+// Comments and private replies on a bulletin: who can send, who can see, files in pieces, and removal. Made-up people, a pretend Drive.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 eval(fs.readFileSync(path.join(__dirname, 'server_test.js'), 'utf8').split('const w = makeWorld();')[0]);   // borrows makeWorld()
 const out = []; const ok = (n, pass, x) => out.push((pass ? 'PASS ' : 'FAIL ') + n + (x ? '  [' + x + ']' : ''));
@@ -100,18 +100,51 @@ const only = post(olive, { askReplies: true, audience: 'people', audienceIds: [j
 ok('a post they cannot see gives a person nothing', w.call(ian, { action: 'replies', postId: only }).code === 'gone' && w.call(ian, { action: 'replySend', postId: only, note: 'x' }).code === 'gone' && w.call(lead, { action: 'replies', postId: only }).code === 'gone');
 ok('nothing in the Sheet holds a picture', !/data:image|\/9j\//.test(JSON.stringify([w.tables.Replies, w.tables.ReplyFiles])));
 
+// Everything above came from a copy of the app that says replies are private. Comments, from v78 on.
+const say = (who, note, more) => w.call(who, Object.assign({ action: 'replySend', postId: pid, note, open: true }, more));
+const thread = (who, id) => w.call(who, { action: 'replies', postId: id || pid, thread: true });
+const names = t => t.comments.map(c => c.gone ? '-' : t.people[c.by].name);
+const c1 = say(ian, 'So excited for this').id, a1 = say(jo, 'Same here', { to: c1 }).id, a2 = say(mia, 'Can\'t wait', { to: a1 }).id;
+ok('everyone who sees the post sees the comment and its answers', [ian, jo, pat, mia, olive, lead].every(p => ['So excited for this', 'Same here', 'Can\'t wait'].every(n => thread(p).comments.some(c => c.note === n))));
+ok('replies sent as private stay private', thread(pat).comments.length === 3 && !thread(jo).comments.some(c => c.note === 'Us at the beach') && thread(jo).comments.filter(c => c.only).map(c => c.note).join() === 'From Jo');
+ok('the sender, the poster and managers still see those, marked', [mia, olive, lead].every(p => thread(p).comments.length === 6 && thread(p).comments.filter(c => c.only).length === 3) && thread(ian).comments.length === 5);
+ok('the count on the post matches what each person sees', [ian, jo, pat, mia, lead].every(p => see(p, pid).comments === thread(p).comments.length));
+{ const c = thread(pat).comments, x = c.find(q => q.id === a2);
+  ok('answers sit one level down, and an answer to an answer says who it is to', c.find(q => q.id === a1).parent === c1 && c.find(q => q.id === a1).to === undefined && x.parent === c1 && x.to === 'Jo'); }
+ok('oldest first', names(thread(pat)).map(n => n.split(' ')[0]).join() === 'Ian,Jo,Mia', names(thread(pat)).join());
+ok('a second comment is fine, the same one arriving twice is kept once', say(ian, 'Another thought').ok && say(ian, 'Another thought').ok && thread(pat).comments.length === 4 && say(ian, 'Yes', { to: a1 }).id !== say(ian, 'Yes', { to: a2 }).id);
+ok('a private reply can\'t be answered', say(mia, 'Hi', { to: w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId }).code === 'gone');
+ok('nor a comment on another bulletin', (() => { const o = post(mia, { askReplies: true }).postId; return w.call(ian, { action: 'replySend', postId: o, open: true, note: 'x', to: c1 }).code === 'gone'; })());
+ok('no comments where the poster turned them off', w.call(ian, { action: 'replySend', postId: plain, open: true, note: 'x' }).code === 'gone');
+{ const f = send(ian, JPG, 'image/jpeg'); say(ian, 'A picture', { fileIds: [f.fileId] });
+  ok('a photo on a comment opens for everyone, one on a private reply does not', JPG.equals(pull(pat, f.fileId)) && pull(pat, photo.fileId) === null); }
+ok('no person ids, private notes or Drive addresses in what is sent', !/p_[a-z]|file\d|thumb\d|upload_id|Us at the beach|camera shy/.test(JSON.stringify(thread(pat)).replace(/data:image[^"]+/g, '')));
+ok('portraits only for people who may see the Directory', thread(pat).people.every(x => x.photo === ''));
+// The audience of the bulletin is the audience of its comments
+w.call(jo, { action: 'replySend', postId: only, open: true, note: 'Only Jo and Olive' });
+ok('comments never reach past the bulletin\'s audience', [ian, pat, mia, lead].every(p => thread(p, only).code === 'gone' && see(p, only) === undefined) && thread(olive, only).comments.length === 1 && w.call(ian, { action: 'replySend', postId: only, open: true, note: 'x' }).code === 'gone');
+// An older copy of the app
+ok('an older app still sends privately and lists as before', list(pat).replies.length === 0 && list(mia).replies.length >= 3 && list(jo).replies.every(r => r.mine));
+
 // Reactions
-{ const jid = w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId, give = (who, kind, id) => w.call(who, { action: 'replyReact', replyId: id || jid, kind }), on = who => list(who).replies.find(r => r.note === 'From Jo').reactions;
-  const mail = w.tables.EmailLog.length;
-  ok('the poster and managers can react', give(mia, 'love').ok && give(olive, 'love').ok && give(lead, 'party').ok);
-  ok('each sees their own marked, and the others by first name', JSON.stringify(on(mia)) === JSON.stringify([{ kind: 'love', mine: true, names: ['Olive'] }, { kind: 'party', mine: false, names: ['Leah'] }]), JSON.stringify(on(mia)));
-  ok('the sender sees who reacted, and a hint on the bulletin', on(jo)[0].names.join() === 'Mia,Olive' && see(jo, pid).reacts.join() === 'love,party' && see(ian, pid).reacts.join() === '' && see(mia, pid).reacts === undefined);
+{ const give = (who, kind, id) => w.call(who, { action: 'replyReact', replyId: id || c1, kind }), on = who => thread(who).comments.find(r => r.id === c1).reactions, mail = w.tables.EmailLog.length;
+  ok('anyone who sees a comment can react', give(mia, 'love').ok && give(pat, 'love').ok && give(jo, 'party').ok);
+  ok('each sees their own marked, and the others by first name', JSON.stringify(on(mia)) === JSON.stringify([{ kind: 'love', mine: true, names: ['Pat'] }, { kind: 'party', mine: false, names: ['Jo'] }]), JSON.stringify(on(mia)));
   ok('one each: another replaces it, and an empty one takes it back', give(mia, 'clap').reactions.map(x => x.kind).join() === 'love,party,clap' && give(mia, '').reactions.every(x => !x.mine));
-  ok('nobody else can react, the sender included', [jo, ian, pat].every(p => give(p, 'like').code === 'gone') && give(mia, 'like', 'nope').code === 'gone');
+  ok('not on your own', give(ian, 'like').code === 'gone' && give(mia, 'like', 'nope').code === 'gone');
+  const priv = w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId, far = w.tables.Replies.find(r => r.Note === 'Only Jo and Olive').ReplyId;
+  ok('nor on one you can\'t see', give(pat, 'like', priv).code === 'gone' && give(ian, 'like', far).code === 'gone' && give(mia, 'like', priv).ok);
   ok('only the reactions on offer', ['<b>', 'constructor', 'Love'].every(k => give(mia, k).code === 'invalid'));
-  ok('no person ids reach the phone', !/p_/.test(JSON.stringify(on(jo))));
-  ok('a manager can\'t react on a post they can\'t see', (() => { w.call(jo, { action: 'replySend', postId: only, note: 'Just me' }); const id = w.tables.Replies.find(r => r.Note === 'Just me').ReplyId; return give(lead, 'like', id).code === 'gone' && give(olive, 'like', id).ok; })());
-  ok('a reaction alerts nobody', give(mia, 'like').ok && w.tables.EmailLog.length === mail); }
+  ok('a reaction alerts nobody', w.tables.EmailLog.length === mail); }
+
+// Removing a comment that has answers
+ok('people can\'t remove each other\'s comments', w.call(pat, { action: 'replyRemove', replyId: c1 }).code === 'gone' && !thread(pat).comments.find(c => c.id === c1).can && thread(mia).comments.find(c => c.id === c1).can);
+{ const n = see(pat, pid).comments; w.call(ian, { action: 'replyRemove', replyId: c1 }); const t = thread(pat), g = t.comments.find(c => c.id === c1);
+  ok('its answers stay under an empty place that says nothing', g.gone === true && !g.note && g.by === undefined && !g.reactions.length && t.comments.some(c => c.id === a1) && see(pat, pid).comments === n - 1);
+  ok('and it can\'t be answered any more', say(jo, 'Hello?', { to: c1 }).code === 'gone'); }
+// Back to only the private replies, for the checks below
+w.tables.Replies.filter(r => r.Open === true && r.PostId === pid && !r.Voided).forEach(r => w.call(mia, { action: 'replyRemove', replyId: r.ReplyId }));
+drive.trashed.length = 0; drive.deleted.length = 0;
 
 // Removing
 const beach = w.tables.Replies.find(r => r.Note === 'Us at the beach').ReplyId, joId = w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId;
