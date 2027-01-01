@@ -119,7 +119,7 @@ const basePost = { id: 'a', title: 'Mother\'s Day photos', body: 'We\'re making 
     await open(s); await s.page.waitForSelector('.cm'); await s.page.waitForTimeout(400); await s.page.evaluate(() => document.querySelector('.cms').scrollIntoView()); await s.shot('4-thread' + size); check('comments fit the screen' + (size && ', largest text'), await s.noSideways());
     if (size) { await s.ctx.close(); break; }
     check('answers sit under their comment', (await s.page.$$('.cm-kids .cm')).length === 2 && (await s.page.$$('.cm-thread')).length === 3 && /To Mia/.test(await text(s, '[data-cm="c3"]')));
-    check('an old private reply is marked and can\'t be answered', /Private reply/.test(await text(s, '[data-cm="c5"]')) && !(await s.page.$('[data-cm-answer="c5"]')) && (await s.page.$$('.cm-only')).length === 1);
+    check('an old private reply is marked and can\'t be answered', /Managers only/.test(await text(s, '[data-cm="c5"]')) && !/Private reply/.test(await text(s, '#app')) && !(await s.page.$('[data-cm-answer="c5"]')) && (await s.page.$$('.cm-only')).length === 1);
     check('a comment is shown as plain text', /<b>last<\/b>/.test(await text(s, '[data-cm="c4"]'))); check('portraits when there are any, initials otherwise', !!(await s.page.$('[data-cm="c4"] .portrait img')) && !(await s.page.$('[data-cm="c1"] .portrait img')));
     check('buttons are big enough to tap', await s.page.$$eval('.cm-act, .cm-heart, .cm-more, .rc-count, .cm-pic, .post-acts button, .post-top button', b => b.length > 8 && b.every(x => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 44)));
 

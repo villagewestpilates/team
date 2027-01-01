@@ -293,9 +293,10 @@
     var c = cat(p.categoryId);
     // One quiet line under the title: what kind of post it is and when it went out. Weight does the rest: bold is unread.
     // The author's first name leads it (owner, 2026-12-21), so a post from a teammate reads as theirs at a glance.
-    var by = String(p.author || '').trim().split(/\s+/)[0];
-    var sub = '<span class="row-kind">' + (by ? '<span class="row-by">' + esc(by) + '</span><span class="sep">·</span>' : '') + esc(c.name) + '<span class="sep">·</span>' + fullDate(p.createdAt) +
-      (p.comments ? '<span class="sep">·</span><span class="row-cm">' + icon('message-circle') + p.comments + '<span class="rp-hid">' + (p.comments === 1 ? ' comment' : ' comments') + '</span></span>' : '') + '</span>';
+    var by = String(p.author || '').trim().split(/\s+/)[0], hearts = (p.hearts || []).length + (p.hearted ? 1 : 0);
+    var sub = '<span class="row-kind">' + (by ? '<span class="row-by">' + esc(by) + '</span><span class="sep">·</span>' : '') + esc(c.name) + '<span class="sep">·</span><span class="row-day">' + fullDate(p.createdAt) + '</span>' +
+      (hearts || p.comments ? '<span class="row-eng">' + (hearts ? '<span class="row-cm row-ht' + (p.hearted ? ' on' : '') + '">' + icon('heart') + hearts + '<span class="rp-hid">' + (hearts === 1 ? ' heart' : ' hearts') + '</span></span>' : '') +
+        (p.comments ? '<span class="row-cm">' + icon('message-circle') + p.comments + '<span class="rp-hid">' + (p.comments === 1 ? ' comment' : ' comments') + '</span></span>' : '') + '</span>' : '') + '</span>';
     var status = isUnread(p) ? statusPill(p) : '';
     return '<button class="post-row' + (isUnread(p) ? ' is-unread' : '') + '" data-open="' + esc(p.id) + '">' +
       '<span class="post-row-text">' + (p.pinned ? '<span class="row-pinline"><span class="mini mini-pin">' + icon('pin') + 'Pinned</span></span>' : '') +
@@ -529,7 +530,7 @@
   /* ---------- The bell ---------- */
 
   // Tags, answers and comments meant for this person, worked out by the server. New bulletins are not here: they are on Home and in Bulletins.
-  var bell = { items: [], people: [] }, bellWas = {}, bellShow = {};
+  var bell = { items: [], people: [] }, bellWas = {};
   var BELL_WORDS = { tag: 'tagged you', answer: 'replied to you', reply: 'commented on your post' };
   function bellTake(b) {
     if (!b || !Array.isArray(b.items)) return;
@@ -549,29 +550,25 @@
   }
   function bellList() {
     if (!bell.items.length) return '<p class="bell-none">Nothing yet. Tags, replies and comments on your posts show up here.</p>';
-    return '<div class="bell-list">' + bell.items.map(function (x) {
-      var who = bell.people[x.by] || { name: 'Someone' }, on = !!bellShow[x.id];
-      return '<button class="bell-row' + (on ? ' new' : '') + '" data-bellgo="' + esc(x.id) + '">' + portrait(who, 'sm') + '<span class="bell-t"><span><b>' + esc(who.name) + '</b> ' + BELL_WORDS[x.kind] + '</span><small>' + esc(x.title) + ' \u00b7 ' + esc(cmWhen(x.at)) + '</small></span>' + (on ? '<i><span class="sr-only">New</span></i>' : '') + '</button>';
+    return (bellNew().length > 1 ? '<button class="bell-all" data-bellall="1">Mark all as read</button>' : '') + '<div class="bell-list">' + bell.items.map(function (x) {
+      var who = bell.people[x.by] || { name: 'Someone' }, on = !!x.fresh, said = x.text ? '\u201c' + x.text + '\u201d' : x.pic ? 'Photo or video' : '';
+      return '<button class="bell-row' + (on ? ' new' : '') + '" data-bellgo="' + esc(x.id) + '">' + portrait(who, 'sm') + '<span class="bell-t"><span><b>' + esc(who.name) + '</b> ' + BELL_WORDS[x.kind] + '</span>' + (said ? '<span class="bell-say">' + esc(said) + '</span>' : '') + '<small>' + esc(x.title) + ' \u00b7 ' + esc(cmWhen(x.at)) + '</small></span>' + (on ? '<i><span class="sr-only">New</span></i>' : '') + '</button>';
     }).join('') + '</div>';
   }
   function bellSaw(list) { list.forEach(function (x) { bellWas[x.id] = true; delete x.fresh; }); iconCount(); saveLocalSnapshot(); }
-  /** Looking at the list clears the number. What was new keeps its dot until they leave. */
+  function bellDraw() {
+    var el = document.getElementById('bell-list'); if (!el || state.view !== 'bell') return;
+    var m = el.contains(document.activeElement) ? focusMark() : null; el.innerHTML = bellList(); if (m) focusBack(m);
+  }
+  /** Opening the list marks nothing. A line is read once it is tapped, or its comments are looked at, so the dots show what is left. */
   function openBell(push) {
-    var fresh = bellNew(), last = bell.items[0];
-    bellShow = {}; fresh.forEach(function (x) { bellShow[x.id] = true; });
-    state.view = 'bell'; state.tab = 'home'; state.flow = null; bellSaw(fresh);
+    state.view = 'bell'; state.tab = 'home'; state.flow = null;
     if (push !== false) { pushRoute('#/bell'); render('fade'); window.scrollTo(0, 0); }
-    var ask = last ? { seen: last.at } : {};
-    api('bell', ask, 45000).then(function (res) {
-      if (!res || !res.ok) return;
-      // One that came in just now is shown as new, and counts as seen now that it is on screen.
-      res.bell.items.forEach(function (x) { if (x.fresh) bellShow[x.id] = true; });
-      bellTake(res.bell); var more = bellNew();
-      if (state.view !== 'bell') return;
-      bellSaw(more); var el = document.getElementById('bell-list');
-      if (el) { var m = el.contains(document.activeElement) ? focusMark() : null; el.innerHTML = bellList(); if (m) focusBack(m); }
-      if (more.length) api('bell', { seen: bell.items[0].at, lean: true }).catch(function () {});
-    }).catch(function () {});
+    api('bell', {}, 45000).then(function (res) { if (res && res.ok) { bellTake(res.bell); iconCount(); bellDraw(); } }).catch(function () {});
+  }
+  function bellAll() {
+    var fresh = bellNew(); if (!fresh.length) return;
+    bellSaw(fresh); bellDraw(); api('bell', { seen: fresh[0].at, lean: true }).catch(function () {});
   }
   /** Reading a bulletin's comments settles its lines under the bell too. */
   function bellRead(postId) {
@@ -581,7 +578,7 @@
   }
   function bellGo(rid) {
     var x = bell.items.filter(function (y) { return y.id === rid; })[0]; if (!x) return;
-    cmGoal = x.id; openPost(x.post);
+    bellRead(x.post); cmGoal = x.id; openPost(x.post);
   }
 
   function renderBulletins() {
@@ -1588,7 +1585,7 @@
       }).join('') + '</div>' : '') +
       (x.pend === 'failed' ? '<p class="rp-error cm-fail" role="alert"><b>Not posted.</b> ' + esc(x.say) + '</p><div class="cm-acts"><button class="cm-act" data-ob-again="' + esc(x.pkey) + '">Try again</button><button class="cm-act quiet" data-ob-drop="' + esc(x.pkey) + '">Delete</button></div>' :
       x.pend ? '<div class="cm-acts cm-wait"><span class="cm-ago">' + esc(x.line || 'Posting\u2026') + '</span></div>' :
-      '<div class="cm-acts"><span class="cm-ago">' + esc(cmWhen(x.at)) + '</span>' + (x.only ? '<span class="cm-ago cm-only">Private reply</span>' : '') +
+      '<div class="cm-acts"><span class="cm-ago">' + esc(cmWhen(x.at)) + '</span>' + (x.only ? '<span class="cm-ago cm-only">' + (x.mine ? 'Only you and managers' : 'Managers only') + '</span>' : '') +
         (p.ask && !x.only ? '<button class="cm-act" data-cm-answer="' + esc(x.id) + '" aria-label="Reply to ' + esc(x.mine ? 'your comment' : who.name) + '">Reply</button>' : '') +
         rcCount(x, open) +
         (x.can ? '<button class="cm-more" data-rp-remove="' + esc(x.id) + '" aria-label="Remove ' + (x.mine ? 'your comment' : 'the comment from ' + esc(who.name)) + '">' + icon('ellipsis') + '</button>' : '') + '</div>' +
@@ -1611,7 +1608,7 @@
     return '<div class="cm-form' + (cmFull(d) ? ' has' : '') + '" id="cm-form">' +
       '<div id="cm-to">' + cmToHtml(d) + '</div>' +
       '<div class="cm-bar"><span id="cm-me">' + cmMe() + '</span><div class="cm-pill"><div id="cm-who"></div>' +
-      '<label class="rp-hid" for="cm-note">Your comment</label><textarea class="cm-text" id="cm-note" rows="1" maxlength="1000" autocomplete="off" aria-autocomplete="list" aria-controls="cm-who" placeholder="' + cmHint(d) + '">' + esc(d.note) + '</textarea>' +
+      '<label class="rp-hid" for="cm-note">Write a reply</label><textarea class="cm-text" id="cm-note" rows="1" maxlength="1000" autocomplete="off" aria-autocomplete="list" aria-controls="cm-who" placeholder="Write a reply\u2026">' + esc(d.note) + '</textarea>' +
       '<button class="cm-pic" id="cm-pic" data-rp-add="1" aria-label="Add photos or videos"' + (d.files.length >= RP_MAX ? ' disabled' : '') + '>' + icon('camera') + '</button>' +
       '<button class="cm-go" id="cm-post" data-rp-send="1" aria-label="Post comment"' + (cmFull(d) ? '' : ' hidden') + '><span>' + icon('arrow-up') + '</span></button></div></div>' +
       '<div id="cm-files">' + cmFilesHtml(d) + '</div><input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
@@ -1619,7 +1616,6 @@
       '<p class="rp-quiet">Visible to everyone who sees this bulletin.' + (rpShares(p) ? '<br>Photos may be shared on Instagram.' : '') + '</p></div>';
   }
   function cmFull(d) { return !!(d.note.trim() || d.files.length); }
-  function cmHint(d) { return d.to ? 'Reply to ' + esc(d.to.name) : 'Add a comment'; }
   /** The send button and the line about who sees it wait until there is something to post. */
   function cmReady(d) { var b = document.getElementById('cm-post'); if (b) { b.hidden = !cmFull(d); document.getElementById('cm-form').classList.toggle('has', cmFull(d)); } }
 
@@ -1665,7 +1661,7 @@
     $('cm-to').innerHTML = cmToHtml(d); $('cm-files').innerHTML = cmFilesHtml(d);
     $('rp-error').textContent = d.error; $('rp-line').textContent = d.line;
     if ($('cm-note').value !== d.note) $('cm-note').value = d.note;
-    $('cm-note').placeholder = d.to ? 'Reply to ' + d.to.name : 'Add a comment'; cmReady(d); cmGrow($('cm-note')); tgShut();
+    cmReady(d); cmGrow($('cm-note')); tgShut();
     $('cm-pic').disabled = d.files.length >= RP_MAX;
     $('cm-post').disabled = !!d.line;
   }
@@ -3352,10 +3348,11 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-bell],[data-bellgo],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],[data-dir],[data-dirsetup],[data-dirretry],[data-diragree],[data-dirlater],[data-dirwrong],#markread');
+    var t = e.target.closest('[data-tab],[data-bell],[data-bellgo],[data-bellall],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],[data-dir],[data-dirsetup],[data-dirretry],[data-diragree],[data-dirlater],[data-dirwrong],#markread');
     if (!t) return replyClick(e) || composeClick(e);
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-bell')) return openBell();
+    if (t.hasAttribute('data-bellall')) return bellAll();
     if (t.hasAttribute('data-bellgo')) return bellGo(t.getAttribute('data-bellgo'));
     if (t.hasAttribute('data-seeall')) { state.resCat = ''; state.resSearch = ''; }
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
