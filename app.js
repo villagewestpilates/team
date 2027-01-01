@@ -372,7 +372,7 @@
     return order.map(function (who) {
       var bl = people[who].sort(function (x, y) { return x.a - y.a; }), out = [];
       bl.forEach(function (x) { var cur = out[out.length - 1]; if (cur && x.a - cur.b <= 10) cur.b = Math.max(cur.b, x.b); else out.push({ a: x.a, b: x.b }); });
-      return { who: who, first: out[0].a, times: out.map(function (x) { return stFmt(x.a) + ' to ' + stFmt(x.b); }) };
+      return { who: who, first: out[0].a, last: out[out.length - 1].b, times: out.map(function (x) { return stFmt(x.a) + ' to ' + stFmt(x.b); }) };
     }).sort(function (x, y) { return x.first - y.first; });
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -418,7 +418,9 @@
     // Your own shift goes first in your list (owner, 2026-12-21). Matched by first name like isMine(), until the feed carries staff ids on shifts.
     var mineShift = shifts.filter(function (x) { return stMin(x.end) > now && me.firstName && String(x.who).trim().toLowerCase() === String(me.firstName).trim().toLowerCase(); });
     rows = mineShift.map(function (x) { return bandRow(stFmt(stMin(x.start)), 'Your shift, until ' + stFmt(stMin(x.end)), ''); }).join('') + rows;
-    if (admin) { var inToday = stInToday(shifts, all); if (inToday.length) rows += '<div class="in-today"><p class="in-h">In today</p>' + inToday.map(function (x) {
+    if (admin) { var inToday = stInToday(shifts, all); if (inToday.length) rows += '<div class="in-today"><p class="in-h">' +
+      // "Earlier today" only once everyone's last shift or class has ended, so it never says someone has left who hasn't (owner, 2027-01-01).
+      (inToday.every(function (x) { return x.last <= now; }) ? 'Earlier today' : 'In today') + '</p>' + inToday.map(function (x) {
       return '<div class="in-p"><span>' + esc(x.who) + '</span><span>' + x.times.map(function (t) { return '<span class="in-t">' + esc(t) + '</span>'; }).join(' ') + '</span></div>'; }).join('') + '</div>'; }
     return '<section class="band"><p class="band-label">' + label + '</p><div class="band-big">' + big + '</div>' + (sub ? '<p class="band-sub">' + esc(sub) + '</p>' : '') +
       (rows ? '<div class="band-rows">' + rows + '</div>' : '') + foot +
@@ -434,9 +436,21 @@
     if (!list.length) return '';
     return '<section class="vw-sec quick"><div class="vw-h"><h2>Quick shortcuts</h2><button class="quick-all" data-tab="resources" data-seeall aria-label="See all resources">See all' + icon('chevron-right') + '</button></div><div class="quick-grid">' +
       list.map(function (r) {
-        return '<a class="quick-tile" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon(resIcon(r)) + '<span>' + esc(r.title) + '</span></a>';
+        return '<a class="quick-tile" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener noreferrer">' + icon(resIcon(r)) + '<span>' + esc(r.title) + '</span></a>';
       }).join('') + '</div></section>';
   }
+
+  /** Keeps the navy card true to the clock while Home stays open. Redraws only the card, and only when its words change. */
+  setInterval(function () {
+    if (document.hidden || !state.me || state.view !== 'tab' || state.tab !== 'home' || !state.today) return;
+    var old = document.querySelector('.home-b .band'), box = document.createElement('div');
+    if (!old) return;
+    box.innerHTML = homeBand();
+    if (!box.firstChild || box.innerHTML === old.outerHTML) return;
+    var had = old.contains(document.activeElement);
+    old.parentNode.replaceChild(box.firstChild, old);
+    if (had) { var b = document.querySelector('.home-b .band-link'); if (b) b.focus(); }
+  }, 60000);
 
   function renderHome() {
     var unread = unreadQueue();
@@ -1055,8 +1069,10 @@
       if (++stTicks % 5 === 0) loadToday(true); else tRedraw();
     }, 60000);
   }
+  /** "Studio Today" only while today is the day showing; any other day is "Studio Schedule" (owner, 2027-01-01). */
+  function stHeading() { return !stSel || stSel === dayKey(new Date()) ? 'Studio Today' : 'Studio Schedule'; }
   function renderToday() {
-    var html = '<div class="screen st"><h1 class="page-title">Studio Today</h1>';
+    var html = '<div class="screen st"><h1 class="page-title" id="st-h1">' + stHeading() + '</h1>';
     if (!state.today) {
       return html + (state.tError
         ? '<section class="calm"><div class="bubble sm">' + icon('circle-alert') + '</div><div><div class="calm-title">' + esc(state.tError) + '</div><button class="btn btn-outline sm" data-today="1">Try again</button></div></section>'
@@ -1130,6 +1146,8 @@
     if (!days.length) { root.appendChild(stEl('p', 'st-none', 'No schedule yet. Try again in a few minutes.')); return; }
     var day = days[i];
     stSel = day.date;
+    var h1 = document.getElementById('st-h1'), name = stHeading();
+    if (h1 && h1.textContent !== name) h1.textContent = name;
     if (week.updated) {
       var u = String(week.updated).replace(/(\d)([ap])$/, '$1$2m'), td = days.filter(function (d) { return d.date === today; })[0];
       root.appendChild(stEl('p', 'st-upd', 'Updated ' + (td && u.indexOf(td.label + ' ') === 0 ? u.slice(td.label.length + 1) : u)));
@@ -3046,7 +3064,7 @@
         // The server marks an entry that now opens a screen inside the app.
         if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
         if (opens) return '<div class="res-item"><button class="res-row" ' + opens[0] + '="1">' + inner + '</button>' + edit + '</div>';
-        return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + inner + '</a>' + edit + '</div>';
+        return '<div class="res-item"><a class="res-row" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>' + edit + '</div>';
       }).join('') + '</div>';
     });
     return html;
