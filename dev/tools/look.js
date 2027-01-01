@@ -30,7 +30,7 @@ const posts = () => [
   check('page is warm ivory and posts sit open on it, no boxes', bg[0] === 'rgb(250, 247, 241)' && bg[1] === 'rgba(0, 0, 0, 0)' && bg[2] === 'rgba(0, 0, 0, 0)', bg.join(' / '));
   await shot('01-home');
   await page.click('[data-open="a"]'); await page.waitForSelector('.post-title'); await page.waitForTimeout(300); await shot('02-post');
-  await page.click('.bar-back'); await page.waitForSelector('.post-card');
+  await page.click('.post-top [data-back]'); await page.waitForSelector('.post-card');
   for (const tab of ['bulletins', 'resources', 'contact']) { await page.click('[data-tab="' + tab + '"]'); await page.waitForTimeout(350); await shot('03-' + tab); }
   await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); await page.waitForTimeout(400); await shot('03-settings');
   check('Settings shows Text size as one row, Standard', (await page.textContent('[data-setsheet="size"] .set-val')) === 'Standard' && !(await page.$('.screen .textsize')));
@@ -50,7 +50,7 @@ const posts = () => [
     const bar = await page.evaluate(() => { const b = document.querySelector('#markread').getBoundingClientRect(); return b.right <= window.innerWidth + 1 && b.bottom <= window.innerHeight + 1 && b.width > 120; });
     check(sz + ': Mark as read button fully on screen', bar && (await fits()));
     await shot('05-post-' + sz);
-    await page.click('.bar-back'); await page.waitForSelector('.post-card');
+    await page.click('.post-top [data-back]'); await page.waitForSelector('.post-card');
     await page.click('[data-tab="bulletins"]'); await page.waitForSelector('#search'); check(sz + ': Bulletins fits', await fits());
     await page.click('[data-tab="contact"]'); await page.waitForSelector('.studio-bar'); check(sz + ': Contact fits', await fits());
     await page.click('[data-tab="home"]').then(() => page.click('[data-tab="team"]')); await page.waitForSelector('[data-setsheet="size"]'); check(sz + ': Settings fits', await fits());

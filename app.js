@@ -216,6 +216,7 @@
       if (pending[p.id] && !p.readAt) { p.readAt = pending[p.id]; p._pending = true; }
       return p;
     });
+    heartKeep(); bellTake(res.bell);
     state.loadedAt = Date.now();
     obLoad();
   }
@@ -245,7 +246,7 @@
     var initial = String(me.firstName || me.name || '?').trim().charAt(0).toUpperCase() || '?';
     return '<header class="top vw-top"><h1 class="sr-only">Home</h1>' +
       '<div class="vw-bar"><img class="wordmark-img" src="brand/wordmark.png" alt="Village West" width="156" height="13">' +
-      '<button class="vw-me" data-tab="team" aria-label="Settings">' + esc(initial) + '</button></div>' +
+      '<span class="vw-right">' + bellBtn() + '<button class="vw-me" data-tab="team" aria-label="Settings">' + esc(initial) + '</button></span></div>' +
       '<p class="stamp-day vw-date">' + stampDay() + '</p>' +
       '<p class="hello vw-hello"><span class="hello-small">' + t.word + ',</span> <em class="hello-name">' + esc(me.firstName) + '</em></p>' +
     '</header>';
@@ -511,6 +512,64 @@
     }).join('') + '</div>';
   }
 
+  /* ---------- The bell ---------- */
+
+  // Tags, answers and comments meant for this person, worked out by the server. New bulletins are not here: they are on Home and in Bulletins.
+  var bell = { items: [], people: [] }, bellWas = {}, bellShow = {};
+  var BELL_WORDS = { tag: 'tagged you', answer: 'replied to you', reply: 'commented on your post' };
+  function bellTake(b) {
+    if (!b || !Array.isArray(b.items)) return;
+    var faces = {}; bell.people.forEach(function (w) { if (w.photo) faces[w.name] = w.photo; });
+    b.people.forEach(function (w) { if (!w.photo && faces[w.name]) w.photo = faces[w.name]; });
+    // Anything already looked at on this phone stays looked at, even if this answer left the server before it knew.
+    b.items.forEach(function (x) { if (bellWas[x.id]) delete x.fresh; });
+    bell = { items: b.items, people: b.people };
+  }
+  function bellNew() { return bell.items.filter(function (x) { return x.fresh; }); }
+  function bellBtn() {
+    var n = bellNew().length;
+    return '<button class="vw-bell" data-bell="1" aria-label="Notifications' + (n ? ', ' + n + ' new' : '') + '">' + icon('bell') + (n ? '<span class="count" aria-hidden="true">' + (n > 9 ? '9+' : n) + '</span>' : '') + '</button>';
+  }
+  function renderBell() {
+    return '<div class="screen"><div class="post-top">' + backTop() + '<span class="top-gap"></span><span class="back-spacer"></span></div><h1 class="page-title">For you</h1><div id="bell-list">' + bellList() + '</div></div>';
+  }
+  function bellList() {
+    if (!bell.items.length) return '<p class="bell-none">Nothing yet. Tags, replies and comments on your posts show up here.</p>';
+    return '<div class="bell-list">' + bell.items.map(function (x) {
+      var who = bell.people[x.by] || { name: 'Someone' }, on = !!bellShow[x.id];
+      return '<button class="bell-row' + (on ? ' new' : '') + '" data-bellgo="' + esc(x.id) + '">' + portrait(who, 'sm') + '<span class="bell-t"><span><b>' + esc(who.name) + '</b> ' + BELL_WORDS[x.kind] + '</span><small>' + esc(x.title) + ' \u00b7 ' + esc(cmWhen(x.at)) + '</small></span>' + (on ? '<i><span class="sr-only">New</span></i>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+  function bellSaw(list) { list.forEach(function (x) { bellWas[x.id] = true; delete x.fresh; }); iconCount(); saveLocalSnapshot(); }
+  /** Looking at the list clears the number. What was new keeps its dot until they leave. */
+  function openBell(push) {
+    var fresh = bellNew(), last = bell.items[0];
+    bellShow = {}; fresh.forEach(function (x) { bellShow[x.id] = true; });
+    state.view = 'bell'; state.tab = 'home'; state.flow = null; bellSaw(fresh);
+    if (push !== false) { pushRoute('#/bell'); render('fade'); window.scrollTo(0, 0); }
+    var ask = last ? { seen: last.at } : {};
+    api('bell', ask, 45000).then(function (res) {
+      if (!res || !res.ok) return;
+      // One that came in just now is shown as new, and counts as seen now that it is on screen.
+      res.bell.items.forEach(function (x) { if (x.fresh) bellShow[x.id] = true; });
+      bellTake(res.bell); var more = bellNew();
+      if (state.view !== 'bell') return;
+      bellSaw(more); var el = document.getElementById('bell-list');
+      if (el) { var m = el.contains(document.activeElement) ? focusMark() : null; el.innerHTML = bellList(); if (m) focusBack(m); }
+      if (more.length) api('bell', { seen: bell.items[0].at, lean: true }).catch(function () {});
+    }).catch(function () {});
+  }
+  /** Reading a bulletin's comments settles its lines under the bell too. */
+  function bellRead(postId) {
+    var mine = bellNew().filter(function (x) { return x.post === postId; }); if (!mine.length) return;
+    bellSaw(mine);
+    api('bell', { seen: mine[0].at, postId: postId, lean: true }).catch(function () {});
+  }
+  function bellGo(rid) {
+    var x = bell.items.filter(function (y) { return y.id === rid; })[0]; if (!x) return;
+    cmGoal = x.id; openPost(x.post);
+  }
+
   function renderBulletins() {
     return '<div class="screen">' +
       '<h1 class="page-title">Bulletins</h1>' +
@@ -524,6 +583,41 @@
   }
 
   /* ---------- Open post ---------- */
+
+  function backTop() { return '<button class="back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button>'; }
+  /** Once a bulletin is read, its comment box sits on the tabs. Before that, Mark as read is there and the box ends the comments. */
+  function cmPinned(p) { return cmHas(p) && !!p.ask && !isUnread(p); }
+
+  /* Hearts on a bulletin. Shown at once, then saved. Quick changes of mind go one after another, so the last tap stays. */
+  var heartWait = {};
+  function heartRow(p) {
+    var n = (p.hearts || []).length + (p.hearted ? 1 : 0), c = cmCount(p);
+    return '<div class="post-acts" id="post-acts"><button class="pa-heart' + (p.hearted ? ' on' : '') + '" data-heart="1" aria-pressed="' + !!p.hearted + '" aria-label="Heart this bulletin">' + icon('heart') + '</button>' +
+      (n ? '<button class="pa-n" data-hearts="1" aria-label="' + n + (n === 1 ? ' heart' : ' hearts') + '. See who">' + n + '</button>' : '<span class="pa-n"></span>') +
+      (cmHas(p) ? '<button class="pa-cm" data-tocomments="1" aria-label="' + (c ? c + (c === 1 ? ' comment' : ' comments') : 'Comment') + '">' + icon('message-circle') + '<span>' + (c || '') + '</span></button>' : '') + '</div>';
+  }
+  function heartDraw(p) {
+    var el = document.getElementById('post-acts'); if (!el || !cmOn(p.id)) return;
+    var m = el.contains(document.activeElement) ? focusMark() : null;
+    el.outerHTML = heartRow(p); if (m) focusBack(m);
+  }
+  function heartTap() {
+    var p = byId(state.postId); if (!p) return;
+    var w = heartWait[p.id] || (heartWait[p.id] = { was: !!p.hearted, busy: false });
+    w.want = p.hearted = !p.hearted; heartDraw(p); if (!w.busy) heartSave(p.id);
+  }
+  function heartSave(id) {
+    var w = heartWait[id], sent = w.want; w.busy = true;
+    var back = function (say) { var p = byId(id); delete heartWait[id]; if (p) { p.hearted = w.was; heartDraw(p); } toast(say); };
+    api('postHeart', { postId: id, on: sent }, 45000).then(function (res) {
+      if (!res || !res.ok) return back((res && res.message) || 'That didn\'t save. Try again.');
+      w.was = sent;
+      if (w.want !== sent) return heartSave(id);
+      delete heartWait[id]; saveLocalSnapshot();
+    }).catch(function () { back('That didn\'t save. Check your connection and try again.'); });
+  }
+  /** A refresh that left before a tap was saved doesn't undo it on screen. */
+  function heartKeep() { Object.keys(heartWait).forEach(function (id) { var p = byId(id); if (p) p.hearted = heartWait[id].want; }); }
 
   function renderPost(p) {
     var unread = isUnread(p);
@@ -548,23 +642,16 @@
     var bodyHtml = lead ? '<p class="post-lead">' + inline(lead[1]) + '</p>' + (twoParts ? '<div class="orn" aria-hidden="true"><i></i></div>' : '') + renderBody(lead[2]) : renderBody(p.body);
     var hold = unread && state.holdFor === p.id;
     state.holdFor = '';
-    // A Back button sits in the bottom bar, in easy reach of a thumb. The top arrow still works too.
-    var backBtn = '<button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button>';
-    var foot;
-    if (unread) {
-      var more = f && f.done + 1 < f.total;
-      foot = '<div class="readbar"><div class="readbar-in"><div class="readbar-row">' + backBtn +
+    // The tabs stay. One bar sits on them: Mark as read until it's read, then the comment box.
+    var more = unread && f && f.done + 1 < f.total;
+    var foot = unread ? '<div class="readbar pin"><div class="readbar-in"><div class="readbar-row">' +
         '<button class="btn btn-primary' + (hold ? ' holding' : '') + '" id="markread"' + (hold ? ' disabled data-hold="1"' : '') + '>' + icon('check') + esc(p.buttonText || 'Mark as read') + '</button></div>' +
         '<p class="readbar-note" id="readnote">' + (lsGet('vwp.readnote') ? '' : 'This tells the studio you\'ve read it.' + (more ? ' Then you\'ll go to the next one.' : '') + ' Still reading? It\'ll stay on your list.') + '</p>' +
-      '</div></div>';
-    } else {
-      foot = '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row">' + backBtn +
-        '<button class="back-text" data-back="1">Back</button></div></div></div>';
-    }
+      '</div></div>' : cmPinned(p) ? '<div class="pin cm-pin"><div class="pin-in">' + cmForm(p) + '</div></div>' : '';
 
     return '<div class="screen post-screen' + (foot ? ' has-bar' : '') + '">' +
-      (progress || p.canEdit ? '<div class="post-top"><span class="back-spacer"></span>' + progress +
-        (p.canEdit ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' : '<div class="post-top-gap"></div>') +
+      '<div class="post-top">' + backTop() + (progress || '<span class="top-gap"></span>') +
+        (p.canEdit ? '<button class="back" data-edit="' + esc(p.id) + '" aria-label="Edit this post">' + icon('pencil') + '</button>' : '<span class="back-spacer"></span>') + '</div>' +
       (p.status ? '<div class="sched-note">' + icon(p.status === 'draft' ? 'pencil' : 'clock') + (p.status === 'draft' ? 'Draft. Only you and admins can see it.' : 'Goes out ' + esc(whenFull(p.publishAt)) + '. Only you and admins can see it until then.') + '</div>' : '') +
       '<h1 class="post-title">' + esc(p.title) + '</h1>' +
       '<div class="meta byline">' + esc(p.author) + '<span class="sep">·</span>' + fmt(p.createdAt, { month: 'short', day: 'numeric' }) + (p.readAt && !unread ? '<span class="sep">·</span><span class="read-mark">' + icon('check') + 'Read</span>' : '') + '<span class="sep">·</span>' + esc(cat(p.categoryId).name) + '</div>' +
@@ -572,7 +659,7 @@
       (p.stats && p.needsRead && editing() ? '<button class="stats" data-readers="' + esc(p.id) + '">' + icon('users') + p.stats.read + ' of ' + p.stats.total + ' read' + icon('chevron-right') + '</button>' : '') +
       (p.photo ? '<button class="photo" data-photo="' + esc(p.id) + '" aria-label="See the photo full size" style="aspect-ratio:' + p.photo.w + '/' + p.photo.h + '"><span class="sk"></span></button>' : '') +
       '<div class="post-body">' + (ASKS_TEXT.test(p.title + '\n' + p.body) ? withTextStudio(bodyHtml) : bodyHtml) + '</div>' +
-      (links ? '<div class="links">' + links + '</div>' : '') + commentsPart(p) +
+      (links ? '<div class="links">' + links + '</div>' : '') + (p.status ? '' : heartRow(p)) + commentsPart(p) +
     '</div>' + foot;
   }
 
@@ -1186,6 +1273,8 @@
       html = renderCompose();
     } else if (state.view === 'readers') {
       html = renderReaders();
+    } else if (state.view === 'bell') {
+      html = renderBell();
     } else if (state.view === 'done') {
       html = renderDone();
     } else if (state.view === 'coteach') {
@@ -1217,12 +1306,16 @@
     if (anim) { veil.classList.remove('go'); void veil.offsetWidth; veil.classList.add('go'); }
     var held = document.querySelector('#markread[data-hold]');
     if (held) setTimeout(function () { held.disabled = false; held.classList.remove('holding'); }, 3000);
-    tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers' || state.view === 'dirsetup';
+    tabbar.hidden = state.view === 'compose' || state.view === 'dirsetup';
     if (state.view === 'post') { loadPhoto(state.postId); if (cmHas(byId(state.postId))) { cmGrow(document.getElementById('cm-note')); cmLoad(state.postId); } }
     if (!tabbar.hidden) renderTabbar();
-    iconBadge(unreadQueue().length);
+    iconCount();
   }
   /** The unread number on the app's icon, where the phone shows one. An iPhone only does once notifications are allowed. */
+  function iconCount() {
+    var q = unreadQueue();
+    iconBadge(q.length + bell.items.filter(function (x) { return x.fresh && !q.some(function (p) { return p.id === x.post; }); }).length);
+  }
   var badgeShown = -1;
   function iconBadge(n) {
     if (n === badgeShown || !navigator.setAppBadge) return;
@@ -1332,7 +1425,7 @@
 
   function saveLocalSnapshot() {
     saveCache({ ok: true, me: state.me, settings: state.settings, categories: state.categories,
-      canPost: state.canPost, people: state.people, defaultCategory: state.defaultCategory, resources: state.resources, contacts: state.contacts,
+      canPost: state.canPost, people: state.people, defaultCategory: state.defaultCategory, resources: state.resources, contacts: state.contacts, bell: bell,
       posts: state.posts.map(function (p) { var c = Object.assign({}, p); delete c._pending; return c; }) });
   }
 
@@ -1421,7 +1514,7 @@
   /** The comments under a bulletin. The list and the box are drawn apart, so new comments never disturb what someone is typing. */
   function commentsPart(p) {
     if (!cmHas(p)) return '';
-    return '<section class="cms" aria-label="Comments"><h2 class="cm-h" id="cm-h">' + cmHead(p) + '</h2><div id="cm-list">' + cmListHtml(p) + '</div>' + (p.ask ? cmForm(p) : '') + '</section>';
+    return '<section class="cms" aria-label="Comments"><h2 class="sr-only" id="cm-h">' + cmHead(p) + '</h2>' + (p.ask && p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') + '<div id="cm-list">' + cmListHtml(p) + '</div>' + (p.ask && !cmPinned(p) ? cmForm(p) : '') + '</section>';
   }
   function cmCount(p) { return state.cm && state.cm.postId === p.id && state.cm.list ? cmList().filter(function (x) { return !x.gone; }).length : p.comments || 0; }
   function cmHead(p) { var n = cmCount(p); return n ? n + (n === 1 ? ' comment' : ' comments') : 'Comments'; }
@@ -1429,7 +1522,7 @@
     if (!cmOn(id)) return;
     var p = byId(id), box = document.getElementById('cm-list'), h = document.getElementById('cm-h'); if (!p || !box) return;
     var m = box.contains(document.activeElement) ? focusMark() : null;
-    box.innerHTML = cmListHtml(p); if (h) h.textContent = cmHead(p);
+    box.innerHTML = cmListHtml(p); if (h) h.textContent = cmHead(p); heartDraw(p);
     var me = document.getElementById('cm-me'); if (me) me.innerHTML = cmMe();
     if (m) focusBack(m);
   }
@@ -1442,7 +1535,7 @@
     api('replies', { postId: id, thread: true }, 45000).then(function (res) {
       // Something was posted, removed or given while this was on its way: what is on screen is newer.
       if (c.turn !== turn) return;
-      if (res && res.ok) { c.list = res.comments || []; c.people = res.people || []; c.canTag = res.canTag || []; c.all = res.all || 0; c.at = Date.now(); var p = byId(id); if (p) p.comments = c.list.filter(function (x) { return !x.gone; }).length; }
+      if (res && res.ok) { c.list = res.comments || []; c.people = res.people || []; c.canTag = res.canTag || []; c.all = res.all || 0; c.at = Date.now(); var p = byId(id); if (p) p.comments = c.list.filter(function (x) { return !x.gone; }).length; if (cmOn(id)) bellRead(id); }
       else c.error = (res && res.message) || 'The comments didn\'t load.';
     }).catch(function () { c.error = 'The comments didn\'t load. Check your connection.'; }).then(function () { if (c.turn === turn) c.busy = false; if (state.cm === c) { cmDraw(id); cmReach(id); } });
   }
@@ -1472,21 +1565,20 @@
   }
   function cmOne(p, x) {
     if (x.gone) return '<p class="cm-gone">This comment was removed.</p>';
-    var who = cmWho(x), first = who.name.split(' ')[0], open = rcOpen === x.id;
+    var who = cmWho(x), open = rcOpen === x.id;
     return '<article class="cm" data-cm="' + esc(x.id) + '"' + (x.mine ? '' : ' data-rc-tap="' + esc(x.id) + '"') + '>' + portrait(who, 'sm') + '<div class="cm-main">' +
-      '<p class="cm-top"><b>' + (x.mine ? 'You' : esc(who.name)) + '</b><span>' + esc(x.pend ? (x.pend === 'failed' ? 'Not posted' : x.line || 'Posting\u2026') : cmWhen(x.at)) + '</span>' + (x.only ? '<span class="cm-only">Private reply</span>' : '') + '</p>' +
-      (x.note ? '<p class="cm-note">' + (x.to ? '<span class="cm-to">To ' + esc(x.to) + '</span> ' : '') + cmWords(x) + '</p>' : '') +
+      '<p class="cm-note"><b>' + (x.mine ? 'You' : esc(who.name)) + '</b> ' + (x.note && x.to ? '<span class="cm-to">To ' + esc(x.to) + '</span> ' : '') + (x.note ? cmWords(x) : '') + '</p>' +
       (x.files.length ? '<div class="rp-grid' + (x.files.length === 1 ? ' one' : '') + '">' + x.files.map(function (f, i) {
         var video = /^video/.test(f.mime);
         return '<button class="rp-tile" data-rp-view="' + esc(f.id) + '" aria-label="Open ' + (video ? 'video ' : 'photo ') + (i + 1) + ' from ' + esc(x.mine ? 'you' : who.name) + '">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="">' : '') + (video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') + '</button>';
       }).join('') + '</div>' : '') +
-      (x.pend === 'failed' ? '<p class="rp-error cm-fail" role="alert">' + esc(x.say) + '</p><div class="cm-acts"><button class="cm-act" data-ob-again="' + esc(x.pkey) + '">Try again</button><span class="cm-gap"></span><button class="cm-act quiet" data-ob-drop="' + esc(x.pkey) + '">Delete</button></div>' :
-      x.pend ? '<div class="cm-acts cm-wait"></div>' :
-      '<div class="cm-acts">' + (p.ask && !x.only ? '<button class="cm-act" data-cm-answer="' + esc(x.id) + '" aria-label="Reply to ' + esc(x.mine ? 'your comment' : who.name) + '">Reply</button>' : '') +
-        rcCount(x, open) + '<span class="cm-gap"></span>' +
-        (x.can && (x.mine || open) ? '<button class="cm-act quiet" data-rp-remove="' + esc(x.id) + '" aria-label="Remove ' + (x.mine ? 'your comment' : 'the comment from ' + esc(who.name)) + '">Remove</button>' : '') +
-        (x.mine ? '' : '<button class="cm-like' + (rcMine(x) ? ' on' : '') + '" data-rc-open="' + esc(x.id) + '" aria-expanded="' + open + '" aria-label="Like ' + esc(first) + '\'s comment">' + icon('thumbs-up') + '</button>') + '</div>' +
-      (open ? (x.mine ? '' : rcTray(x)) + rcNames(x) : '')) + '</div></article>';
+      (x.pend === 'failed' ? '<p class="rp-error cm-fail" role="alert"><b>Not posted.</b> ' + esc(x.say) + '</p><div class="cm-acts"><button class="cm-act" data-ob-again="' + esc(x.pkey) + '">Try again</button><button class="cm-act quiet" data-ob-drop="' + esc(x.pkey) + '">Delete</button></div>' :
+      x.pend ? '<div class="cm-acts cm-wait"><span class="cm-ago">' + esc(x.line || 'Posting\u2026') + '</span></div>' :
+      '<div class="cm-acts"><span class="cm-ago">' + esc(cmWhen(x.at)) + '</span>' + (x.only ? '<span class="cm-ago cm-only">Private reply</span>' : '') +
+        (p.ask && !x.only ? '<button class="cm-act" data-cm-answer="' + esc(x.id) + '" aria-label="Reply to ' + esc(x.mine ? 'your comment' : who.name) + '">Reply</button>' : '') +
+        rcCount(x, open) +
+        (x.can ? '<button class="cm-more" data-rp-remove="' + esc(x.id) + '" aria-label="Remove ' + (x.mine ? 'your comment' : 'the comment from ' + esc(who.name)) + '">' + icon('ellipsis') + '</button>' : '') + '</div>' +
+      (open ? rcNames(x) : '')) + '</div>' + (x.pend ? '' : rcHeart(x, who)) + (open && !x.mine ? rcTray(x) : '') + '</article>';
   }
   /** The words of a comment, with the tags the server found in it standing out. */
   function cmWords(x) {
@@ -1502,7 +1594,7 @@
   /** One box at the end of the comments. The words typed in it are never redrawn, only what is around them. */
   function cmForm(p) {
     var d = rpFor(p.id);
-    return '<div class="cm-form' + (cmFull(d) ? ' has' : '') + '" id="cm-form">' + (p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') +
+    return '<div class="cm-form' + (cmFull(d) ? ' has' : '') + '" id="cm-form">' +
       '<div id="cm-to">' + cmToHtml(d) + '</div>' +
       '<div class="cm-bar"><span id="cm-me">' + cmMe() + '</span><div class="cm-pill"><div id="cm-who"></div>' +
       '<label class="rp-hid" for="cm-note">Your comment</label><textarea class="cm-text" id="cm-note" rows="1" maxlength="1000" autocomplete="off" aria-autocomplete="list" aria-controls="cm-who" placeholder="' + cmHint(d) + '">' + esc(d.note) + '</textarea>' +
@@ -1573,7 +1665,8 @@
   function cmShow(rid) {
     var el = document.querySelector('[data-cm="' + rid + '"]'); if (!el) return;
     var r = el.getBoundingClientRect();
-    if (r.top < 60 || r.bottom > window.innerHeight - 130) window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 140), behavior: 'smooth' });
+    var bar = document.querySelector('.pin'), low = bar ? bar.getBoundingClientRect().top : window.innerHeight - 130;
+    if (r.top < 70 || r.bottom > low - 10) window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 140), behavior: 'smooth' });
     el.classList.add('new');
   }
 
@@ -1586,10 +1679,27 @@
   }
   function rcMine(x) { return ((x.reactions || []).filter(function (r) { return r.mine; })[0] || {}).kind || ''; }
   /** The emoji given and how many people gave one. Tapping it says who. */
+  /** The other reactions, beside Reply. Hearts are counted under the heart. */
   function rcCount(x, open) {
-    var got = x.reactions || [], n = got.reduce(function (sum, r) { return sum + r.names.length + (r.mine ? 1 : 0); }, 0);
+    var got = (x.reactions || []).filter(function (r) { return r.kind !== 'love'; }), n = rcSum(got);
     return n ? '<button class="rc-count" data-rc-open="' + esc(x.id) + '" aria-expanded="' + open + '" aria-label="' + n + (n === 1 ? ' reaction' : ' reactions') + '. See who">' + got.map(function (r) { return rcPic(r.kind); }).join('') + '<span>' + n + '</span></button>' : '';
   }
+  function rcSum(list) { return list.reduce(function (sum, r) { return sum + r.names.length + (r.mine ? 1 : 0); }, 0); }
+  function rcHeart(x, who) {
+    var n = rcSum((x.reactions || []).filter(function (r) { return r.kind === 'love'; })), on = rcMine(x) === 'love';
+    // On your own there is nothing to give, only who gave.
+    if (x.mine) return n ? '<button class="cm-heart own" data-rc-open="' + esc(x.id) + '" aria-label="' + n + (n === 1 ? ' heart' : ' hearts') + '. See who">' + icon('heart') + '<span>' + n + '</span></button>' : '';
+    return '<button class="cm-heart' + (on ? ' on' : '') + '" data-rc-heart="' + esc(x.id) + '" aria-pressed="' + on + '" aria-label="Heart ' + esc(who.name.split(' ')[0]) + '\'s comment' + (n ? ', ' + n : '') + '">' + icon('heart') + '<span>' + (n || '') + '</span></button>';
+  }
+  var hdT = null, hdAt = 0, hdXY = null;
+  document.addEventListener('pointerdown', function (e) {
+    var b = e.target.closest && e.target.closest('[data-rc-heart]'); clearTimeout(hdT); if (!b) return;
+    hdXY = [e.clientX, e.clientY];
+    hdT = setTimeout(function () { hdT = null; hdAt = Infinity; rcOpen = b.getAttribute('data-rc-heart'); cmDraw(state.postId); }, 450);
+  });
+  document.addEventListener('pointermove', function (e) { if (hdT && Math.abs(e.clientX - hdXY[0]) + Math.abs(e.clientY - hdXY[1]) > 12) { clearTimeout(hdT); hdT = null; } });
+  ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { clearTimeout(hdT); hdT = null; if (hdAt === Infinity) hdAt = performance.now(); }); });
+  document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('[data-rc-heart]')) e.preventDefault(); });
   function rcNames(x) {
     var got = (x.reactions || []).map(function (r) { return '<span class="rc-chip">' + rcPic(r.kind) + '<span>' + esc((r.mine ? ['You'] : []).concat(r.names).join(', ')) + '</span></span>'; }).join('');
     return got ? '<div class="rc-row">' + got + '</div>' : '';
@@ -1756,7 +1866,7 @@
     // Keeps the screen on while files go, where the phone allows it. A locked phone pauses the sending.
     try { if (it.files.length && !ob.lock && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (ob.busy && !ob.lock) ob.lock = l; else l.release(); }, function () {}); } catch (e) {}
     var all = it.files.reduce(function (n, f) { return n + f.blob.size; }, 0), before = 0;
-    var line = function (t) { it.line = t; var el = document.querySelector('[data-cm="tmp-' + it.key + '"] .cm-top span'); if (el) el.textContent = t; };
+    var line = function (t) { it.line = t; var el = document.querySelector('[data-cm="tmp-' + it.key + '"] .cm-ago'); if (el) el.textContent = t; };
     it.files.reduce(function (chain, f) {
       return chain.then(function () {
         return rpUpload(it.postId, f, function (part) { line('Posting ' + Math.min(99, Math.round((before + part * f.blob.size) / all * 100)) + '%'); }).then(function () { before += f.blob.size; });
@@ -1889,10 +1999,27 @@
     else return;
     e.preventDefault();
   }, true);
+  /* While someone types, the box sits on the keyboard and the tabs make way. Phones lay the keyboard over the page, so its height
+     is what is missing from the part of the page that can be seen. */
+  function kbFit() {
+    var vv = window.visualViewport, root = document.documentElement, on = document.activeElement && document.activeElement.id === 'cm-note' && !!document.activeElement.closest('.pin');
+    var up = on && vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    on = on && vv && window.innerHeight - vv.height > 120;
+    root.classList.toggle('kb', !!on);
+    root.style.setProperty('--kb', (on ? up / (SIZES[lsGet(SIZE_KEY)] || 1) : 0) + 'px');
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', kbFit); window.visualViewport.addEventListener('scroll', kbFit); }
+  document.addEventListener('focusin', kbFit); document.addEventListener('focusout', function () { setTimeout(kbFit, 50); });
+
   // Choosing a name keeps the keyboard up. Tapping anywhere else puts the names away.
   document.addEventListener('mousedown', function (e) { if (e.target.closest('.tg')) e.preventDefault(); else if (e.target.id !== 'cm-note') tgShut(); });
   function replyClick(e) {
-    var t = e.target.closest('[data-tg],[data-ob-again],[data-ob-drop],[data-cm-reload],[data-cm-answer],[data-cm-unto],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-drop],[data-rp-send],[data-rc-open],[data-rc-give],[data-rc-tap]');
+    var t = e.target.closest('[data-tg],[data-ob-again],[data-ob-drop],[data-cm-reload],[data-cm-answer],[data-cm-unto],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-drop],[data-rp-send],[data-rc-open],[data-rc-give],[data-rc-heart],[data-heart],[data-hearts],[data-tocomments],[data-rc-tap]');
+    // Lifting the finger after a hold is not a tap.
+    if (hdAt && performance.now() - hdAt < 350 && !e.target.closest('.rc-tray')) { hdAt = 0; return true; }
+    hdAt = 0;
+    // A tap anywhere else puts the reactions away.
+    if (rcOpen && state.view === 'post' && !e.target.closest('[data-cm="' + rcOpen + '"]')) { rcOpen = ''; cmDraw(state.postId); if (!t || t.hasAttribute('data-rc-tap')) return true; }
     if (!t) return false;
     var id = state.postId, d;
     if (t.hasAttribute('data-tg')) tgPick(Number(t.getAttribute('data-tg')));
@@ -1906,13 +2033,17 @@
     else if (t.hasAttribute('data-cm-answer')) {
       var x = rcFind(t.getAttribute('data-cm-answer')); d = rpFor(id); if (!x) return true;
       d.to = { id: x.id, name: x.mine ? 'yourself' : cmWho(x).name.split(' ')[0] }; d.error = ''; rpRedraw(id);
-      var box = document.getElementById('cm-note'); box.focus(); box.scrollIntoView({ block: 'center' });
+      var box = document.getElementById('cm-note'); box.focus({ preventScroll: true }); if (!box.closest('.pin')) box.scrollIntoView({ block: 'center' });
     }
     else if (t.hasAttribute('data-cm-unto')) { rpFor(id).to = null; rpRedraw(id); document.getElementById('cm-note').focus(); }
     else if (t.hasAttribute('data-rp-view')) rpView(t.getAttribute('data-rp-view'));
     else if (t.hasAttribute('data-rp-remove')) rpRemoveSheet(t.getAttribute('data-rp-remove'));
     else if (t.hasAttribute('data-rp-add')) document.getElementById('rp-input').click();
     else if (t.hasAttribute('data-rp-drop')) { d = rpFor(id); d.files = d.files.filter(function (f) { return String(f.n) !== t.getAttribute('data-rp-drop'); }); d.error = ''; rpRedraw(id); }
+    else if (t.hasAttribute('data-heart')) heartTap();
+    else if (t.hasAttribute('data-hearts')) { var hp = byId(id); sheet('<h2>Hearts</h2><p>' + esc((hp.hearted ? ['You'] : []).concat(hp.hearts || []).join(', ')) + '</p><button class="btn btn-ghost" data-sheet="close">Close</button>'); }
+    else if (t.hasAttribute('data-tocomments')) { var nb = document.getElementById('cm-note'), cs = document.querySelector('.cms'); if (nb) nb.focus({ preventScroll: true }); if (cs) cs.scrollIntoView({ block: 'start' }); }
+    else if (t.hasAttribute('data-rc-heart')) rcGive(t.getAttribute('data-rc-heart'), 'love');
     else if (t.hasAttribute('data-rc-give')) rcGive(t.getAttribute('data-rc-to'), t.getAttribute('data-rc-give'));
     else if (t.hasAttribute('data-rc-open') || t.hasAttribute('data-rc-tap')) {
       // Anywhere on a comment opens the reactions, except while words in it are being selected.
@@ -2372,7 +2503,7 @@
 
   function renderReaders() {
     var p = byId(state.postId), r = state.readers;
-    var top = '<div class="screen post-screen"><div class="post-top"><span class="back-spacer"></span>' +
+    var top = '<div class="screen post-screen"><div class="post-top">' + backTop() +
       '<div class="compose-head">Who has read</div><span class="back-spacer"></span></div>' +
       '<p class="readers-title">' + esc(p ? p.title : '') + '</p>';
     if (!r) return top + '<div class="sk" style="height:86px;border-radius:20px;margin-top:16px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:26px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:10px"></div><div class="sk" style="height:64px;border-radius:18px;margin-top:10px"></div></div>';
@@ -2396,8 +2527,7 @@
       (left ? '<button class="btn btn-outline" data-nudge="all" style="margin-top:14px">' + icon('mail') + 'Nudge all ' + left + '</button>' : '') +
       (total ? '' : '<p class="muted" style="margin-top:16px">Nobody is in this post\'s audience right now.</p>') +
       section('Read', g.read, 'read') + section('Opened but not marked', g.opened, 'opened') + section('Not opened', g.notOpened, 'not') +
-      '<p class="fine">The full record is in your Sheet, in the Reads and Views tabs.</p></div>' +
-      '<div class="readbar quiet"><div class="readbar-in"><div class="readbar-row"><button class="bar-back" data-back="1" aria-label="Back">' + icon('chevron-left') + '</button><button class="back-text" data-back="1">Back to the post</button></div></div></div>';
+      '<p class="fine">The full record is in your Sheet, in the Reads and Views tabs.</p></div>';
   }
 
   var nudging = false;
@@ -2462,11 +2592,21 @@
       checkPush();
       var busy = push.busy, shown = busy ? busy === 'on' : push.on;   // the knob moves the moment it's tapped, and pulses until it's really done
       body = '<div class="group set-group"><button class="switch-row' + (busy ? ' working' : '') + '" role="switch" aria-checked="' + !!push.on + '"' + (busy ? ' aria-busy="true"' : '') + ' data-pushtoggle="1">' +
-        '<span class="switch-text"><span class="switch-label">' + 'Notifications' + '</span><span class="switch-hint" aria-live="polite">' +
-        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : push.on ? 'This phone gets an alert when there\'s something new for you.' : 'Get an alert on this phone when there\'s something new for you. Until then, you get an email.') + '</span></span>' +
+        '<span class="switch-text"><span class="switch-label">' + 'Phone alerts' + '</span><span class="switch-hint" aria-live="polite">' +
+        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : push.on ? 'On this phone. While this is on, you get alerts instead of emails.' : 'Get alerts on this phone instead of emails.') + '</span></span>' +
         '<span class="switch' + (shown ? ' on' : '') + '"><span></span></span></button></div>';
     }
-    return body;
+    var on = state.me.commentMail !== false;
+    return '<h2 class="section-label">Notifications</h2>' + body + '<div class="group set-group set-mail"><button class="switch-row" role="switch" aria-checked="' + on + '" data-commentmail="1"><span class="switch-text"><span class="switch-label">Emails about comments</span><span class="switch-hint">' +
+      (on ? 'Comments, replies and tags. Only sent while phone alerts are off.' : 'Off. Comments, replies and tags are still under the bell on Home.') + '</span></span><span class="switch' + (on ? ' on' : '') + '"><span></span></span></button></div>' +
+      '<p class="set-foot">New bulletins always reach you, by alert or by email.</p>';
+  }
+  var mailTurn = 0;
+  function setCommentMail() {
+    var was = state.me.commentMail !== false, turn = ++mailTurn, me = state.me;
+    var back = function (say) { if (turn !== mailTurn) return; me.commentMail = was; toast(say); if (state.tab === 'team') render(); };
+    me.commentMail = !was; render();
+    api('commentMail', { on: !was }, 45000).then(function (res) { if (!res || !res.ok) back('That didn\'t save. Try again.'); else saveLocalSnapshot(); }).catch(function () { back('That didn\'t save. Check your connection and try again.'); });
   }
   /** One small line on Home until this phone's notifications are on or the person closes it. Shown only where the button can work. */
   var PUSH_ASK = 'vwp.pushask';
@@ -2749,7 +2889,7 @@
 
   function stage4Click(e) {
     if (e.target.closest('[data-text-links]')) return textLinksSheet();
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-pushlater],[data-contact-edit],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-commentmail],[data-pushtoggle],[data-pushlater],[data-contact-edit],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -2763,6 +2903,7 @@
       toast(turnOn ? 'Edit mode is on. Editing tools are showing.' : 'Edit mode is off. This is what the team sees.');
       return true;
     }
+    if (t.hasAttribute('data-commentmail')) { setCommentMail(); return true; }
     if (t.hasAttribute('data-pushtoggle')) { setPush(!push.on); return true; }
     if (t.hasAttribute('data-pushlater')) { lsSet(PUSH_ASK, '1'); redrawSettings(); toast('You can turn them on any time in Settings'); return true; }
     if (t.hasAttribute('data-contact-edit')) { contactForm(); return true; }
@@ -3197,9 +3338,11 @@
   /* ---------- Events ---------- */
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-tab],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],[data-dir],[data-dirsetup],[data-dirretry],[data-diragree],[data-dirlater],[data-dirwrong],#markread');
+    var t = e.target.closest('[data-tab],[data-bell],[data-bellgo],[data-open],[data-start],[data-back],[data-home],[data-filter],[data-clear],[data-coteach],[data-co-set],[data-progress],[data-watch],[data-today],[data-w-set],[data-w-tab],[data-dir],[data-dirsetup],[data-dirretry],[data-diragree],[data-dirlater],[data-dirwrong],#markread');
     if (!t) return replyClick(e) || composeClick(e);
     if (t.id === 'markread') return markRead();
+    if (t.hasAttribute('data-bell')) return openBell();
+    if (t.hasAttribute('data-bellgo')) return bellGo(t.getAttribute('data-bellgo'));
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
     if (t.hasAttribute('data-open')) return openPost(t.getAttribute('data-open'));
     if (t.hasAttribute('data-start')) { var q = unreadQueue(); if (q[0]) openPost(q[0].id); return; }
@@ -3253,6 +3396,8 @@
       if (!state.readers || state.readers.postId !== state.postId) loadReaders(state.postId);
     } else if (h === '#/compose' && state.draft && state.canPost) {
       state.view = 'compose';
+    } else if (h === '#/bell') {
+      if (state.view !== 'bell') openBell(false);
     } else if (h === '#/coteach' && canCoteach()) {
       state.view = 'coteach'; state.tab = screenTab('coteach'); state.flow = null;
       if (!state.coteach) loadCoteach();
@@ -3378,7 +3523,7 @@
     // The link is the source of truth. A bad link never falls back to a saved one.
     lsSet(CACHE_KEY, '');
     if (!new URLSearchParams(location.search).get('k')) lsSet(STORE_KEY, '');
-    iconBadge(0); obClear();
+    iconBadge(0); obClear(); bell = { items: [], people: [] };
     state.me = null; state.dir = null; state.dirMine = null; state.team = null; state.people = []; state.posts = [];
     closeSheet();
     showLinkProblem();

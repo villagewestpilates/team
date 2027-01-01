@@ -58,7 +58,7 @@ const base0 = { categoryId: 'c', pinned: false, needsRead: true, readBy: '', eve
   check('a short sideways nudge does not go back', await onPost());
   await swipe(5, 400, 250, 400);
   check('the very edge is left to the phone', await onPost());
-  await page.tap('.bar-back'); await page.waitForSelector('.post-card'); check('bottom Back button still works', true);
+  await page.tap('.post-top [data-back]'); await page.waitForSelector('.post-card'); check('the arrow at the top goes back', true);
 
   // --- Drafts ---
   await page.tap('[data-tab="bulletins"]'); await page.waitForSelector('.fab'); await page.tap('.fab'); await page.waitForSelector('#f-title');
