@@ -84,10 +84,43 @@ function fakePhone(o) {
   check('no script errors (iPhone)', s.errors.length === 0, s.errors.join(' | '));
   await s.ctx.close();
 
-  // 6. The worker file itself
+  // 6. The worker file itself, run with a pretend phone and server
   const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
   check('the worker only handles notifications and never intercepts page loads', /addEventListener\('push'/.test(sw) && /notificationclick/.test(sw) && !/addEventListener\('fetch'/.test(sw) && !/caches\./.test(sw));
-  check('the notification wording has no emoji, dash, or names', /showNotification\('Something new to read', \{\s+body: 'Open the app to see it\.'/.test(sw));
+  check('the worker asks the same server as the app', /var API = '([^']+)'/.exec(sw)[1] === /var API = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'))[1]);
+  const arrive = async (answer, noBadge) => {
+    const seen = { badge: null, asked: null }, on = {}; let job;
+    const nav = noBadge ? {} : { setAppBadge: n => { seen.badge = n; return Promise.resolve(); }, clearAppBadge: () => { seen.badge = 0; return Promise.resolve(); } };
+    const self = { addEventListener: (n, f) => { on[n] = f; }, navigator: nav, registration: { scope: 'x', pushManager: { getSubscription: () => Promise.resolve({ endpoint: 'https://web.push.apple.com/a' }) }, showNotification: (t, o) => { seen.title = t; seen.body = o.body; return Promise.resolve(); } } };
+    new Function('self', 'fetch', 'setTimeout', sw)(self, (u, o) => { seen.asked = JSON.parse(o.body); return answer === 'hang' ? new Promise(() => {}) : answer === 'down' ? Promise.reject(new Error('down')) : Promise.resolve({ json: () => Promise.resolve(answer) }); }, (f, ms) => setTimeout(f, Math.min(ms, 30)));
+    on.push({ waitUntil: p => { job = p; } }); await job; return seen;
+  };
+  let a = await arrive({ ok: true, kind: 'post', unread: 3 });
+  check('a new post: the usual words, and the number on the icon', a.title === 'Something new to read' && a.body === 'Open the app to see it.' && a.badge === 3 && a.asked.action === 'pushInfo' && !a.asked.k, JSON.stringify(a));
+  a = await arrive({ ok: true, kind: 'reply', unread: 0 }); check('a reply says so, and an empty count clears the icon', a.title === 'New reply to your post' && a.badge === 0, JSON.stringify(a));
+  a = await arrive({ ok: true, kind: 'remind', unread: 1 }); check('a reminder says Still to read', a.title === 'Still to read' && a.badge === 1);
+  for (const bad of ['hang', 'down']) { a = await arrive(bad); check('server ' + bad + ': a notification still shows, the icon is left alone', a.title === 'Something new to read' && a.badge === null); }
+  a = await arrive({ ok: true, kind: 'post', unread: 2 }, true); check('a phone without icon numbers still gets the notification', a.title === 'Something new to read');
+
+  // 7. The number on the icon, from the app itself
+  { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }); await ctx.addInitScript(() => { window.__b = []; navigator.setAppBadge = n => { window.__b.push(n); return Promise.resolve(); }; navigator.clearAppBadge = () => { window.__b.push(0); return Promise.resolve(); }; });
+    const page = await ctx.newPage(); let left = 2;
+    await page.route('**/script.google.com/**', route => { const q = JSON.parse(route.request().postData() || '{}'); const ps = ['a', 'b'].map((id, i) => ({ id, title: 'Post ' + id, body: 'Text', author: 'Sam', categoryId: '', createdAt: '2026-11-24T1' + i + ':00:00Z', needsRead: true, forMe: true, links: [], readAt: i >= left ? '2026-11-24T18:00:00Z' : '' }));
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(q.action === 'boot' ? { ok: true, me: { id: 'p1', name: 'Molly H', firstName: 'Molly', role: 'member' }, settings: {}, categories: [], posts: ps, resources: [], contacts: [] } : { ok: true, readAt: '2026-11-25T15:00:00Z' }) }); });
+    await page.goto(base + '?k=' + K); await page.waitForSelector('.post-card'); check('opening the app puts the unread number on the icon', JSON.stringify(await page.evaluate(() => window.__b)) === '[2]', JSON.stringify(await page.evaluate(() => window.__b)));
+    await page.evaluate(() => document.querySelector('.post-card').click()); await page.waitForSelector('#markread:not([disabled])', { timeout: 6000 }); await page.click('#markread'); await page.waitForTimeout(900);
+    check('reading a post lowers it', (await page.evaluate(() => window.__b)).pop() === 1); await ctx.close(); }
+
+  // 8. The one-time line on Home
+  const home = async o => { const x = await session(o); await x.page.click('[data-tab="home"]'); await x.page.waitForSelector('.vw-hello'); await x.page.waitForTimeout(200); return x; };
+  s = await home({}); check('Home offers notifications in one line', (await s.page.textContent('.push-ask')).trim() === 'Turn on notifications');
+  await s.page.screenshot({ path: path.join(OUT, '04-home-line.png') });
+  await s.page.click('.push-ask-on'); check('one tap turns them on', (await toastText(s.page)) === 'Notifications are on for this phone' && s.sent.some(r => r.action === 'pushOn')); check('and the line goes away', !(await s.page.$('.push-ask'))); await s.ctx.close();
+  s = await home({}); await s.page.click('[data-pushlater]'); check('closing it takes it away', !(await s.page.$('.push-ask')));
+  await s.page.reload(); await s.page.waitForSelector('.vw-hello'); await s.page.waitForTimeout(300); check('for good', !(await s.page.$('.push-ask')) && !s.sent.some(r => r.action === 'pushOn')); await s.ctx.close();
+  s = await home({ answer: 'denied' }); await s.page.click('.push-ask-on'); await toastText(s.page); check('saying no to the phone takes it away too', !(await s.page.$('.push-ask'))); await s.ctx.close();
+  s = await home({ perm: 'granted', sub: true }); check('never shown when they are already on', !(await s.page.$('.push-ask'))); await s.ctx.close();
+  s = await home({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }); check('never shown in Safari on an iPhone, where it can\'t work', !(await s.page.$('.push-ask'))); await s.ctx.close();
 
   console.log(log.join('\n'));
   await browser.close(); server.close();

@@ -426,7 +426,7 @@
   function renderHome() {
     var unread = unreadQueue();
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
-    var html = '<div class="screen home-b">' + header() + homeBand();
+    var html = '<div class="screen home-b">' + header() + homeBand() + pushAsk();
 
     if (unread.length) {
       html += '<section class="vw-sec"><div class="vw-h"><h2>Needs your attention</h2><span>' + unread.length + '</span></div>' +
@@ -1224,6 +1224,14 @@
     tabbar.hidden = state.view === 'post' || state.view === 'compose' || state.view === 'readers' || state.view === 'reply' || state.view === 'replies' || state.view === 'dirsetup';
     if (state.view === 'post') loadPhoto(state.postId);
     if (!tabbar.hidden) renderTabbar();
+    iconBadge(unreadQueue().length);
+  }
+  /** The unread number on the app's icon, where the phone shows one. An iPhone only does once notifications are allowed. */
+  var badgeShown = -1;
+  function iconBadge(n) {
+    if (n === badgeShown || !navigator.setAppBadge) return;
+    badgeShown = n;
+    try { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) {}
   }
 
   function renderTabbar() {
@@ -2216,13 +2224,22 @@
       var busy = push.busy, shown = busy ? busy === 'on' : push.on;   // the knob moves the moment it's tapped, and pulses until it's really done
       body = '<div class="group set-group"><button class="switch-row' + (busy ? ' working' : '') + '" role="switch" aria-checked="' + !!push.on + '"' + (busy ? ' aria-busy="true"' : '') + ' data-pushtoggle="1">' +
         '<span class="switch-text"><span class="switch-label">' + 'Notifications' + '</span><span class="switch-hint" aria-live="polite">' +
-        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : push.on ? 'This phone gets an alert when the studio posts something for you.' : 'Get an alert on this phone when the studio posts something for you. Until then, you get an email.') + '</span></span>' +
+        (busy === 'on' ? 'Turning on\u2026 a few seconds' : busy === 'off' ? 'Turning off\u2026 a few seconds' : push.on ? 'This phone gets an alert when there\'s something new for you.' : 'Get an alert on this phone when there\'s something new for you. Until then, you get an email.') + '</span></span>' +
         '<span class="switch' + (shown ? ' on' : '') + '"><span></span></span></button></div>';
     }
     return body;
   }
+  /** One small line on Home until this phone's notifications are on or the person closes it. Shown only where the button can work. */
+  var PUSH_ASK = 'vwp.pushask';
+  function pushAsk() {
+    if (lsGet(PUSH_ASK) || pushSupport() !== 'ok') return '';
+    checkPush();
+    if (push.on) return '';
+    return '<div class="push-ask"><button class="push-ask-on" data-pushtoggle="1"' + (push.busy ? ' disabled aria-busy="true"' : '') + '>' + icon('bell') + '<span>' + (push.busy ? 'Turning on\u2026' : 'Turn on notifications') + '</span></button>' +
+      '<button class="push-ask-x" data-pushlater="1" aria-label="Not now">' + icon('x') + '</button></div>';
+  }
   function pushReg() { return navigator.serviceWorker.getRegistration('./'); }
-  function redrawSettings() { if (state.view === 'tab' && state.tab === 'team') { var y = window.scrollY; render(); window.scrollTo(0, y); } }
+  function redrawSettings() { if (state.view === 'tab' && (state.tab === 'team' || state.tab === 'home')) { var y = window.scrollY; render(); window.scrollTo(0, y); } }
   /** Once per visit, make the switch match what this phone really has, and keep the server in step. */
   function checkPush() {
     if (push.checked) return; push.checked = true;
@@ -2312,7 +2329,7 @@
   var MODE_HINT = {
     off: 'Nothing is sent, by email or to phones. People see new posts when they open the app.',
     test: 'Every email goes only to the test address, marked as a test. A sample notification goes only to your own phone. The team gets nothing.',
-    live: 'New posts, real changes, and nudges reach the team: a notification for people who turned them on, email for everyone else.'
+    live: 'New posts, real changes, reminders, and nudges reach the team, and replies reach whoever posted: a notification for people who turned them on, email for everyone else.'
   };
   var MODE_WORDS = { off: 'Off', test: 'Test', live: 'Live' };
   function emailControl(t) {
@@ -2493,7 +2510,7 @@
 
   function stage4Click(e) {
     if (e.target.closest('[data-text-links]')) return textLinksSheet();
-    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-contact-edit],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
+    var t = e.target.closest('[data-settab],[data-ptools],[data-editmode],[data-pushtoggle],[data-pushlater],[data-contact-edit],[data-size],[data-setsheet],[data-emailmode],[data-res-edit],[data-res-add],[data-res-clear],[data-rcat],[data-rsec],[data-raud],[data-rkind],[data-readers],[data-nudge],[data-person-open],[data-person-add],[data-cat-open],[data-setting],[data-teamreload],[data-prole],[data-papp],[data-pco],[data-swatch]');
     if (!t) return false;
     if (t.hasAttribute('data-settab')) { state.setTab = t.getAttribute('data-settab'); if (state.setTab === 'team') state.team = null; render(); window.scrollTo(0, 0); return true; }
     if (t.hasAttribute('data-ptools')) {
@@ -2508,6 +2525,7 @@
       return true;
     }
     if (t.hasAttribute('data-pushtoggle')) { setPush(!push.on); return true; }
+    if (t.hasAttribute('data-pushlater')) { lsSet(PUSH_ASK, '1'); redrawSettings(); toast('You can turn them on any time in Settings'); return true; }
     if (t.hasAttribute('data-contact-edit')) { contactForm(); return true; }
     if (t.hasAttribute('data-setsheet')) { setSheet(t.getAttribute('data-setsheet')); return true; }
     if (t.hasAttribute('data-size')) {
@@ -2520,7 +2538,7 @@
       var em = t.getAttribute('data-emailmode');
       if (em === (state.team && state.team.emailMode)) return true;
       if (em === 'live') {
-        sheet('<h2>Turn on email and notifications to the team?</h2><p>From now on, new posts, real changes, and nudges will reach real team members, by phone notification or email. Nothing already posted gets sent.</p>' +
+        sheet('<h2>Turn on email and notifications to the team?</h2><p>From now on, new posts, real changes, replies, reminders, and nudges will reach real team members, by phone notification or email. Nothing already posted gets sent.</p>' +
           '<button class="btn btn-primary" data-sheet="golive">Turn it on</button><button class="btn btn-ghost" data-sheet="close">Not yet</button>');
       } else { closeSheet(); setEmailMode(em); }
       return true;
@@ -3121,6 +3139,7 @@
     // The link is the source of truth. A bad link never falls back to a saved one.
     lsSet(CACHE_KEY, '');
     if (!new URLSearchParams(location.search).get('k')) lsSet(STORE_KEY, '');
+    iconBadge(0);
     state.me = null; state.dir = null; state.dirMine = null; state.team = null; state.people = []; state.posts = [];
     closeSheet();
     showLinkProblem();
@@ -3187,7 +3206,7 @@
   /** True only when loading the app again would lose nothing: a plain screen, nothing open, nothing half written, nothing being saved. */
   function canReload() {
     var el = document.activeElement;
-    if (!state.me || marking || state.draft || modalOpen() || state.search || state.resSearch || state.resForm || state.coBusy || state.wBusy) return false;
+    if (!state.me || marking || push.busy || state.draft || modalOpen() || state.search || state.resSearch || state.resForm || state.coBusy || state.wBusy) return false;
     if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
     if (Object.keys(rpDraft).some(function (id) { var d = rpDraft[id]; return d.sending || d.files.length || String(d.note || '').trim(); })) return false;
     return state.view === 'today' || (state.view === 'tab' && ['home', 'bulletins', 'resources', 'contact'].indexOf(state.tab) !== -1);
