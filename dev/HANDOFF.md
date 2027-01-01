@@ -419,3 +419,12 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - These four being on Home and in Resources is the owner's deliberate exception to "not the same thing in two places".
 - If the news feed design is built, it goes below the shortcuts, or the shortcuts move under the unread posts.
 - Checks: `launchpad.js`.
+
+## v84 (2027-01-01): words that match the clock and the day (owner's ask). App only
+
+- **Studio tab title** (`stHeading`): "Studio Today" while today is the day showing, "Studio Schedule" on any other day. Today is studio time, not the phone's.
+- **Home card**: "In today" becomes "Earlier today" once every person's last shift or class has ended, never while someone is still due. Gaps in a split day count as still in. Home checks once a minute while open and redraws only the card.
+- **Videos in Resources** open as their own page, outside the app (`target="_blank" rel="noopener noreferrer"`), which is how they already worked. The app is a plain website, not inside an Apps Script frame. A player inside the app was turned down: the videos are private to named Google accounts, and an iPhone keeps a framed page from seeing that sign-in, so it could show a blank or sign-in box.
+- How an installed iPhone app shows that page (a browser layer with Done or X, or the Drive app) is up to iOS. Not tested on a real iPhone.
+- The Resources link for "Booking private sessions" had one wrong letter (a small k for a capital K in the file id) since the December 30 reorganisation, in the Sheet and in `resLayoutV2_`.
+- Checks: `timewords.js`.
