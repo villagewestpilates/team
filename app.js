@@ -379,8 +379,7 @@
   function homeBand() {
     if (!todayRes()) return '';
     var w = state.today, now = stNow();
-    var foot = '<div class="band-foot"><button class="band-link" data-today="1">' + icon('calendar') + 'Full schedule</button>';
-    foot += '</div>';
+    var foot = '<div class="band-foot"><button class="band-link" data-today="1">' + icon('calendar') + '<span>Full schedule</span>' + icon('chevron-right') + '</button></div>';
     if (!w) {
       if (!state.tError && !state.tHomeAsked) { state.tHomeAsked = true; loadToday(true); }
       return '<section class="band" aria-busy="' + (state.tError ? 'false' : 'true') + '"><p class="band-label">Today</p><div class="band-big">' +
@@ -426,6 +425,19 @@
       (w.updated ? '<p class="band-fresh">From Arketa, ' + esc(w.updated) + '</p>' : '') + '</section>';
   }
 
+  /** Quick shortcuts on Home: the first four links in the first category (Essentials) of this person's own Resources, in order.
+   *  No separate pin to keep up. Entries that open a screen in the app, or have no link yet, are skipped. */
+  function quickLinks() {
+    var list = state.resources.filter(function (r) { return r.url && !r.screen; });
+    // One category only, so Open and close (In the studio) can never slide onto Home (owner, 2026-12-28).
+    list = list.filter(function (r) { return r.section === list[0].section; }).slice(0, 4);
+    if (!list.length) return '';
+    return '<section class="vw-sec quick"><div class="vw-h"><h2>Quick shortcuts</h2><button class="quick-all" data-tab="resources" data-seeall aria-label="See all resources">See all' + icon('chevron-right') + '</button></div><div class="quick-grid">' +
+      list.map(function (r) {
+        return '<a class="quick-tile" href="' + esc(safeUrl(r.url)) + '" target="_blank" rel="noopener">' + icon(resIcon(r)) + '<span>' + esc(r.title) + '</span></a>';
+      }).join('') + '</div></section>';
+  }
+
   function renderHome() {
     var unread = unreadQueue();
     var fyi = state.posts.filter(function (p) { return !p.readAt && !isUnread(p) && !p.status; }).sort(pinnedThenNewest);
@@ -437,6 +449,8 @@
     } else {
       html += '<p class="vw-ok">' + icon('check') + '<span class="calm-title">' + (state.posts.length ? 'You\'re all caught up' : 'Nothing posted yet') + '</span></p>';
     }
+
+    html += quickLinks();
 
     // The people who follow the apprentices open these from Resources instead (owner, 2026-12-28). A row stays here only
     // when Resources has no entry for it, so neither screen can ever be out of reach.
@@ -3343,6 +3357,7 @@
     if (t.id === 'markread') return markRead();
     if (t.hasAttribute('data-bell')) return openBell();
     if (t.hasAttribute('data-bellgo')) return bellGo(t.getAttribute('data-bellgo'));
+    if (t.hasAttribute('data-seeall')) { state.resCat = ''; state.resSearch = ''; }
     if (t.hasAttribute('data-tab')) return goTab(t.getAttribute('data-tab'));
     if (t.hasAttribute('data-open')) return openPost(t.getAttribute('data-open'));
     if (t.hasAttribute('data-start')) { var q = unreadQueue(); if (q[0]) openPost(q[0].id); return; }
