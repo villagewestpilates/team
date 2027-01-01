@@ -130,5 +130,13 @@ ok('layout 2: running it again adds nothing and changes nothing', JSON.stringify
 const z = makeWorld(); z.ctx.seedV1_(); z.ctx.seedV14_(); const zb = JSON.stringify(z.tables.Resources); z.ctx.resLayoutV2_();
 ok('layout 2: a fresh copy without the studio rows is left alone', JSON.stringify(z.tables.Resources) === zb);
 
+// The live server was already at the current SEED_VERSION, so layout 2 must run from ensureSeeded_ anyway (found live 2027-01-01).
+const w2 = makeWorld(); k = 0;
+keep.concat(RM).forEach(id => w2.tables.Resources.push({ ResourceId: id, Title: 'Old ' + (k++), Url: 'https://example.com/' + k, Section: 'Old', Audience: 'everyone', SortOrder: k, Archived: false, Kind: '' }));
+const p2 = w2.ctx.PropertiesService.getScriptProperties();
+ok('layout 2: runs on a request even when SEED_VERSION is already current', Number(p2.getProperty('SEED_VERSION')) >= vm.runInContext('SEED_VERSION', w2.ctx) && (w2.ctx.ensureSeeded_(), !!p2.getProperty('RES_LAYOUT_V2')) && RM.every(id => w2.tables.Resources.find(r => r.ResourceId === id).Archived === true));
+const snap3 = JSON.stringify(w2.tables.Resources); w2.ctx.ensureSeeded_();
+ok('layout 2: later requests leave the list alone', JSON.stringify(w2.tables.Resources) === snap3);
+
 out.forEach(l => console.log(l));
 console.log('resources ' + out.filter(l => l.startsWith('PASS')).length + ' passed, ' + out.filter(l => l.startsWith('FAIL')).length + ' failed');
