@@ -419,3 +419,10 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - These four being on Home and in Resources is the owner's deliberate exception to "not the same thing in two places".
 - If the news feed design is built, it goes below the shortcuts, or the shortcuts move under the unread posts.
 - Checks: `launchpad.js`.
+
+## Resources as a hairline list (2027-01-01, owner request; preview)
+
+- Rows are flush, one line each, with a hairline divider that starts at the title (as on Contact), a type icon and a chevron. There's no box, and no type word or note under the title. The type is still read out by screen readers (`sr-only`), and the note is still searched.
+- `resKind` works out an entry's type once, for both the icon and the spoken label.
+- The category buttons are gone ("too confusing" for now). Search and the section headings remain.
+- The renames and section moves the owner marked up are content in the Resources tab, applied through the admin `saveResource`. Each old title is kept in Keywords, so a search for the old wording still finds the entry. E-Verify moves to a new "HR" section at the end: a new entry, with the old one archived, because an edit keeps its sort order.
