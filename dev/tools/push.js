@@ -14,8 +14,8 @@ function fakePhone(o) {
   window.PushManager = window.PushManager || function () {};
   window.Notification = { get permission() { return st.perm; }, requestPermission: () => { st.perm = st.answer; return Promise.resolve(st.perm); } };
   const mkSub = () => ({ endpoint: st.sub.endpoint, unsubscribe: () => { st.sub = null; return Promise.resolve(true); } });
-  const reg = { pushManager: { getSubscription: () => Promise.resolve(st.sub ? mkSub() : null), subscribe: opts => { window.__subOpts = { visible: opts.userVisibleOnly, keyLen: opts.applicationServerKey.length }; st.sub = { endpoint: 'https://web.push.apple.com/fake-1' }; return Promise.resolve(mkSub()); } } };
-  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register: (u, opt) => { window.__reg = { u, scope: opt && opt.scope }; st.registered = true; return Promise.resolve(reg); }, get ready() { return Promise.resolve(reg); }, getRegistration: () => Promise.resolve(st.registered ? reg : undefined) } });
+  const reg = { update: () => Promise.resolve(), getNotifications: () => Promise.resolve([]), pushManager: { getSubscription: () => Promise.resolve(st.sub ? mkSub() : null), subscribe: opts => { window.__subOpts = { visible: opts.userVisibleOnly, keyLen: opts.applicationServerKey.length }; st.sub = { endpoint: 'https://web.push.apple.com/fake-1' }; return Promise.resolve(mkSub()); } } };
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { addEventListener: () => {}, register: (u, opt) => { window.__reg = { u, scope: opt && opt.scope }; st.registered = true; return Promise.resolve(reg); }, get ready() { return Promise.resolve(reg); }, getRegistration: () => Promise.resolve(st.registered ? reg : undefined) } });
 }
 
 (async () => {

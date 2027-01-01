@@ -18,6 +18,7 @@ run edit-mode editmode.js edit
 run header header.js hdr
 run celebration celebrate.js party
 run notifications push.js push
+run alert-taps alerttap.js push
 run co-teaching coteach.js co
 run progress progress.js pr
 run watch-list watch.js wa
