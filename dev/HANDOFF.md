@@ -370,7 +370,7 @@ Leave alone: search and filters at the top (people read the list first), and the
 - Portraits come from the Directory, only for people who may see the Directory. Everyone else gets initials.
 - Checks: `replies.js`, `server_test_replies.js`, `server_test_alerts.js`. Not tested: a real phone.
 
-## v79 (2027-01-01): lighter comments and tagging. Waits for the owner's yes. Server first, then this app release
+## v79 (2027-01-01): lighter comments and tagging. Live 2027-01-01, server v38 (roll back to v37)
 
 - The owner found the word "React" odd and sent a Facebook post as the pattern. Each comment now has one quiet row: Reply, the emoji given with a count, and a thumbs-up icon. The icon, the count, or the comment itself opens the five reactions and who gave them.
 - **One rounded box** (`.cm-pill`) holds the words, the camera and a send button, which appears once there is something to post. The line about who sees it shows while writing.
