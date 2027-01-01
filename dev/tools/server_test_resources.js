@@ -33,7 +33,7 @@ const expect = [
   ['Bookkeeping', books, 'r1'],
   ['no Arketa link', none, 'r1'],
   ['an Arketa role with no staff id', noId, 'r1'],
-  ['app admin with no Arketa link: the app role grants nothing', adminRoleOnly, 'r1'],
+  ['app admin with no Arketa link: only what admins who follow the apprentices get (oversees_)', adminRoleOnly, 'r1,r4'],
   ['Apprentices tick with no Arketa link', tickOnly, 'r1,r4']
 ];
 expect.forEach(([name, who, want]) => { const got = ids(who); ok('resources: ' + name + ' sees ' + want, got === want, got); });
@@ -82,6 +82,53 @@ ok('move: Teaching is for instructors, Apprenticeship for apprentices, Leadershi
 ok('move: an entry an admin already moved is left where they put it', row('Thermostat').Section === 'Building' && !row('Thermostat').Kind);
 const snap = JSON.stringify(m.tables.Resources); m.ctx.seedV14_();
 ok('move: running it again changes nothing', JSON.stringify(m.tables.Resources) === snap);
+
+
+// Named exceptions (owner, 2026-12-30). The staff ids live only in the private server code, so they are read from it here.
+const x = makeWorld();
+const EXTRAS = vm.runInContext('STAFF_EXTRAS', x.ctx);
+const idWith = (want, not) => Object.keys(EXTRAS).find(k => EXTRAS[k][want] && !(not && EXTRAS[k][not]));
+const xr = (role, id) => ({ ArketaRole: role, ArketaStaffId: id });
+const mentor = x.person('Meg', 'member', false, xr(ROLE.instr, idWith('apprentices', 'today')));
+const brand = x.person('Bree', 'poster', false, Object.assign({ EditTools: true }, xr(ROLE.mkt, idWith('today'))));
+const plain = x.person('Pia', 'member', false, xr(ROLE.instr, 's_pia'));
+const PS = vm.runInContext('PROGRESS.SHEET_ID', x.ctx), OLD = vm.runInContext('TODAY_OLD_PAGE', x.ctx);
+x.tables.Resources.push(R('r1', 'apprentices'), R('r2', 'apprentices', 'https://docs.google.com/spreadsheets/d/' + PS + '/edit'), R('r3', 'everyone', OLD + 'x'));
+const xid = who => x.call(who, { action: 'boot', quiet: true }).resources.map(r => r.id).join();
+const teamRow = who => x.tables.Team.find(t => t.PersonId === who.PersonId);
+const oversees = who => vm.runInContext('oversees_', x.ctx)(teamRow(who));
+ok('exceptions: two people listed, each by Arketa staff id', Object.keys(EXTRAS).length === 2 && !!mentor.ArketaStaffId && !!brand.ArketaStaffId);
+ok('exceptions: the mentoring instructor follows the apprentices and gets the Apprenticeship section with progress', xid(mentor) === 'r1,r2' && oversees(mentor), xid(mentor));
+ok('exceptions: Marketing & Brand gets Apprenticeship with progress, and Studio Today', xid(brand) === 'r1,r2,r3' && oversees(brand), xid(brand));
+ok('exceptions: another instructor gets neither', xid(plain) === '' && !oversees(plain), xid(plain));
+const tAccess = who => vm.runInContext('todayAccess_', x.ctx)(teamRow(who));
+const tSee = who => vm.runInContext('todayCanSee_', x.ctx)(teamRow(who));
+ok('exceptions: Studio Today opens for Marketing & Brand but client details stay at their Arketa level (own sessions only)', tSee(brand) && tAccess(brand) === 'own' && !tSee(mentor) && x.call(mentor, { action: 'today' }).code === 'forbidden');
+ok('exceptions: someone unlinked gets nothing', (() => { const n = x.person('Nan', 'member', false); return xid(n) === '' && !oversees(n); })());
+
+// Second layout (owner, 2026-12-30). Built from the layout in the server code, with placeholder titles for the existing rows.
+const y = makeWorld();
+const L2 = vm.runInContext('RES_LAYOUT_V2', y.ctx), RM = vm.runInContext('RES_REMOVE_V2', y.ctx);
+let k = 0; const keep = [];
+L2.forEach(sec => sec[2].forEach(it => { if (it[0]) keep.push(it[0]); }));
+keep.concat(RM).forEach(id => y.tables.Resources.push({ ResourceId: id, Title: 'Old ' + (k++), Url: 'https://example.com/' + k, Section: 'Old', Audience: 'everyone', SortOrder: k, Archived: false, Kind: '' }));
+y.tables.Resources.push({ ResourceId: 'r_extra', Title: 'Something an admin added', Url: 'https://example.com/x', Section: 'Mine', Audience: 'everyone', SortOrder: 99, Archived: false, Kind: '' });
+const before2 = y.tables.Resources.length, newCount = L2.reduce((n, sec) => n + sec[2].filter(it => !it[0]).length, 0);
+y.ctx.resLayoutV2_();
+const live = y.tables.Resources.filter(r => !r.Archived && r.ResourceId !== 'r_extra').sort((a, b) => a.SortOrder - b.SortOrder);
+const secs2 = []; live.forEach(r => { if (!secs2.includes(r.Section)) secs2.push(r.Section); });
+ok('layout 2: sections in order, no Leadership', secs2.join('|') === 'Essentials|Arketa how-to|Studio how-to|In the studio|Class guidelines|Apprenticeship', secs2.join('|'));
+ok('layout 2: removed entries are archived, not deleted, and new ones added once', RM.every(id => y.tables.Resources.find(r => r.ResourceId === id).Archived === true) && y.tables.Resources.length === before2 + newCount, String(newCount));
+ok('layout 2: 10 Arketa videos and 5 studio how-tos', live.filter(r => r.Section === 'Arketa how-to').length === 10 && live.filter(r => r.Section === 'Arketa how-to').every(r => r.Kind === 'video' || /^Old/.test(r.Title)) && live.filter(r => r.Section === 'Studio how-to').length === 5);
+ok('layout 2: renamed entries get their new title and link', L2.every(sec => sec[2].every(it => !it[0] || !it[1] || (() => { const r = y.tables.Resources.find(z => z.ResourceId === it[0]); return r.Title === it[1] && r.Url === it[2]; })())));
+ok('layout 2: the panic button stays for everyone', live.filter(r => r.Section === 'Studio how-to')[0].Audience === 'everyone');
+ok('layout 2: Class guidelines are 4 Drive files for instructors (apprentices included)', live.filter(r => r.Section === 'Class guidelines').length === 4 && live.filter(r => r.Section === 'Class guidelines').every(r => r.Audience === 'instructors' && r.Url.indexOf('https://drive.google.com/file/') === 0));
+ok('layout 2: Studio Today row stays first and for everyone', live[0].ResourceId === L2[0][2][0][0] && live[0].Audience === 'everyone');
+ok('layout 2: an entry it does not know about is left alone', y.tables.Resources.find(r => r.ResourceId === 'r_extra').Section === 'Mine');
+const snap2 = JSON.stringify(y.tables.Resources); y.ctx.resLayoutV2_();
+ok('layout 2: running it again adds nothing and changes nothing', JSON.stringify(y.tables.Resources) === snap2);
+const z = makeWorld(); z.ctx.seedV1_(); z.ctx.seedV14_(); const zb = JSON.stringify(z.tables.Resources); z.ctx.resLayoutV2_();
+ok('layout 2: a fresh copy without the studio rows is left alone', JSON.stringify(z.tables.Resources) === zb);
 
 out.forEach(l => console.log(l));
 console.log('resources ' + out.filter(l => l.startsWith('PASS')).length + ' passed, ' + out.filter(l => l.startsWith('FAIL')).length + ' failed');
