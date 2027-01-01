@@ -1253,3 +1253,4 @@ html:has(.readbar.pin) { scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b
 }
 .vw-ok + .quick { margin-top: 16px; }
 @media (max-width: 359px) { html:not([data-z="standard"]) .quick-tile { flex-direction: column; align-items: flex-start; gap: 6px; } }
+@media (max-width: 429px) { html[data-z="largest"] .quick-tile { flex-direction: column; align-items: flex-start; gap: 6px; } }

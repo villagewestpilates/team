@@ -414,7 +414,7 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 ## v83: Home as a launchpad (owner's ask, 2027-01-01). App only
 
 - **Full schedule** in the navy card is now an outlined, full-width button with an arrow. It opens the Studio tab. Only people the server gives Studio Today to have the card at all, so nobody gets a dead end.
-- **Quick shortcuts** (`quickLinks`): a 2x2 grid under "You're all caught up", or under unread bulletins. It is the first four links in the person's own Resources list, in that list's order. There is no pin and no new column (owner: no data changes). To change the four, change the order of Resources. Entries without a link, and ones that open a screen in the app, are skipped. Three items leave no gap; none hides the section.
+- **Quick shortcuts** (`quickLinks`): a 2x2 grid under "You're all caught up", or under unread bulletins. It is the first four links in the first category (Essentials) of the person's own Resources, in order. One category only, so Open and close can't slide onto Home. There is no pin and no new column (owner: no data changes). To change the four, change the order of Resources. Entries without a link, and ones that open a screen in the app, are skipped. Three items leave no gap; none hides the section.
 - **See all** opens Resources with any search or category cleared.
 - These four being on Home and in Resources is the owner's deliberate exception to "not the same thing in two places".
 - If the news feed design is built, it goes below the shortcuts, or the shortcuts move under the unread posts.

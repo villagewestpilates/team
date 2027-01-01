@@ -57,9 +57,9 @@ const data = (contacts, canPost, tools) => ({ ok: true, me: { id: 'p', name: 'Mo
   page = await open(line, false, 390);
   check('no Studio Today in Resources: Home shows no band', !(await page.$('.band')));
   await page.context().close();
-  const tools = [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Forms and tools', audience: 'everyone', screen: 'today' },
-    { id: 'r2', title: 'Opening and Closing Quick Reference', url: 'https://example.com/openclose', section: 'Documents', audience: 'everyone' },
-    { id: 'r3', title: 'Employee Handbook', url: 'https://example.com/handbook', section: 'Documents', audience: 'everyone' }];
+  const tools = [{ id: 'r1', title: 'Studio Today', url: 'https://example.com/old', section: 'Essentials', audience: 'everyone', screen: 'today' },
+    { id: 'r2', title: 'Opening and Closing Quick Reference', url: 'https://example.com/openclose', section: 'In the studio', audience: 'everyone' },
+    { id: 'r3', title: 'Employee Handbook', url: 'https://example.com/handbook', section: 'Essentials', audience: 'everyone' }].sort((a, b) => a.section < b.section ? -1 : 1);
   const people = [line[0], { name: 'Molly', phone: '+14105550111' }, { name: 'Jordan', phone: '+14105550122' }];
   for (const w of [390, 320]) {
     page = await open(people, false, w, w === 320 ? 'xl' : null, tools);

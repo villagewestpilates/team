@@ -425,10 +425,12 @@
       (w.updated ? '<p class="band-fresh">From Arketa, ' + esc(w.updated) + '</p>' : '') + '</section>';
   }
 
-  /** Quick shortcuts on Home: the first four links in this person's own Resources list, in that list's order.
+  /** Quick shortcuts on Home: the first four links in the first category (Essentials) of this person's own Resources, in order.
    *  No separate pin to keep up. Entries that open a screen in the app, or have no link yet, are skipped. */
   function quickLinks() {
-    var list = state.resources.filter(function (r) { return r.url && !r.screen; }).slice(0, 4);
+    var list = state.resources.filter(function (r) { return r.url && !r.screen; });
+    // One category only, so Open and close (In the studio) can never slide onto Home (owner, 2026-12-28).
+    list = list.filter(function (r) { return r.section === list[0].section; }).slice(0, 4);
     if (!list.length) return '';
     return '<section class="vw-sec quick"><div class="vw-h"><h2>Quick shortcuts</h2><button class="quick-all" data-tab="resources" data-seeall aria-label="See all resources">See all' + icon('chevron-right') + '</button></div><div class="quick-grid">' +
       list.map(function (r) {
