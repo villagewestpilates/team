@@ -27,7 +27,7 @@ const basePost = { id: 'a', title: 'Mother\'s Day photos', body: 'We\'re making 
       const q = JSON.parse(route.request().postData() || '{}'); let out = { ok: true };
       if (!/^(boot|viewPost|today)$/.test(q.action)) s.sent.push(q);
       if (q.action === 'boot') out = { ok: true, me: { id: who.id, name: who.name, firstName: who.firstName, role: who.poster ? 'poster' : 'member', tools: !!who.poster, apprentice: false }, settings: { beta: true }, categories: CATS, posts: s.posts, canPost: !!who.poster, people: who.poster ? PEOPLE : [], defaultCategory: 'cat_announcements', serverTime: '2026-11-25T18:44:00Z' };
-      else if (q.action === 'replies') { if (s.slow) await s.slow; out = s.noList ? { ok: false, message: 'The comments didn\'t load.' } : { ok: true, postId: 'a', people: s.people, comments: s.replies }; }
+      else if (q.action === 'replies') { if (s.slow) await s.slow; out = s.noList ? { ok: false, message: 'The comments didn\'t load.' } : { ok: true, postId: 'a', people: s.people, comments: s.replies, canTag: s.canTag, all: s.all }; }
       else if (q.action === 'replyFile') { const id = 'rf' + Object.keys(s.files).length; s.files[id] = { mime: q.mime, size: q.size, thumb: q.thumb, buf: Buffer.alloc(0) }; out = { ok: true, fileId: id, chunk: CH }; }
       else if (q.action === 'replyChunk') {
         const f = s.files[q.fileId], b = Buffer.from(q.data, 'base64');
@@ -35,7 +35,7 @@ const basePost = { id: 'a', title: 'Mother\'s Day photos', body: 'We\'re making 
         if (q.start !== f.buf.length) out = { ok: true, next: f.buf.length }; else { f.buf = Buffer.concat([f.buf, b]); out = f.buf.length === f.size ? { ok: true, done: true } : { ok: true, next: f.buf.length }; }
       } else if (q.action === 'replySend') {
         if (s.refuse) { out = { ok: false, code: 'error', message: 'That didn\'t send. Try again in a moment.' }; s.refuse = false; }
-else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.length, me = s.people.findIndex(p => p.name === who.name); s.replies = s.replies.concat([Object.assign({ id, by: me, mine: true, can: true, at: '2026-11-25T18:44:00Z', note: q.note.trim(), reactions: [], files: q.fileIds.map(f => ({ id: f, mime: s.files[f].mime, size: s.files[f].size, thumb: s.files[f].thumb })) }, to ? { parent: to.parent || to.id } : {})]); s.posts[0].comments = s.replies.length; out = { ok: true, id, posts: s.posts }; }
+else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.length, me = s.people.findIndex(p => p.name === who.name); s.replies = s.replies.concat([Object.assign({ id, by: me, mine: true, can: true, at: '2026-11-25T18:44:00Z', note: q.note.trim(), reactions: [], files: q.fileIds.map(f => ({ id: f, mime: s.files[f].mime, size: s.files[f].size, thumb: s.files[f].thumb })) }, to ? { parent: to.parent || to.id } : {})]); s.posts[0].comments = s.replies.length; Object.assign(s.replies[s.replies.length - 1], { tags: s.tags }); out = { ok: true, id, tags: s.tags || [], posts: s.posts }; }
       } else if (q.action === 'replyGet') { const f = s.files[q.fileId], e = Math.min(f.buf.length, q.start + CH); out = { ok: true, data: f.buf.subarray(q.start, e).toString('base64'), next: e, size: f.buf.length, mime: f.mime }; }
       else if (q.action === 'replyReact') { if (s.hold) await s.hold; const r = s.replies.find(x => x.id === q.replyId); if (s.noReact) out = { ok: false, code: 'gone', message: 'That comment was removed.' }; else { const l = (r.reactions || []).map(x => ({ kind: x.kind, mine: x.kind === q.kind, names: x.names })); if (q.kind && !l.some(x => x.mine)) l.push({ kind: q.kind, mine: true, names: [] }); r.reactions = l.filter(x => x.mine || x.names.length); out = { ok: true, reactions: r.reactions }; } }
       else if (q.action === 'replyRemove') { s.replies = s.replies.filter(r => r.id !== q.replyId); s.posts[0].comments = s.replies.length; out = { ok: true, posts: s.posts }; }
@@ -73,8 +73,8 @@ else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.lengt
 
   // Writing one
   s = await session(ian, { ask: true, comments: 0 }); await open(s); await s.page.waitForSelector('.cm-none');
-  check('a line says who sees it and where photos may go', /Visible to everyone who sees this bulletin\.Photos may be shared on Instagram\./.test(await text(s, '#cm-form')));
-  await s.page.click('[data-rp-send]'); check('an empty comment is caught', /Write something/.test(await text(s, '#rp-error')));
+  await s.page.click('#cm-note'); check('a line says who sees it and where photos may go', await s.page.isVisible('.cm-form .rp-quiet') && /Visible to everyone who sees this bulletin\.Photos may be shared on Instagram\./.test(await text(s, '#cm-form')));
+  check('the send button waits until there is something to post', !(await s.page.isVisible('#cm-post')));
   await s.page.fill('#cm-note', 'Mom and me last summer');
   await s.page.setInputFiles('#rp-input', pics[0]); await s.page.waitForSelector('.rp-tile'); check('the count shows', (await text(s, '.cm-of')) === '1 of 6 added'); await s.page.click('[data-rp-drop]'); await s.page.waitForFunction(() => !document.querySelector('.rp-tile'));
   await s.page.setInputFiles('#rp-input', [pics[0], pics[1], mov]); await s.page.waitForFunction(() => document.querySelectorAll('.rp-tile').length === 3 && !document.getElementById('rp-line').textContent, null, { timeout: 30000 });
@@ -107,7 +107,8 @@ else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.lengt
     { id: 'c3', by: 1, mine: false, can: true, parent: 'c1', to: 'Mia', at: '2026-11-25T15:10:00Z', note: 'Found a good one from 1994', files: [], reactions: [] },
     { id: 'c4', by: 1, mine: false, can: true, at: '2026-11-25T18:14:00Z', note: 'Us at the beach <b>last</b> summer', files: [0, 1, 2].map(i => ({ id: 'rf' + i, mime: f[i].mime, size: f[i].size, thumb: f[i].thumb })), reactions: [] },
     { id: 'c5', by: 2, mine: false, can: true, only: true, at: '2026-11-23T18:14:00Z', note: 'Mine is a little silly', files: [], reactions: [] }];
-  const chips = (s, id) => s.page.$$eval('[data-cm="' + id + '"] .rc-chip', c => c.map(x => x.querySelector('.rc-pic').getAttribute('aria-label') + ':' + x.lastChild.textContent).join('|'));
+  const chips = (s, id) => s.page.$$eval('[data-cm="' + id + '"] .rc-count', c => c.map(x => [...x.querySelectorAll('.rc-pic')].map(y => y.getAttribute('aria-label')).join('+') + ':' + x.lastChild.textContent).join('|'));
+  const named = (s, id) => s.page.$$eval('[data-cm="' + id + '"] .rc-chip', c => c.map(x => x.querySelector('.rc-pic').getAttribute('aria-label') + ':' + x.lastChild.textContent).join('|'));
   for (const size of ['', 'largest']) {
     s = await session(mia, Object.assign({ ask: true, comments: 5 }, boss), list(), size); s.files = files; s.people[1].photo = face;
     check('the count shows in the list' + (size && ', largest text'), /5 comments/.test(await text(s, '[data-open="a"]')) && await s.noSideways()); if (!size) { await s.page.waitForTimeout(600); await s.shot('3-list'); }
@@ -116,7 +117,7 @@ else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.lengt
     check('answers sit under their comment', (await s.page.$$('.cm-kids .cm')).length === 2 && (await s.page.$$('.cm-thread')).length === 3 && /To Mia/.test(await text(s, '[data-cm="c3"]')));
     check('an old private reply is marked and can\'t be answered', /Private reply/.test(await text(s, '[data-cm="c5"]')) && !(await s.page.$('[data-cm-answer="c5"]')) && (await s.page.$$('.cm-only')).length === 1);
     check('a comment is shown as plain text', /<b>last<\/b>/.test(await text(s, '[data-cm="c4"]'))); check('portraits when there are any, initials otherwise', !!(await s.page.$('[data-cm="c4"] .portrait img')) && !(await s.page.$('[data-cm="c1"] .portrait img')));
-    check('buttons are big enough to tap', await s.page.$$eval('.cm-act, .cm-pic, #cm-post', b => b.every(x => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 44)));
+    check('buttons are big enough to tap', await s.page.$$eval('.cm-act, .cm-like, .rc-count, .cm-pic', b => b.length > 8 && b.every(x => x.getBoundingClientRect().height >= 44 && x.getBoundingClientRect().width >= 44)));
 
     // Answering
     await s.page.fill('#cm-note', 'half'); await s.page.click('[data-cm-answer="c3"]'); check('Reply says who it is to, keeps the words, and is ready to type', /Replying to Ian/.test(await text(s, '#cm-to')) && await s.page.evaluate(() => document.activeElement.id === 'cm-note' && document.activeElement.value === 'half')); await s.page.waitForTimeout(500); await s.shot('5-answering');
@@ -124,15 +125,15 @@ else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.lengt
     check('the answer goes to that comment and lands in the thread', s.sent.filter(q => q.action === 'replySend').pop().to === 'c3' && /To Ian Perfect!/.test(await text(s, '.cm-kids .cm:last-child')) && (await text(s, '#cm-h')) === '6 comments');
 
     // Reactions
-    check('more than two names become a count', (await chips(s, 'c1')) === 'Heart:Ian +2', await chips(s, 'c1'));
-    await s.page.click('[data-cm="c1"] .cm-note'); await s.page.waitForSelector('.rc-tray'); check('tapping a comment opens five reactions and names everyone', (await s.page.$$('.rc-tray button')).length === 5 && (await chips(s, 'c1')) === 'Heart:Ian, Mia, Leah'); check('they fit', await s.noSideways()); await s.page.evaluate(() => document.querySelector('.cms').scrollIntoView()); await s.page.waitForTimeout(300); await s.shot('6-react');
+    check('reactions show as the emoji and a count, and nothing says React', !/React\b/.test(await text(s, '#cm-list')) && (await chips(s, 'c1')) === 'Heart:3', await chips(s, 'c1'));
+    await s.page.click('[data-cm="c1"] .cm-note'); await s.page.waitForSelector('.rc-tray'); check('tapping a comment opens five reactions and names everyone', (await s.page.$$('.rc-tray button')).length === 5 && (await named(s, 'c1')) === 'Heart:Ian, Mia, Leah'); check('they fit', await s.noSideways()); await s.page.evaluate(() => document.querySelector('.cms').scrollIntoView()); await s.page.waitForTimeout(300); await s.shot('6-react');
     let free; s.hold = new Promise(r => { free = r; });
-    await s.page.click('[data-rc-give="like"]'); check('it shows at once and the tray closes', (await chips(s, 'c1')) === 'Thumbs up:You|Heart:Ian +2' && !(await s.page.$('.rc-tray')));
-    await s.page.click('[data-rc-open="c1"]'); await s.page.click('[data-rc-give="love"]'); free(); s.hold = null; await s.page.waitForTimeout(500);
-    check('changing it quickly keeps the last one', (await chips(s, 'c1')) === 'Heart:You +3' && s.sent.filter(q => q.action === 'replyReact').map(q => q.kind).join() === 'like,love', await chips(s, 'c1'));
-    await s.page.click('[data-rc-open="c1"]'); check('the one given is marked', (await s.page.getAttribute('[data-rc-give="love"]', 'aria-pressed')) === 'true'); await s.page.click('[data-rc-give="love"]'); await s.page.waitForTimeout(300); check('tapping it again takes it back', (await chips(s, 'c1')) === 'Heart:Ian +2');
-    s.noReact = true; await s.page.click('[data-rc-open="c4"]'); await s.page.click('[data-rc-give="clap"]'); await s.page.waitForTimeout(400); check('one that did not save comes off again, and says so', (await chips(s, 'c4')) === '' && /was removed/.test(await text(s, '#toast'))); s.noReact = false;
-    await s.page.click('[data-cm="c2"] .cm-note'); check('no reactions on your own', !(await s.page.$('.rc-tray')) && !(await s.page.$('[data-rc-open="c2"]')));
+    await s.page.click('[data-rc-give="like"]'); check('it shows at once and the tray closes', (await chips(s, 'c1')) === 'Thumbs up+Heart:4' && !(await s.page.$('.rc-tray')));
+    await s.page.click('.cm-like[data-rc-open="c1"]'); await s.page.click('[data-rc-give="love"]'); free(); s.hold = null; await s.page.waitForTimeout(500);
+    check('changing it quickly keeps the last one', (await chips(s, 'c1')) === 'Heart:4' && s.sent.filter(q => q.action === 'replyReact').map(q => q.kind).join() === 'like,love', await chips(s, 'c1'));
+    await s.page.click('.cm-like[data-rc-open="c1"]'); check('the one given is marked', (await s.page.getAttribute('[data-rc-give="love"]', 'aria-pressed')) === 'true'); await s.page.click('[data-rc-give="love"]'); await s.page.waitForTimeout(300); check('tapping it again takes it back', (await chips(s, 'c1')) === 'Heart:3');
+    s.noReact = true; await s.page.click('.cm-like[data-rc-open="c4"]'); await s.page.click('[data-rc-give="clap"]'); await s.page.waitForTimeout(400); check('one that did not save comes off again, and says so', (await chips(s, 'c4')) === '' && /was removed/.test(await text(s, '#toast'))); s.noReact = false;
+    await s.page.click('[data-cm="c2"] .rc-count'); check('on your own you see who reacted, and can\'t react', (await named(s, 'c2')) === 'Thumbs up:Jo' && !(await s.page.$('.rc-tray')) && !(await s.page.$('[data-cm="c2"] .cm-like')));
 
     // Photos and videos
     await s.page.click('[data-rp-view="rf0"]'); await s.page.waitForSelector('.viewer img'); await s.page.waitForFunction(() => document.querySelector('.viewer img').naturalWidth === 1620); await s.shot('7-viewer');
@@ -143,11 +144,22 @@ else { const to = s.replies.find(r => r.id === q.to), id = 'n' + s.replies.lengt
     await s.page.keyboard.press('Escape');
 
     // Removing
-    check('Remove stays out of the way on other people\'s comments', !(await s.page.$('[data-rp-remove="c1"]'))); await s.page.click('[data-rc-open="c1"]'); await s.page.click('[data-rp-remove="c1"]'); await s.page.waitForSelector('.sheet'); check('removing someone else\'s says what happens', /Everyone stops seeing it/.test(await text(s, '.sheet')));
+    check('Remove stays out of the way on other people\'s comments', !(await s.page.$('[data-rp-remove="c1"]'))); await s.page.click('.cm-like[data-rc-open="c1"]'); await s.page.click('[data-rp-remove="c1"]'); await s.page.waitForSelector('.sheet'); check('removing someone else\'s says what happens', /Everyone stops seeing it/.test(await text(s, '.sheet')));
     await s.page.click('[data-sheet="rpremove"]'); await s.page.waitForSelector('.cm-gone'); check('its answers stay under an empty place', (await s.page.$$('.cm-kids .cm')).length === 3 && (await text(s, '#cm-h')) === '5 comments');
     await s.page.click('[data-edit]'); await s.page.waitForSelector('#f-title'); await s.page.click('[data-more]'); await s.page.click('[data-archive]'); check('removing the post warns about its comments', /5 comments are removed too/.test(await text(s, '.sheet')));
     check('no script errors, conversation', !s.errors.length, s.errors.join(' ')); await s.ctx.close();
   }
+
+  // Tagging
+  { s = await session(mia, { ask: true, comments: 5 }, list()); s.files = files; s.people[1].photo = face; s.canTag = [{ name: 'Ian Preston', tag: 'Ian' }, { name: 'Jo Hartman', tag: 'Jo' }]; s.all = 9; await open(s); await s.page.waitForSelector('.cm');
+    const rows = () => s.page.$$eval('.tg-row b', b => b.map(x => x.textContent).join()), val = () => s.page.inputValue('#cm-note');
+    await s.page.click('#cm-note'); await s.page.keyboard.type('Ask mia@'); check('an email address offers nobody', (await rows()) === ''); await s.page.fill('#cm-note', ''); await s.page.keyboard.type('Thanks @'); check('typing @ offers everyone who can see it', (await rows()) === 'Everyone,Ian Preston,Jo Hartman'); check('Everyone says how many it alerts', /Alerts all 9 people/.test(await text(s, '.tg')));
+    await s.page.waitForTimeout(400); await s.shot('9-tagging'); check('the names fit, and are big enough to tap', await s.noSideways() && await s.page.$$eval('.tg-row', b => b.every(x => { const q = x.getBoundingClientRect(); return q.height >= 44 && q.top >= 0 && q.bottom <= innerHeight; })));
+    await s.page.keyboard.type('har'); check('typing narrows it, by last name too', (await rows()) === 'Jo Hartman'); await s.page.click('.tg-row'); check('tapping a name puts it in and keeps the keyboard up', (await val()) === 'Thanks @Jo ' && await s.page.evaluate(() => document.activeElement.id === 'cm-note') && (await rows()) === '');
+    await s.page.keyboard.type('and @'); await s.page.keyboard.press('ArrowDown'); await s.page.keyboard.press('Enter'); check('arrows and Enter choose too', (await val()) === 'Thanks @Jo and @Ian '); await s.page.keyboard.type('@i'); await s.page.keyboard.press('Escape'); check('Escape puts the names away and stays on the bulletin', (await rows()) === '' && !!(await s.page.$('.cms')));
+    await s.page.keyboard.press('Backspace'); await s.page.click('.cm-h'); check('so does tapping elsewhere', (await rows()) === ''); await s.page.fill('#cm-note', 'Thanks @Jo and @ian <b>x</b> @Joan'); s.tags = ['Ian', 'Jo']; await s.page.click('[data-rp-send]'); await s.page.waitForFunction(() => document.querySelectorAll('.cm-tag').length);
+    check('tags stand out, other words and half names do not', (await s.page.$$eval('.cm-tag', b => b.map(x => x.textContent).join())) === '@Jo,@ian' && /<b>x<\/b> @Joan/.test(await text(s, '#cm-list'))); check('no script errors, tagging', !s.errors.length, s.errors.join(' ')); await s.ctx.close();
+    s = await session(ian, { ask: true, comments: 1 }, [Object.assign(list()[0], { can: false })], 'largest'); s.canTag = [{ name: 'Jo Hartman', tag: 'Jo' }]; await open(s); await s.page.waitForSelector('.cm'); await s.page.click('#cm-note'); await s.page.keyboard.type('@'); check('someone who isn\'t an admin is not offered Everyone, and it fits at the largest text', (await rows()) === 'Jo Hartman' && await s.noSideways()); await s.shot('9-tagging-largest'); await s.ctx.close(); }
 
   // Nothing is lost while the list loads or fails
   { let free; s = await session(ian, { ask: true, comments: 1, readAt: '' }, [Object.assign(list()[0], { can: false })]); s.slow = new Promise(r => { free = r; });

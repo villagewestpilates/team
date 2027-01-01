@@ -10,7 +10,8 @@ var WORDS = {
   nudge: ['Still to read', 'Open the app to read it.', 'vw-new'],
   remind: ['Still to read', 'Open the app to read it.', 'vw-new'],
   reply: ['New comment on your post', 'Open the app to see it.', 'vw-reply'],
-  answer: ['Someone answered your comment', 'Open the app to see it.', 'vw-reply']
+  answer: ['Someone answered your comment', 'Open the app to see it.', 'vw-reply'],
+  tag: ['You were tagged in a comment', 'Open the app to see it.', 'vw-reply']
 };
 function ask() {
   var info = self.registration.pushManager.getSubscription().then(function (sub) {
