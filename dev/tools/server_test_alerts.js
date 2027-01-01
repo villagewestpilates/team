@@ -54,7 +54,7 @@ function world() {
 { // What a phone may ask
   const w = world(); w.mode('live'); const mia = w.person('Mia', 'poster', false), ian = w.person('Ian', 'member', false); w.phone(ian, 'ian'); w.post(mia); w.post(mia);
   const ask = e => w.ctx.route_({ action: 'pushInfo', endpoint: e }); let x = ask('https://web.push.apple.com/ian');
-  ok('a known phone gets a kind and an unread count, and nothing else', x.ok && x.kind === 'post' && x.unread === 2 && Object.keys(x).sort().join() === 'kind,ok,unread', JSON.stringify(x));
+  ok('a known phone gets a kind, an unread count and the bulletin\'s id, and nothing else', x.ok && x.kind === 'post' && x.unread === 2 && Object.keys(x).sort().join() === 'kind,ok,post,unread' && x.post === w.tables.Posts[1].PostId, JSON.stringify(x));
   w.call(ian, { action: 'markRead', postId: w.tables.Posts[0].PostId }); ok('the count follows what was read', ask('https://web.push.apple.com/ian').unread === 1);
   ok('an unknown, empty or made-up address gets nothing', [ask('https://web.push.apple.com/zz'), ask(''), ask('https://example.com/x'), ask(undefined)].every(r => JSON.stringify(r) === '{"ok":false}'));
   w.call(ian, { action: 'pushOff', endpoint: 'https://web.push.apple.com/ian' }); ok('nor does a phone that was switched off', ask('https://web.push.apple.com/ian').ok === false);
@@ -75,7 +75,10 @@ function world() {
   r = say(mia, 'Hello @all'); ok('@all from someone who isn\'t an admin is only words', !w.mails.length && !r.tags.length && list(mia).all === undefined, w.to());
   r = say(ada, 'Hello @All, and @Jo'); ok('@all from an admin reaches everyone once', w.to() === 'ian@example.com,jo@example.com,mia@example.com,pat@example.com' && r.tags.length === 2, w.to()); ok('and the count said so', list(ada).all === 4, list(ada).all);
   w.phone(jo, 'jo'); w.phone(mia, 'mia'); say(ada, 'Again @all'); ok('phones first, email for the rest', w.pushes.length === 2 && w.to() === 'ian@example.com,pat@example.com', w.to());
-  const kind = e => w.ctx.route_({ action: 'pushInfo', endpoint: 'https://web.push.apple.com/' + e }).kind; ok('each phone is told the right thing', kind('jo') === 'tag' && kind('mia') === 'reply'); w.tables.Push.length = 0;
+  const kind = e => w.ctx.route_({ action: 'pushInfo', endpoint: 'https://web.push.apple.com/' + e }).kind; ok('each phone is told the right thing', kind('jo') === 'tag' && kind('mia') === 'reply'); const where = e => w.ctx.route_({ action: 'pushInfo', endpoint: 'https://web.push.apple.com/' + e }), now = w.tables.Replies[w.tables.Replies.length - 1].ReplyId;
+  ok('and which bulletin and comment to open', where('jo').post === id && where('jo').reply === now, JSON.stringify(where('jo'))); ok('the email button opens that comment too', w.mails.every(m => m.body.includes('&p=' + id + '&c=' + now)));
+  { const row = w.tables.Posts.find(p => p.PostId === id), was = row.Audience; row.Audience = 'people'; row.AudienceIds = ian.PersonId; ok('never a bulletin they can no longer see', where('jo').ok && !where('jo').post && !where('jo').reply); row.Audience = was; row.AudienceIds = ''; }
+  w.tables.Push.length = 0;
   const few = w.post(mia, { askReplies: true, title: 'Few', audience: 'people', audienceIds: [ian.PersonId] }); const names = list(ian, few).canTag.map(t => t.name).join();
   ok('only people who can see the bulletin are offered', !/Jo|Pat|Tess|Gone|Ian/.test(names) && /Mia/.test(names), names); say(ian, 'Hey @Jo', '', few); ok('and tagging anyone else does nothing', w.to() === 'mia@example.com', w.to());
   say(ada, 'Hey @all', '', few); ok('@all stays with that bulletin\'s people', w.to() === 'ian@example.com,mia@example.com', w.to());

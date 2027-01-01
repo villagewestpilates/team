@@ -1278,6 +1278,7 @@
     render(opts.anim || 'slide');
     window.scrollTo(0, 0);
     api('viewPost', { postId: id }).catch(function () {});
+    alertDone(id);
     if (!lsGet('vwp.swipetip') && 'ontouchstart' in window) { lsSet('vwp.swipetip', '1'); setTimeout(function () { if (state.view === 'post') toast('Tip: swipe sideways to go back'); }, 900); }
   }
 
@@ -1396,7 +1397,7 @@
 
   // On posts where the poster has comments on. Everyone who can see the post sees them. Replies sent before comments (v78)
   // were private and stay that way: the server only sends those to the sender, the poster and managers, marked `only`.
-  var RP_MAX = 6, RP_VIDEO_MAX = 100 * 1024 * 1024, CM_FRESH = 15000, rpDraft = {}, rpBlobs = {}, rpSeq = 0;
+  var RP_MAX = 6, RP_VIDEO_MAX = 100 * 1024 * 1024, CM_FRESH = 15000, rpDraft = {}, rpBlobs = {}, rpSeq = 0, cmGoal = '', cmAsked = '';
   function rpFor(id) { return rpDraft[id] || (rpDraft[id] = { note: '', to: null, files: [], sending: false, line: '', error: '' }); }
   /** A post that asks for something to share says so, in one quiet line. There is no box to tick (owner, 2026-12-21). */
   function rpShares(p) { return /\binstagram\b|\bsocial( media|s)?\b/i.test(p.title + '\n' + p.body); }
@@ -1430,7 +1431,7 @@
       if (c.turn !== turn) return;
       if (res && res.ok) { c.list = res.comments || []; c.people = res.people || []; c.canTag = res.canTag || []; c.all = res.all || 0; c.at = Date.now(); var p = byId(id); if (p) p.comments = c.list.filter(function (x) { return !x.gone; }).length; }
       else c.error = (res && res.message) || 'The comments didn\'t load.';
-    }).catch(function () { c.error = 'The comments didn\'t load. Check your connection.'; }).then(function () { if (c.turn === turn) c.busy = false; if (state.cm === c) cmDraw(id); });
+    }).catch(function () { c.error = 'The comments didn\'t load. Check your connection.'; }).then(function () { if (c.turn === turn) c.busy = false; if (state.cm === c) { cmDraw(id); cmReach(id); } });
   }
   /** Stops a list that is still loading from replacing a change made since. */
   function cmTouch() { if (state.cm) { state.cm.turn = (state.cm.turn || 0) + 1; state.cm.busy = false; } }
@@ -1547,6 +1548,13 @@
     $('cm-note').disabled = d.sending; $('cm-note').placeholder = d.to ? 'Reply to ' + d.to.name : 'Add a comment'; cmReady(d); cmGrow($('cm-note')); tgShut();
     $('cm-pic').disabled = d.sending || d.files.length >= RP_MAX;
     $('cm-post').disabled = d.sending;
+  }
+  /** Arriving from an alert or an email: shows the comment it was about. If the list was already on its way without it, asks once more. */
+  function cmReach(id) {
+    var want = cmGoal; if (!want || !cmOn(id) || !state.cm.list) return;
+    if (rcFind(want)) { cmGoal = cmAsked = ''; cmShow(want); }
+    else if (cmAsked !== want) { cmAsked = want; cmLoad(id, true); }
+    else cmGoal = cmAsked = '';
   }
   function cmShow(rid) {
     var el = document.querySelector('[data-cm="' + rid + '"]'); if (!el) return;
@@ -3278,9 +3286,12 @@
     // Opening the app always starts on Home, whatever screen it was on when the icon was saved.
     // The one exception is an email link that points at a post with &p=POSTID.
     var qs = new URLSearchParams(location.search), p = qs.get('p'), start = '#/home';
+    cmGoal = p ? qs.get('c') || '' : '';
     var keep = [];
-    qs.forEach(function (v, k) { if (k !== 'p') keep.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+    qs.forEach(function (v, k) { if (k !== 'p' && k !== 'c') keep.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
     if (p && byId(p)) start = '#/post/' + p;
+    // A post newer than what this phone had saved: open it once the fresh list is in.
+    else if (p) goal = { p: p, c: cmGoal };
     // The app just loaded a newer version of itself: stay on the screen the person was on.
     try { var back = sessionStorage.getItem('vwp.back'); sessionStorage.removeItem('vwp.back'); if (/^#\/(home|bulletins|resources|contact|today)$/.test(back || '')) start = back; } catch (e) {}
     try { history.replaceState({ vwp: 1, d: 0 }, '', location.pathname + (keep.length ? '?' + keep.join('&') : '') + start); } catch (e) {}
@@ -3299,6 +3310,68 @@
     showLinkProblem();
   }
 
+  /* ---------- Opening what an alert was about ---------- */
+
+  // goal is a bulletin still to be opened. cmGoal is the comment to show on it once its comments are in.
+  var goal = null, touched = 0, IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function goalTry(fresh) {
+    if (!goal || !state.me) return;
+    var g = goal;
+    if (!byId(g.p)) { if (fresh) { goal = null; toast('That post is no longer available.'); } return; }
+    goal = null;
+    // Something half written stays where it is.
+    if (state.draft || modalOpen()) return;
+    cmGoal = g.c || '';
+    if (cmOn(g.p)) { if (cmHas(byId(g.p))) cmLoad(g.p, true); } else openPost(g.p);
+  }
+  function goalGo(to) { goal = { p: to.p, c: to.c }; if (state.me && byId(to.p)) goalTry(); else if (state.me && !booting) refresh(); }
+  function alertDb(work) {
+    return new Promise(function (ok, no) {
+      var open = indexedDB.open('vwp-alerts', 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore('shown', { keyPath: 'tag' }); open.result.createObjectStore('tap', { keyPath: 'tag' }); };
+      open.onerror = function () { no(open.error); };
+      open.onsuccess = function () {
+        var db = open.result, t = db.transaction(['shown', 'tap'], 'readwrite'), got = work(t.objectStore('shown'), t.objectStore('tap'));
+        t.oncomplete = function () { db.close(); ok(got); }; t.onabort = t.onerror = function () { db.close(); no(t.error); };
+      };
+    });
+  }
+  /** Looks once for an alert that was just tapped. sw.js notes the tap. On an iPhone it often can't, so there an alert that was shown
+   *  and is now gone from the phone's list counts as tapped, unless the person is already doing something. Each is used once. */
+  function alertLook(since) {
+    if (!state.me || !('serviceWorker' in navigator)) return;
+    var shown, tap;
+    alertDb(function (a, b) { shown = a.getAll(); tap = b.get('tap'); }).then(function () {
+      var hit = tap.result, old = Date.now() - 12 * 3600000;
+      if (hit) return hit.at > Date.now() - 120000 ? hit : alertDb(function (a, b) { b.clear(); }).then(function () { return null; });
+      var mine = shown.result.filter(function (x) { return x.at > old; });
+      if (!IOS || !mine.length || touched > since) return null;
+      return pushReg().then(function (reg) { return reg ? reg.getNotifications() : null; }).then(function (up) {
+        if (!up) return null;
+        return mine.filter(function (x) { return !up.some(function (n) { return n.tag === x.tag; }); }).sort(function (a, b) { return b.at - a.at; })[0] || null;
+      });
+    }).then(function (hit) {
+      if (!hit || (hit.tag !== 'tap' && touched > since)) return;
+      return alertDb(function (a, b) { b.clear(); a.delete('vw-' + (hit.c || hit.p)); }).then(function () { goalGo(hit); });
+    }).catch(function () {});
+  }
+  /** The note can land a moment after the app is on screen, so it looks a few times. */
+  function alertCheck() { var since = Date.now(); [0, 400, 1200, 2500].forEach(function (ms) { setTimeout(function () { if (document.visibilityState === 'visible') alertLook(since); }, ms); }); }
+  /** Opening a bulletin settles its alerts, so they can't pull the app there again later. */
+  function alertDone(p) {
+    if (!('serviceWorker' in navigator) || !window.indexedDB) return;
+    var all, gone = [];
+    alertDb(function (a) { all = a.getAll(); all.onsuccess = function () { all.result.forEach(function (x) { if (x.p === p) { gone.push(x.tag); a.delete(x.tag); } }); }; }).then(function () {
+      return gone.length && pushReg().then(function (reg) { return reg && reg.getNotifications(); }).then(function (up) { (up || []).forEach(function (n) { if (gone.indexOf(n.tag) !== -1) n.close(); }); });
+    }).catch(function () {});
+  }
+  document.addEventListener('pointerdown', function () { touched = Date.now(); }, true);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', function (e) { if (e.data === 'alert') alertCheck(); });
+    // Phones can hold on to an old copy of sw.js, so each opening asks for the newest.
+    navigator.serviceWorker.getRegistration('./').then(function (reg) { if (reg) return reg.update(); }).catch(function () {});
+  }
+
   var booting = false, seenSaved = false;
   function boot() {
     if (booting) return;
@@ -3312,6 +3385,7 @@
       applyData(cached);
       firstRoute();
       render('fade');
+      alertCheck();
     } else if (!state.me) {
       showSkeleton();
     }
@@ -3326,9 +3400,10 @@
         saveCache(res);
         lsSet(STORE_KEY, state.k);
         if (!seenSaved) { seenSaved = true; lsSet('vwp.seen', res.serverTime || new Date().toISOString()); }
-        if (first) { firstRoute(); render('fade'); }
+        if (first) { firstRoute(); render('fade'); alertCheck(); }
         else if (state.view === 'tab' && !wasTyping) { var y = window.scrollY; render(); window.scrollTo(0, y); }
         else if (state.view === 'tab') { refreshBulletins(); renderTabbar(); }
+        goalTry(true);
         dirAsk();
       } else if (res && res.code === 'auth') {
         lostAccess();
@@ -3351,6 +3426,7 @@
         applyData(res); saveCache(res);
         if (state.view === 'tab' && !typing) { var y = window.scrollY; render(); window.scrollTo(0, y); }
         else if (state.view === 'post' && byId(state.postId) && cmHas(byId(state.postId))) cmLoad(state.postId);
+        goalTry(true);
       } else if (res && res.code === 'auth') lostAccess();
       if (done) done(!!(res && res.ok));
     }).catch(function () { if (done) done(false); });
@@ -3393,6 +3469,7 @@
   document.addEventListener('visibilitychange', function () {
     // Staff numbers are checked again every time the app comes back, however short the break.
     if (document.visibilityState === 'visible' && state.me && state.dir) { if (onContact()) { loadDir(); dirRedraw(); } else state.dir = null; }
+    if (document.visibilityState === 'visible' && state.me) alertCheck();
     if (document.visibilityState === 'visible' && state.me && Date.now() - state.loadedAt > 60000 && !marking) refresh();
     if (document.visibilityState === 'visible' && Date.now() - versionAt > 60000) checkVersion();
   });

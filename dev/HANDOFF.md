@@ -379,3 +379,13 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **@all** is for the app's admins (`canTagAll_`, Role = admin), and reaches that bulletin's audience only. From anyone else it is just words.
 - **One alert per person for each comment**, even if they are answered, tagged and in @all. New alert kind `tag`.
 - SEED_VERSION 19 adds the `Tags` column. Older app copies keep working and show tags as plain words.
+
+## v80 (2027-01-01): an alert opens what it is about (owner's ask and yes)
+
+Before this, tapping a phone alert only brought the app forward, on Home. Email links already opened the bulletin; now they also go to the comment.
+
+- **Server**: the last alert per person is kept as `{kind, post, reply}`. `pushInfo` returns `post` and `reply` ids (no names or titles), and only while that person can still see the bulletin. Comment emails link with `&c=<comment id>`.
+- **sw.js**: each alert has its own tag and carries the ids. It notes each alert shown, and each tap, in IndexedDB `vwp-alerts` (stores `shown` and `tap`; ids and times only), then brings the app forward and tells it to look, or opens `?p=&c=`.
+- **app.js, "Opening what an alert was about"**: `alertCheck` looks at 0, 0.4, 1.2 and 2.5 seconds after opening or coming back. A noted tap under two minutes old wins. `goal` is the bulletin still to open, `cmGoal` the comment to show. A half-written post or an open sheet is never left.
+- **Why the second way on iPhone**: iOS often opens the app without telling sw.js about the tap (WebKit 268797) and ignores the address asked for (263687). So on an iPhone an alert that was shown in the last 12 hours and is gone from the phone's list counts as tapped. Known side effect: swiping an alert away and then opening the app opens that bulletin once. Reading a bulletin clears its alerts.
+- **Checks**: `dev/tools/alerttap.js` runs the real sw.js against a pretend notification list. A real iPhone has not been tested from here.
