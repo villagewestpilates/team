@@ -114,6 +114,15 @@ ok('the count on the post matches what each person sees', [ian, jo, pat, mia, le
 ok('oldest first', names(thread(pat)).map(n => n.split(' ')[0]).join() === 'Ian,Jo,Mia', names(thread(pat)).join());
 ok('a second comment is fine, the same one arriving twice is kept once', say(ian, 'Another thought').ok && say(ian, 'Another thought').ok && thread(pat).comments.length === 4 && say(ian, 'Yes', { to: a1 }).id !== say(ian, 'Yes', { to: a2 }).id);
 ok('a private reply can\'t be answered', say(mia, 'Hi', { to: w.tables.Replies.find(r => r.Note === 'From Jo').ReplyId }).code === 'gone');
+{ const n = w.tables.Replies.length, one = say(ian, 'Keyed', { key: 'key-0000-1', lean: true }), two = say(ian, 'Keyed', { key: 'key-0000-1', lean: true });
+  ok('the same key posts once, and both answers name the same comment', one.ok && two.ok && one.id === two.id && w.tables.Replies.length === n + 1);
+  ok('a light answer leaves the bulletins out', !('posts' in JSON.parse(JSON.stringify(one))) && Array.isArray(say(ian, 'Heavy', { key: 'key-0000-2' }).posts));
+  ok('the same words under a new key are a new comment', say(ian, 'Keyed', { key: 'key-0000-3' }).id !== one.id);
+  ok('a key belongs to one person', say(pat, 'Mine', { key: 'key-0000-1' }).id !== one.id);
+  ok('only the writer sees the key', thread(ian).comments.find(c => c.id === one.id).key === 'key-0000-1' && thread(pat).comments.find(c => c.id === one.id).key === undefined);
+  const off = w.call(ian, { action: 'replyRemove', replyId: one.id, lean: true }); ok('removing answers lightly too', off.ok && !('posts' in JSON.parse(JSON.stringify(off))));
+  ok('a late retry never brings a removed comment back', say(ian, 'Keyed', { key: 'key-0000-1' }).code === 'gone');
+  w.tables.Replies.length = n; }
 ok('nor a comment on another bulletin', (() => { const o = post(mia, { askReplies: true }).postId; return w.call(ian, { action: 'replySend', postId: o, open: true, note: 'x', to: c1 }).code === 'gone'; })());
 ok('no comments where the poster turned them off', w.call(ian, { action: 'replySend', postId: plain, open: true, note: 'x' }).code === 'gone');
 { const f = send(ian, JPG, 'image/jpeg'); say(ian, 'A picture', { fileIds: [f.fileId] });
