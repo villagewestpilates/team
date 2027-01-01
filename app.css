@@ -1229,3 +1229,27 @@ html:has(.readbar.pin) { scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b
 .bell-t small { display: block; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bell-row i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #B4472F; }
 .bell-none { margin-top: 18px; color: var(--muted); font-size: 16px; line-height: 1.5; }
+
+/* ---------- v83: Home as a launchpad. Full schedule reads as a button; four shortcuts from Resources ---------- */
+.band-foot .band-link { width: 100%; margin: 12px 0 10px; padding: 10px 14px; border: 1px solid #3B5265; border-radius: 10px; background: rgba(250, 247, 241, .07); text-align: left; transition: background .15s ease; }
+.band-foot .band-link > span { flex: 1; min-width: 0; }
+.band-foot .band-link > svg.ic:last-child { color: var(--on-navy); transition: transform .15s ease; }
+.band-foot .band-link:active { background: rgba(250, 247, 241, .2); }
+.band-foot .band-link:focus-visible { outline-color: #FAF7F1; }
+.band-foot { padding: 0; }
+.quick .vw-h { align-items: center; padding-bottom: 0; }
+.quick-all { display: inline-flex; align-items: center; gap: 2px; flex: none; min-height: 44px; margin-right: -4px; padding-left: 12px; color: var(--green); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.quick-all svg.ic { width: 18px; height: 18px; }
+.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.quick-tile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 64px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--green); font-size: 15px; font-weight: 500; line-height: 1.3; text-decoration: none; transition: background .15s ease; }
+.quick-tile > span { min-width: 0; overflow-wrap: break-word; }
+.quick-tile > svg.ic { flex: none; width: 20px; height: 20px; color: var(--sage); }
+.quick-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.quick-tile:active, .quick-all:active { background: var(--green-soft); }
+@media (hover: hover) {
+  .band-foot .band-link:hover { background: rgba(250, 247, 241, .14); }
+  .band-foot .band-link:hover > svg.ic:last-child { transform: translateX(3px); }
+  .quick-tile:hover { background: var(--green-soft); }
+}
+.vw-ok + .quick { margin-top: 16px; }
+@media (max-width: 359px) { html:not([data-z="standard"]) .quick-tile { flex-direction: column; align-items: flex-start; gap: 6px; } }
