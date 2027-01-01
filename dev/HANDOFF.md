@@ -340,14 +340,14 @@ Leave alone: search and filters at the top (people read the list first), and the
 - Phones still on v75 or older need one full close and reopen to get this.
 - Check: `version.js`.
 
-## Resources layout 2 and named exceptions (2026-12-30, owner approved; server only)
+## Resources layout 2 and named exceptions (2026-12-30, owner approved; live 2027-01-01, server v36)
 
 - The owner approved the Lead Instructor's list. `resLayoutV2_` in the server reorganises Resources once, gated by its own Script Property `RES_LAYOUT_V2` (not `SEED_VERSION`, so it can't collide with other branches): Essentials (adds E-Verify Participation), Arketa how-to (10 videos, the Dec 30 recordings), Studio how-to (panic button stays for everyone), In the studio (adds Borrow Log), Class guidelines (four PDFs, for instructors and apprentices), Apprenticeship (now holding the progress dashboard row). Studio Cleaning, Printing a milestone photo and the whole Leadership section are archived; the files stay in Drive. It only runs on the studio's own list.
 - `STAFF_EXTRAS` in the server, by Arketa staff id (kept only in the private server code): one instructor follows the apprentices like an admin (`oversees_`); Marketing & Brand gets the same plus Studio Today. Studio Today client details still follow `todayAccess_`, so this adds no client names.
 - Apprenticeship resources are now also sent to anyone who `oversees_`.
 - Checks: `server_test_resources.js` reads the ids from the server code, so none are written in this public repository.
 
-## v77 (2026-12-29): alerts the owner asked for. Server first, then this app release
+## v77 (2026-12-29): alerts the owner asked for. Live 2027-01-01, server v34
 
 - **Unread number on the app icon** (`iconBadge`, and `sw.js` when the app is closed). An iPhone shows it only once notifications are allowed. Many Android phones show a dot instead.
 - **What a notification was for:** it still arrives empty. The phone asks the server (`pushInfo`) with its own notification address as the key, and gets back a kind and an unread count, never names or titles. With no answer in 6 seconds it shows the usual wording. The server address is in `sw.js` as well as `app.js`; a check keeps them the same.
@@ -356,7 +356,7 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **"Turn on notifications" line on Home** (`pushAsk`): until it's on or closed, per phone. Never where it can't work, such as Safari on an iPhone.
 - Checks: `server_test_alerts.js`, `push.js`. Not tested: a real phone.
 
-## v78 (2026-12-31): comments on bulletins. Server first, then this app release
+## v78 (2026-12-31): comments on bulletins. Live 2027-01-01, server v37 (roll back to v36)
 
 - The owner asked for replies to feel like a social app, and two teammates asked for threads. This replaces the private replies of v68, which the owner had chosen over open comments then.
 - **Who sees them:** everyone who can see the bulletin (`canSee_`), and nobody else. The bulletin's audience is the audience of its comments.
