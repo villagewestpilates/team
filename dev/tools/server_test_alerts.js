@@ -41,6 +41,16 @@ function world() {
   ok('mail being down never fails the reply', say(ian, 'Third').ok === true && w.tables.Replies.some(r => r.Note === 'Third'));
   w.ctx.MailApp.sendEmail = o => w.mails.push(o); w.tables.Team.find(t => t.PersonId === mia.PersonId).Deactivated = true; w.clear(); say(ian, 'Fourth'); ok('nothing goes to someone who has left', !w.mails.length);
 }
+{ // Comments and answers
+  const w = world(), mia = w.person('Mia', 'poster', false), ian = w.person('Ian', 'member', false), jo = w.person('Jo', 'member', false); w.mode('live');
+  const id = w.post(mia, { askReplies: true, title: 'Send a photo' }), say = (who, note, to) => { w.clear(); return w.call(who, { action: 'replySend', postId: id, note, open: true, to }).id; };
+  const c = say(ian, 'Secret plans'); ok('a comment tells whoever posted', w.to() === 'mia@example.com' && w.mails[0].subject === 'Ian commented: Send a photo' && /Ian commented on your post/.test(w.mails[0].body) && !/Secret/.test(JSON.stringify(w.mails)), w.to());
+  const a = say(jo, 'Love it', c); ok('an answer tells only the person answered', w.to() === 'ian@example.com' && w.mails[0].subject === 'Jo answered you: Send a photo' && /Jo answered your comment/.test(w.mails[0].body), w.to());
+  say(mia, 'Me too', a); ok('an answer to an answer goes to the one it is to, not the whole thread', w.to() === 'jo@example.com', w.to());
+  say(ian, 'PS', c); ok('answering yourself alerts nobody', !w.mails.length);
+  w.phone(ian, 'ian'); say(jo, 'Again', c); ok('the phone is told it was an answer', w.pushes.length === 1 && !w.mails.length && w.ctx.route_({ action: 'pushInfo', endpoint: 'https://web.push.apple.com/ian' }).kind === 'answer');
+  w.tables.Push.length = 0; w.tables.Posts.find(p => p.PostId === id).Audience = 'people'; w.tables.Posts.find(p => p.PostId === id).AudienceIds = jo.PersonId; say(jo, 'Still there?', c); ok('nobody is alerted about a bulletin they can no longer see', !w.mails.length);
+}
 { // What a phone may ask
   const w = world(); w.mode('live'); const mia = w.person('Mia', 'poster', false), ian = w.person('Ian', 'member', false); w.phone(ian, 'ian'); w.post(mia); w.post(mia);
   const ask = e => w.ctx.route_({ action: 'pushInfo', endpoint: e }); let x = ask('https://web.push.apple.com/ian');

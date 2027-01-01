@@ -251,6 +251,8 @@ Owner: a post for the Apprentices group goes to the apprentices and every manage
 
 ## v68 (2026-12-21): Ask for replies (owner approved building it; live 2026-12-26, server v28)
 
+(Superseded in v78: replies are now comments that everyone on the bulletin sees. How files travel, limits and Drive are unchanged.)
+
 - A switch on each post, off by default (Posts column `AskReplies`). With it on, people can send up to six photos or videos and a private note. Not open comments: that was considered and turned down (moderation, noise).
 - **Who sees them:** the sender sees their own; the poster and every manager (`isManagement_`) who can see the post see them all (`canSeeReplies_`). The count on the post goes only to those people.
 - **No permission box** (owner: "we don't need that level of authorization"). When the post itself mentions Instagram or social, the reply screen adds one quiet line, "Photos may be shared on Instagram." (`rpShares`).
@@ -338,6 +340,13 @@ Leave alone: search and filters at the top (people read the list first), and the
 - Phones still on v75 or older need one full close and reopen to get this.
 - Check: `version.js`.
 
+## Resources layout 2 and named exceptions (2026-12-30, owner approved; server only)
+
+- The owner approved the Lead Instructor's list. `resLayoutV2_` in the server reorganises Resources once, gated by its own Script Property `RES_LAYOUT_V2` (not `SEED_VERSION`, so it can't collide with other branches): Essentials (adds E-Verify Participation), Arketa how-to (10 videos, the Dec 30 recordings), Studio how-to (panic button stays for everyone), In the studio (adds Borrow Log), Class guidelines (four PDFs, for instructors and apprentices), Apprenticeship (now holding the progress dashboard row). Studio Cleaning, Printing a milestone photo and the whole Leadership section are archived; the files stay in Drive. It only runs on the studio's own list.
+- `STAFF_EXTRAS` in the server, by Arketa staff id (kept only in the private server code): one instructor follows the apprentices like an admin (`oversees_`); Marketing & Brand gets the same plus Studio Today. Studio Today client details still follow `todayAccess_`, so this adds no client names.
+- Apprenticeship resources are now also sent to anyone who `oversees_`.
+- Checks: `server_test_resources.js` reads the ids from the server code, so none are written in this public repository.
+
 ## v77 (2026-12-29): alerts the owner asked for. Server first, then this app release
 
 - **Unread number on the app icon** (`iconBadge`, and `sw.js` when the app is closed). An iPhone shows it only once notifications are allowed. Many Android phones show a dot instead.
@@ -346,3 +355,17 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **Reminder the day before Read by** (`remindIfDue_`): only to people who haven't read the post, once per date (Posts column `RemindedFor`), between 9am and 8pm. There is no timer, because one would need a new Google permission: the first use of the app that day sends it, and a missed day is caught up the next morning. Posts sent quietly are never reminded.
 - **"Turn on notifications" line on Home** (`pushAsk`): until it's on or closed, per phone. Never where it can't work, such as Safari on an iPhone.
 - Checks: `server_test_alerts.js`, `push.js`. Not tested: a real phone.
+
+## v78 (2026-12-31): comments on bulletins. Server first, then this app release
+
+- The owner asked for replies to feel like a social app, and two teammates asked for threads. This replaces the private replies of v68, which the owner had chosen over open comments then.
+- **Who sees them:** everyone who can see the bulletin (`canSee_`), and nobody else. The bulletin's audience is the audience of its comments.
+- **Private replies stay private.** A comment is a row in `Replies` with `Open` = TRUE. Rows without it were sent under "Private to you and managers", or come from a phone still on an older copy that says so. Only the sender, the poster and managers get those, marked "Private reply"; they can't be answered. Never fill in `Open` on old rows.
+- **Threads** are one level deep: `ParentId` is the comment at the top, `AnswerTo` the one answered. An answer to an answer shows "To (first name)".
+- **On by default** for new posts; the poster can turn them off (the same `AskReplies` column). Posts written before keep what they had. "Reply by" moved to More options.
+- **Where:** under the bulletin itself. The Reply and Replies screens are gone; their old addresses open the bulletin. The list (`cmDraw`) and the writing box (`rpRedraw`) are drawn apart, so a comment arriving never disturbs typing or closes the keyboard.
+- **Reactions** (owner, 2026-12-30): one each, on anyone's comment but your own. Kept on the comment's row as { PersonId: kind } in `Reactions`. The kinds are in `REACTIONS` (server) and `REACTS` (app); keep them in step. Emoji are the phone's own.
+- **Alerts: one person at most for each comment.** An answer alerts the person answered; any other comment alerts whoever posted. Reactions alert nobody. Builds on v77.
+- **Removing:** your own, or anyone's for the poster and managers. A removed comment with answers leaves an empty place, so other people's words stay.
+- Portraits come from the Directory, only for people who may see the Directory. Everyone else gets initials.
+- Checks: `replies.js`, `server_test_replies.js`, `server_test_alerts.js`. Not tested: a real phone.
