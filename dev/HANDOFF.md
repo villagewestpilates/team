@@ -380,7 +380,7 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **One alert per person for each comment**, even if they are answered, tagged and in @all. New alert kind `tag`.
 - SEED_VERSION 19 adds the `Tags` column. Older app copies keep working and show tags as plain words.
 
-## v80 (2027-01-01): an alert opens what it is about (owner's ask and yes)
+## v80 (2027-01-01): an alert opens what it is about (owner's ask and yes). Live 2027-01-01, server v39 (roll back to v38)
 
 Before this, tapping a phone alert only brought the app forward, on Home. Email links already opened the bulletin; now they also go to the comment.
 
@@ -389,3 +389,13 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - **app.js, "Opening what an alert was about"**: `alertCheck` looks at 0, 0.4, 1.2 and 2.5 seconds after opening or coming back. A noted tap under two minutes old wins. `goal` is the bulletin still to open, `cmGoal` the comment to show. A half-written post or an open sheet is never left.
 - **Why the second way on iPhone**: iOS often opens the app without telling sw.js about the tap (WebKit 268797) and ignores the address asked for (263687). So on an iPhone an alert that was shown in the last 12 hours and is gone from the phone's list counts as tapped. Known side effect: swiping an alert away and then opening the app opens that bulletin once. Reading a bulletin clears its alerts.
 - **Checks**: `dev/tools/alerttap.js` runs the real sw.js against a pretend notification list. A real iPhone has not been tested from here.
+
+## v81 (2027-01-01): comments post at once, smaller photos (owner's ask and yes)
+
+- **At once**: a comment shows the moment it is posted, marked "Posting", and is saved behind the scenes, one at a time. Before, the box was locked for the three or more seconds the server takes.
+- **Outbox** (`ob` in app.js): each waiting comment, photos included, is also kept on the phone (IndexedDB `vwp`, store `outbox`) until the server has it. Two automatic retries, then "Not posted" with Try again and Delete. It goes again when the signal is back, or when the app is reopened within an hour; older ones wait to be asked. Signing out clears it.
+- **Never twice**: each comment carries its own key (`Replies.SendKey`, SEED_VERSION 20). The same person sending the same key again gets the first comment's id, with no second alert. A removed one stays removed.
+- **Lighter answers**: `lean: true` on `replySend` and `replyRemove` leaves the full bulletin list out of the answer. Older app versions don't send it and get what they always did.
+- **Removing** takes it off at once; it comes back with a message if the server refuses.
+- **Photos** are about 80 points wide in the list (112 for one alone). Tapping opens it large: the small picture shows, blurred, until the full one is in.
+- The server itself still takes one to three seconds. That wait is hidden, not gone.

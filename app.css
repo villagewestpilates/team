@@ -1015,7 +1015,13 @@ button.link-row { width: 100%; text-align: left; }
 .cm-top span { color: var(--muted); font-size: 14px; }
 .cm-note { margin-top: 2px; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cm-to { color: var(--muted); }
-.cm .rp-grid { margin-top: 10px; }
+.cm .rp-grid { margin-top: 8px; }
+/* Small in the conversation. Tapping one opens it full size. */
+.cm .rp-grid, #cm-files .rp-grid { grid-template-columns: repeat(auto-fill, 80px); }
+.cm .rp-grid.one { grid-template-columns: 112px; }
+.cm .rp-play { left: 6px; bottom: 6px; }
+.cm-wait { min-height: 14px; }
+.cm-fail { margin: 6px 0 0; }
 .cm-acts { display: flex; align-items: center; gap: 14px; margin-top: 2px; }
 .cm-act { min-height: 44px; min-width: 44px; padding: 0; text-align: left; font-size: 14px; font-weight: 600; color: var(--muted); }
 .cm-act.quiet { font-weight: 400; }
@@ -1065,6 +1071,8 @@ button.link-row { width: 100%; text-align: left; }
 .cm-go:disabled { opacity: .5; }
 .cm-form .rp-quiet { display: none; margin: 10px 0 0 46px; }
 .cm-form:focus-within .rp-quiet, .cm-form.has .rp-quiet { display: block; }
+.rp-viewer .rp-soon { width: 100%; filter: blur(6px); opacity: .7; }
+.rp-viewer .rp-soon + .rp-loading { position: absolute; }
 .rp-viewer video { max-width: 100%; max-height: 100%; }
 .rp-loading { color: #fff; font-size: 16px; padding: 0 32px; text-align: center; }
 .rp-save { width: auto; min-width: 132px; min-height: 48px; padding: 0 30px; background: #fff; color: var(--green); font-size: 16px; }
