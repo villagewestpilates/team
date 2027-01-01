@@ -400,7 +400,7 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - **Photos** are about 80 points wide in the list (112 for one alone). Tapping opens it large: the small picture shows, blurred, until the full one is in.
 - The server itself still takes one to three seconds. That wait is hidden, not gone.
 
-## v82 (2027-01-01): tabs on an open bulletin, hearts, the bell, comment email switch (owner's ask, yes to the pictures)
+## v82 (2027-01-01): tabs on an open bulletin, hearts, the bell, comment email switch (owner's ask, yes to the pictures). Live 2027-01-01, server v41 (roll back to v40)
 
 - **Layout**: an open bulletin and Who has read it keep the tabs. Back is a round arrow at the top left that stays while scrolling. One bar (`.pin`) sits on the tabs: Mark as read until it is read, then the comment box. While unread, the comment box still ends the comments, because Mark as read moves on to the next bulletin. The editor and the directory setup keep their own bars.
 - **Keyboard**: `kbFit` uses visualViewport. While typing in the pinned box, `html.kb` hides the tabs and `--kb` lifts the bar onto the keyboard. Simulated only; not tried on a real iPhone from here.
@@ -411,7 +411,7 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - **Comment emails**: `Team.CommentMail` = off stops emails about comments, replies and tags for that person. New bulletin and reminder emails are not affected. Phone alerts replace emails as before.
 - SEED_VERSION 21 adds the three columns. Checks: `bell.js`, `server_test_bell.js`.
 
-## v83: Home as a launchpad (owner's ask, 2027-01-01). App only
+## v83 (2027-01-01): Home as a launchpad (owner's ask, yes to the pictures). App only, no server change
 
 - **Full schedule** in the navy card is now an outlined, full-width button with an arrow. It opens the Studio tab. Only people the server gives Studio Today to have the card at all, so nobody gets a dead end.
 - **Quick shortcuts** (`quickLinks`): a 2x2 grid under "You're all caught up", or under unread bulletins. It is the first four links in the first category (Essentials) of the person's own Resources, in order. One category only, so Open and close can't slide onto Home. There is no pin and no new column (owner: no data changes). To change the four, change the order of Resources. Entries without a link, and ones that open a screen in the app, are skipped. Three items leave no gap; none hides the section.
