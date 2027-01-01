@@ -390,7 +390,7 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - **Why the second way on iPhone**: iOS often opens the app without telling sw.js about the tap (WebKit 268797) and ignores the address asked for (263687). So on an iPhone an alert that was shown in the last 12 hours and is gone from the phone's list counts as tapped. Known side effect: swiping an alert away and then opening the app opens that bulletin once. Reading a bulletin clears its alerts.
 - **Checks**: `dev/tools/alerttap.js` runs the real sw.js against a pretend notification list. A real iPhone has not been tested from here.
 
-## v81 (2027-01-01): comments post at once, smaller photos (owner's ask and yes)
+## v81 (2027-01-01): comments post at once, smaller photos (owner's ask and yes). Live 2027-01-01, server v40 (roll back to v39)
 
 - **At once**: a comment shows the moment it is posted, marked "Posting", and is saved behind the scenes, one at a time. Before, the box was locked for the three or more seconds the server takes.
 - **Outbox** (`ob` in app.js): each waiting comment, photos included, is also kept on the phone (IndexedDB `vwp`, store `outbox`) until the server has it. Two automatic retries, then "Not posted" with Try again and Delete. It goes again when the signal is back, or when the app is reopened within an hour; older ones wait to be asked. Signing out clears it.
@@ -399,3 +399,14 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - **Removing** takes it off at once; it comes back with a message if the server refuses.
 - **Photos** are about 80 points wide in the list (112 for one alone). Tapping opens it large: the small picture shows, blurred, until the full one is in.
 - The server itself still takes one to three seconds. That wait is hidden, not gone.
+
+## v82 (2027-01-01): tabs on an open bulletin, hearts, the bell, comment email switch (owner's ask, yes to the pictures)
+
+- **Layout**: an open bulletin and Who has read it keep the tabs. Back is a round arrow at the top left that stays while scrolling. One bar (`.pin`) sits on the tabs: Mark as read until it is read, then the comment box. While unread, the comment box still ends the comments, because Mark as read moves on to the next bulletin. The editor and the directory setup keep their own bars.
+- **Keyboard**: `kbFit` uses visualViewport. While typing in the pinned box, `html.kb` hides the tabs and `--kb` lifts the bar onto the keyboard. Simulated only; not tried on a real iPhone from here.
+- **Hearts on comments**: one tap gives the `love` reaction. Holding (450 ms), or tapping the comment itself, opens all five. The data did not change.
+- **Hearts on bulletins**: `Posts.Hearts` is a list of person ids; phones get first names only. Action `postHeart`. Nobody is notified.
+- **The bell**: `bellFor_` works out, from the comments each time, what was meant for this person: a tag, an answer to them, a comment on their bulletin, the same people an alert goes to. 30 days, 30 lines, only bulletins they can still see, and no words from the comment. `Team.Bell` keeps when they last looked. It comes with `boot`; action `bell` adds portraits and settles lines. New bulletins are deliberately not in it: the owner dislikes the same thing in two places.
+- **Icon number**: bulletins to read, plus new lines under the bell that are not on one of those.
+- **Comment emails**: `Team.CommentMail` = off stops emails about comments, replies and tags for that person. New bulletin and reminder emails are not affected. Phone alerts replace emails as before.
+- SEED_VERSION 21 adds the three columns. Checks: `bell.js`, `server_test_bell.js`.
