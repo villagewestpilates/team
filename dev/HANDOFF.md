@@ -419,3 +419,12 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - These four being on Home and in Resources is the owner's deliberate exception to "not the same thing in two places".
 - If the news feed design is built, it goes below the shortcuts, or the shortcuts move under the unread posts.
 - Checks: `launchpad.js`.
+
+## v84 (2027-01-01): reply wording, hearts in the list, a For you list that stays unread until tapped (owner's ask). Not live yet
+
+- **Reply box**: always says "Write a reply...". Reply on a comment puts "Replying to (first name)" with an x above it. Threads were already one level deep (v78) and did not change.
+- **Old private replies** (rows without Open) are labelled "Managers only", or "Only you and managers" to the person who wrote it. They still have no Reply button: an answer would be public and give away a private one.
+- **Bulletins list**: hearts beside comments, filled when you gave one. Dates never break across lines; the counts move down together when there is no room.
+- **For you**: a line now carries the start of the comment (120 characters, `text`), or `pic` when it is only a photo or video. This replaces the v82 choice to send no words. The words come from the same filtered list as before, so they follow who may read the comment, and go when it is removed.
+- **Read on tap**: opening the list marks nothing. Tapping a line, or looking at that bulletin's comments, settles that bulletin's lines. "Mark all as read" settles the rest. So the number on the bell and the app icon is what is left, not what is new since last looking. The server's rules for `seen` did not change.
+- Needs the server release first. An older server only means no words under the lines.

@@ -1227,7 +1227,7 @@ html:has(.readbar.pin) { scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b
 .bell-row b { font-weight: 600; }
 .bell-t { flex: 1; min-width: 0; line-height: 1.4; }
 .bell-t small { display: block; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bell-row i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #B4472F; }
+.bell-row i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
 .bell-none { margin-top: 18px; color: var(--muted); font-size: 16px; line-height: 1.5; }
 
 /* ---------- v83: Home as a launchpad. Full schedule reads as a button; four shortcuts from Resources ---------- */
@@ -1254,3 +1254,11 @@ html:has(.readbar.pin) { scroll-padding-bottom: calc(var(--tab-h) + var(--safe-b
 .vw-ok + .quick { margin-top: 16px; }
 @media (max-width: 359px) { html:not([data-z="standard"]) .quick-tile { flex-direction: column; align-items: flex-start; gap: 6px; } }
 @media (max-width: 429px) { html[data-z="largest"] .quick-tile { flex-direction: column; align-items: flex-start; gap: 6px; } }
+
+/* ---------- v84: what was said under the bell, hearts in the list of bulletins ---------- */
+.bell-say { display: block; font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bell-all { display: block; position: relative; margin: -56px 0 12px auto; min-height: 44px; font-size: 15px; font-weight: 500; color: var(--green); }
+.row-kind { flex-wrap: wrap; }
+.row-day { white-space: nowrap; margin-right: 8px; }
+.row-eng { display: inline-flex; gap: 12px; }
+.row-ht.on svg.ic { fill: #B4472F; stroke: #B4472F; }
