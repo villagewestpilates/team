@@ -60,6 +60,29 @@ function world() {
   w.call(ian, { action: 'pushOff', endpoint: 'https://web.push.apple.com/ian' }); ok('nor does a phone that was switched off', ask('https://web.push.apple.com/ian').ok === false);
   w.phone(ian, 'ian'); w.tables.Team.find(t => t.PersonId === ian.PersonId).Deactivated = true; ok('nor someone whose access ended', ask('https://web.push.apple.com/ian').ok === false);
 }
+{ // Tags
+  const w = world(), ada = w.person('Ada', 'admin', false), mia = w.person('Mia', 'poster', false), ian = w.person('Ian', 'member', false), jo = w.person('Jo', 'member', false), pat = w.person('Pat', 'member', true);
+  w.person('Tess', 'member', false, { IsTest: true }); w.person('Gone', 'member', false, { Deactivated: true }); w.mode('live');
+  const id = w.post(mia, { askReplies: true, title: 'Send a photo' }), say = (who, note, to, post) => { w.clear(); return w.call(who, { action: 'replySend', postId: post || id, note, open: true, to }); };
+  const list = (who, post) => w.call(who, { action: 'replies', postId: post || id, thread: true });
+  let r = say(ian, 'Secret for @Jo'); ok('a tag alerts the person tagged, and the poster as before', w.to() === 'jo@example.com,mia@example.com', w.to());
+  ok('it says who tagged, never the words', w.mails.some(m => m.subject === 'Ian tagged you: Send a photo' && /Ian tagged you in a comment/.test(m.body)) && !/Secret/.test(JSON.stringify(w.mails)));
+  ok('the comment carries its tag', JSON.stringify(r.tags) === '["Jo"]' && JSON.stringify(list(mia).comments[0].tags) === '["Jo"]');
+  say(ian, 'Hi @Mia'); ok('the poster tagged gets one alert, not two', w.to() === 'mia@example.com', w.to());
+  const c = say(jo, 'First').id; say(ian, 'Yes @jo @Jo', c); ok('someone answered and tagged gets one', w.to() === 'jo@example.com' && /answered you/.test(w.mails[0].subject), w.to());
+  say(mia, 'me @Mia'); ok('tagging yourself alerts nobody', !w.mails.length);
+  say(mia, 'x@jo.com @Joan @Gone @Tess'); ok('emails, half names, people who left and test people are not tags', !w.mails.length, w.to());
+  r = say(mia, 'Hello @all'); ok('@all from someone who isn\'t an admin is only words', !w.mails.length && !r.tags.length && list(mia).all === undefined, w.to());
+  r = say(ada, 'Hello @All, and @Jo'); ok('@all from an admin reaches everyone once', w.to() === 'ian@example.com,jo@example.com,mia@example.com,pat@example.com' && r.tags.length === 2, w.to()); ok('and the count said so', list(ada).all === 4, list(ada).all);
+  w.phone(jo, 'jo'); w.phone(mia, 'mia'); say(ada, 'Again @all'); ok('phones first, email for the rest', w.pushes.length === 2 && w.to() === 'ian@example.com,pat@example.com', w.to());
+  const kind = e => w.ctx.route_({ action: 'pushInfo', endpoint: 'https://web.push.apple.com/' + e }).kind; ok('each phone is told the right thing', kind('jo') === 'tag' && kind('mia') === 'reply'); w.tables.Push.length = 0;
+  const few = w.post(mia, { askReplies: true, title: 'Few', audience: 'people', audienceIds: [ian.PersonId] }); const names = list(ian, few).canTag.map(t => t.name).join();
+  ok('only people who can see the bulletin are offered', !/Jo|Pat|Tess|Gone|Ian/.test(names) && /Mia/.test(names), names); say(ian, 'Hey @Jo', '', few); ok('and tagging anyone else does nothing', w.to() === 'mia@example.com', w.to());
+  say(ada, 'Hey @all', '', few); ok('@all stays with that bulletin\'s people', w.to() === 'ian@example.com,mia@example.com', w.to());
+  w.person('Jo', 'member', false, { Name: 'Jo Second', Email: 'jo2@example.com' }); ok('two people with one first name are tagged by full name', list(mia).canTag.filter(t => /^Jo/.test(t.name)).every(t => t.tag === t.name));
+  w.mode('test'); say(ada, 'Test @all'); ok('test mode: one sample', w.to() === 'owner@example.com', w.to());
+  ok('names are all the phone gets', Object.keys(list(mia).canTag[0]).join() === 'name,tag'); ok('no errors, tags', !w.err, w.err);
+}
 { // Reminders
   const w = world(); w.mode('live'); clock = at('2027-01-04', 12);
   const mia = w.person('Mia', 'poster', false), ian = w.person('Ian', 'member', false), jo = w.person('Jo', 'member', false), pat = w.person('Pat', 'member', true); w.person('Tess', 'member', false, { IsTest: true }); w.person('Gone', 'member', false, { Deactivated: true });

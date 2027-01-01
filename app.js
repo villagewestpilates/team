@@ -1416,6 +1416,7 @@
     var p = byId(id), box = document.getElementById('cm-list'), h = document.getElementById('cm-h'); if (!p || !box) return;
     var m = box.contains(document.activeElement) ? focusMark() : null;
     box.innerHTML = cmListHtml(p); if (h) h.textContent = cmHead(p);
+    var me = document.getElementById('cm-me'); if (me) me.innerHTML = cmMe();
     if (m) focusBack(m);
   }
   function cmLoad(id, again) {
@@ -1427,7 +1428,7 @@
     api('replies', { postId: id, thread: true }, 45000).then(function (res) {
       // Something was posted, removed or given while this was on its way: what is on screen is newer.
       if (c.turn !== turn) return;
-      if (res && res.ok) { c.list = res.comments || []; c.people = res.people || []; c.at = Date.now(); var p = byId(id); if (p) p.comments = c.list.filter(function (x) { return !x.gone; }).length; }
+      if (res && res.ok) { c.list = res.comments || []; c.people = res.people || []; c.canTag = res.canTag || []; c.all = res.all || 0; c.at = Date.now(); var p = byId(id); if (p) p.comments = c.list.filter(function (x) { return !x.gone; }).length; }
       else c.error = (res && res.message) || 'The comments didn\'t load.';
     }).catch(function () { c.error = 'The comments didn\'t load. Check your connection.'; }).then(function () { if (c.turn === turn) c.busy = false; if (state.cm === c) cmDraw(id); });
   }
@@ -1459,29 +1460,74 @@
     var who = cmWho(x), first = who.name.split(' ')[0], open = rcOpen === x.id;
     return '<article class="cm" data-cm="' + esc(x.id) + '"' + (x.mine ? '' : ' data-rc-tap="' + esc(x.id) + '"') + '>' + portrait(who, 'sm') + '<div class="cm-main">' +
       '<p class="cm-top"><b>' + (x.mine ? 'You' : esc(who.name)) + '</b><span>' + esc(cmWhen(x.at)) + '</span>' + (x.only ? '<span class="cm-only">Private reply</span>' : '') + '</p>' +
-      (x.note ? '<p class="cm-note">' + (x.to ? '<span class="cm-to">To ' + esc(x.to) + '</span> ' : '') + esc(x.note) + '</p>' : '') +
+      (x.note ? '<p class="cm-note">' + (x.to ? '<span class="cm-to">To ' + esc(x.to) + '</span> ' : '') + cmWords(x) + '</p>' : '') +
       (x.files.length ? '<div class="rp-grid' + (x.files.length === 1 ? ' one' : '') + '">' + x.files.map(function (f, i) {
         var video = /^video/.test(f.mime);
         return '<button class="rp-tile" data-rp-view="' + esc(f.id) + '" aria-label="Open ' + (video ? 'video ' : 'photo ') + (i + 1) + ' from ' + esc(x.mine ? 'you' : who.name) + '">' + (f.thumb ? '<img src="' + esc(f.thumb) + '" alt="">' : '') + (video ? '<span class="rp-play">' + icon('circle-play') + '</span>' : '') + '</button>';
       }).join('') + '</div>' : '') +
-      rcChips(x, open) +
       '<div class="cm-acts">' + (p.ask && !x.only ? '<button class="cm-act" data-cm-answer="' + esc(x.id) + '" aria-label="Reply to ' + esc(x.mine ? 'your comment' : who.name) + '">Reply</button>' : '') +
-        (x.mine ? '' : '<button class="cm-act" data-rc-open="' + esc(x.id) + '" aria-expanded="' + open + '" aria-label="React to ' + esc(first) + '\'s comment">React</button>') +
-        (x.can && (x.mine || open) ? '<button class="cm-act quiet" data-rp-remove="' + esc(x.id) + '" aria-label="Remove ' + (x.mine ? 'your comment' : 'the comment from ' + esc(who.name)) + '">Remove</button>' : '') + '</div>' +
-      (open && !x.mine ? rcTray(x) : '') + '</div></article>';
+        rcCount(x, open) + '<span class="cm-gap"></span>' +
+        (x.can && (x.mine || open) ? '<button class="cm-act quiet" data-rp-remove="' + esc(x.id) + '" aria-label="Remove ' + (x.mine ? 'your comment' : 'the comment from ' + esc(who.name)) + '">Remove</button>' : '') +
+        (x.mine ? '' : '<button class="cm-like' + (rcMine(x) ? ' on' : '') + '" data-rc-open="' + esc(x.id) + '" aria-expanded="' + open + '" aria-label="Like ' + esc(first) + '\'s comment">' + icon('thumbs-up') + '</button>') + '</div>' +
+      (open ? (x.mine ? '' : rcTray(x)) + rcNames(x) : '') + '</div></article>';
+  }
+  /** The words of a comment, with the tags the server found in it standing out. */
+  function cmWords(x) {
+    if (!x.tags || !x.tags.length) return esc(x.note);
+    var any = x.tags.slice().sort(function (a, b) { return b.length - a.length; }).map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|');
+    var re = new RegExp('(^|[^\\w@.\\u00c0-\\u024f])(@(?:' + any + '))(?![\\w\\u00c0-\\u024f])', 'gi'), out = '', at = 0, m;
+    while ((m = re.exec(x.note))) { out += esc(x.note.slice(at, m.index) + m[1]) + '<b class="cm-tag">' + esc(m[2]) + '</b>'; at = m.index + m[0].length; }
+    return out + esc(x.note.slice(at));
+  }
+  function cmMe() {
+    var mine = cmList().filter(function (x) { return x.mine; })[0];
+    return portrait(mine ? cmWho(mine) : { name: state.me.name }, 'sm');
   }
 
   /** One box at the end of the comments. The words typed in it are never redrawn, only what is around them. */
   function cmForm(p) {
     var d = rpFor(p.id);
-    return '<div class="cm-form" id="cm-form">' + (p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') +
+    return '<div class="cm-form' + (cmFull(d) ? ' has' : '') + '" id="cm-form">' + (p.replyBy ? '<p class="rp-by">Reply by ' + esc(fmt(p.replyBy, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' : '') +
       '<div id="cm-to">' + cmToHtml(d) + '</div>' +
-      '<label class="rp-hid" for="cm-note">Your comment</label><textarea class="input cm-text" id="cm-note" rows="1" maxlength="1000" placeholder="Add a comment"' + (d.sending ? ' disabled' : '') + '>' + esc(d.note) + '</textarea>' +
+      '<div class="cm-bar"><span id="cm-me">' + cmMe() + '</span><div class="cm-pill"><div id="cm-who"></div>' +
+      '<label class="rp-hid" for="cm-note">Your comment</label><textarea class="cm-text" id="cm-note" rows="1" maxlength="1000" autocomplete="off" aria-autocomplete="list" aria-controls="cm-who" placeholder="' + cmHint(d) + '"' + (d.sending ? ' disabled' : '') + '>' + esc(d.note) + '</textarea>' +
+      '<button class="cm-pic" id="cm-pic" data-rp-add="1" aria-label="Add photos or videos"' + (d.sending || d.files.length >= RP_MAX ? ' disabled' : '') + '>' + icon('camera') + '</button>' +
+      '<button class="cm-go" id="cm-post" data-rp-send="1" aria-label="Post comment"' + (d.sending ? ' disabled' : '') + (cmFull(d) ? '' : ' hidden') + '><span>' + icon('arrow-up') + '</span></button></div></div>' +
       '<div id="cm-files">' + cmFilesHtml(d) + '</div><input type="file" id="rp-input" accept="image/*,video/*" multiple hidden>' +
       '<p class="rp-error" id="rp-error" role="alert">' + esc(d.error) + '</p><p class="rp-line" id="rp-line" role="status">' + esc(d.line) + '</p>' +
-      '<div class="cm-send"><button class="cm-pic" id="cm-pic" data-rp-add="1" aria-label="Add photos or videos"' + (d.sending || d.files.length >= RP_MAX ? ' disabled' : '') + '>' + icon('image') + '</button>' +
-        '<button class="btn btn-primary" id="cm-post" data-rp-send="1"' + (d.sending ? ' disabled' : '') + '>' + (d.sending ? 'Posting' : 'Post') + '</button></div>' +
       '<p class="rp-quiet">Visible to everyone who sees this bulletin.' + (rpShares(p) ? '<br>Photos may be shared on Instagram.' : '') + '</p></div>';
+  }
+  function cmFull(d) { return !!(d.note.trim() || d.files.length); }
+  function cmHint(d) { return d.to ? 'Reply to ' + esc(d.to.name) : 'Add a comment'; }
+  /** The send button and the line about who sees it wait until there is something to post. */
+  function cmReady(d) { var b = document.getElementById('cm-post'); if (b) { b.hidden = !cmFull(d); document.getElementById('cm-form').classList.toggle('has', cmFull(d)); } }
+
+  /* Tagging. Typing @ offers the people who can see this bulletin. The server reads the tags from the words itself. */
+  var tgAt = -1, tgOn = 0, tgNow = [];
+  function tgFind(box) {
+    var c = state.cm, m = /(^|[^\w@.])@([^\s@]{0,24})$/.exec(box.value.slice(0, box.selectionStart));
+    if (!m || !c || !c.canTag || box.selectionStart !== box.selectionEnd) return [];
+    var q = m[2].toLowerCase(); tgAt = box.selectionStart - m[2].length - 1;
+    var list = c.canTag.filter(function (t) { return t.name.toLowerCase().split(/\s+/).some(function (w) { return w.indexOf(q) === 0; }); });
+    return (c.all && ('all'.indexOf(q) === 0 || 'everyone'.indexOf(q) === 0) ? [{ tag: 'all', name: 'Everyone', all: c.all }] : []).concat(list);
+  }
+  function tgDraw(list) {
+    var box = document.getElementById('cm-who'), note = document.getElementById('cm-note'); if (!box) return;
+    tgNow = list; tgOn = Math.min(tgOn, Math.max(0, list.length - 1));
+    box.innerHTML = !list.length ? '' : '<div class="tg" role="listbox" aria-label="People to tag">' + list.map(function (t, i) {
+      var face = ((state.cm || {}).people || []).filter(function (w) { return w.name === t.name; })[0];
+      return '<button class="tg-row" role="option" tabindex="-1" id="tg-' + i + '" data-tg="' + i + '" aria-selected="' + (i === tgOn) + '">' + (t.all ? '<span class="portrait sm tg-all" aria-hidden="true">@</span>' : portrait(face || t, 'sm')) +
+        '<span><b>' + esc(t.name) + '</b>' + (t.all ? '<small>Alerts ' + (t.all === 1 ? '1 person' : 'all ' + t.all + ' people') + '</small>' : '') + '</span></button>';
+    }).join('') + '</div>';
+    if (list.length) note.setAttribute('aria-activedescendant', 'tg-' + tgOn); else note.removeAttribute('aria-activedescendant');
+  }
+  function tgShut() { tgOn = 0; if (tgNow.length) tgDraw([]); }
+  function tgPick(i) {
+    var box = document.getElementById('cm-note'), t = tgNow[i]; if (!t || !box) return;
+    var rest = box.value.slice(box.selectionStart), put = box.value.slice(0, tgAt) + '@' + t.tag + (/^\s/.test(rest) ? '' : ' ');
+    if ((put + rest).length > 1000) return tgShut();
+    box.value = put + rest; rpFor(state.postId).note = box.value; box.focus(); box.setSelectionRange(put.length, put.length);
+    cmGrow(box); tgShut();
   }
   function cmToHtml(d) { return d.to ? '<p class="cm-toline">Replying to ' + esc(d.to.name) + '<button data-cm-unto="1" aria-label="Stop replying to ' + esc(d.to.name) + '"' + (d.sending ? ' disabled' : '') + '>' + icon('x') + '</button></p>' : ''; }
   function cmFilesHtml(d) {
@@ -1491,16 +1537,16 @@
         (d.sending ? '' : '<button class="photo-x" data-rp-drop="' + f.n + '" aria-label="Take out ' + (f.video ? 'video ' : 'photo ') + (i + 1) + '">' + icon('x') + '</button>') + '</div>';
     }).join('') + '</div><p class="cm-of">' + n + ' of ' + RP_MAX + ' added</p>';
   }
-  function cmGrow(t) { if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(220, t.scrollHeight + 2) + 'px'; }
+  function cmGrow(t) { if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(220, t.scrollHeight) + 'px'; }
   function rpRedraw(id) {
     var f = cmOn(id) && document.getElementById('cm-form'); if (!f) return;
     var d = rpFor(id), $ = function (x) { return document.getElementById(x); };
     $('cm-to').innerHTML = cmToHtml(d); $('cm-files').innerHTML = cmFilesHtml(d);
     $('rp-error').textContent = d.error; $('rp-line').textContent = d.line;
     if ($('cm-note').value !== d.note) $('cm-note').value = d.note;
-    $('cm-note').disabled = d.sending; $('cm-note').placeholder = d.to ? 'Reply to ' + d.to.name : 'Add a comment'; cmGrow($('cm-note'));
+    $('cm-note').disabled = d.sending; $('cm-note').placeholder = d.to ? 'Reply to ' + d.to.name : 'Add a comment'; cmReady(d); cmGrow($('cm-note')); tgShut();
     $('cm-pic').disabled = d.sending || d.files.length >= RP_MAX;
-    $('cm-post').disabled = d.sending; $('cm-post').textContent = d.sending ? 'Posting' : 'Post';
+    $('cm-post').disabled = d.sending;
   }
   function cmShow(rid) {
     var el = document.querySelector('[data-cm="' + rid + '"]'); if (!el) return;
@@ -1517,12 +1563,13 @@
     return k ? '<span class="rc-pic" role="img" aria-label="' + k[1] + '">' + k[2] + '</span>' : '';
   }
   function rcMine(x) { return ((x.reactions || []).filter(function (r) { return r.mine; })[0] || {}).kind || ''; }
-  /** One or two names, then a count. With the reactions open, everyone is named. */
-  function rcChips(x, open) {
-    var got = (x.reactions || []).map(function (r) {
-      var all = (r.mine ? ['You'] : []).concat(r.names), text = open || all.length < 3 ? all.join(', ') : all[0] + ' +' + (all.length - 1);
-      return '<span class="rc-chip">' + rcPic(r.kind) + '<span>' + esc(text) + '</span></span>';
-    }).join('');
+  /** The emoji given and how many people gave one. Tapping it says who. */
+  function rcCount(x, open) {
+    var got = x.reactions || [], n = got.reduce(function (sum, r) { return sum + r.names.length + (r.mine ? 1 : 0); }, 0);
+    return n ? '<button class="rc-count" data-rc-open="' + esc(x.id) + '" aria-expanded="' + open + '" aria-label="' + n + (n === 1 ? ' reaction' : ' reactions') + '. See who">' + got.map(function (r) { return rcPic(r.kind); }).join('') + '<span>' + n + '</span></button>' : '';
+  }
+  function rcNames(x) {
+    var got = (x.reactions || []).map(function (r) { return '<span class="rc-chip">' + rcPic(r.kind) + '<span>' + esc((r.mine ? ['You'] : []).concat(r.names).join(', ')) + '</span></span>'; }).join('');
     return got ? '<div class="rc-row">' + got + '</div>' : '';
   }
   function rcTray(x) {
@@ -1643,6 +1690,7 @@
       var to = d.to && c.list.filter(function (x) { return x.id === d.to.id; })[0], x = { id: rid, by: me, mine: true, can: true, at: new Date().toISOString(), note: d.note.trim(), reactions: [],
         files: d.files.map(function (f) { return { id: f.id, mime: f.mime, size: f.blob.size, thumb: f.thumb }; }) };
       if (to) { x.parent = to.parent || to.id; if (to.parent) x.to = d.to.name === 'yourself' ? state.me.firstName : d.to.name; }
+      if (d.tags && d.tags.length) x.tags = d.tags;
       c.list.push(x);
     }
     c.at = 0; cmDraw(id); if (cmOn(id)) cmShow(rid);
@@ -1654,7 +1702,7 @@
     if (!d.note.trim() && !d.files.length) return say('Write something or add a photo first.');
     d.sending = true; d.error = '';
     var line = function (s) { d.line = s; var el = cmOn(id) && document.getElementById('rp-line'); if (el) el.textContent = s; };
-    d.line = d.files.length ? 'Starting\u2026' : ''; rpRedraw(id);
+    d.line = d.files.length ? 'Starting\u2026' : 'Posting\u2026'; rpRedraw(id);
     // Keeps the screen on while files go, where the phone allows it. A locked phone pauses the sending.
     try { if (d.files.length && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (d.sending) lock = l; else l.release(); }, function () {}); } catch (e) {}
     var all = d.files.reduce(function (n, f) { return n + f.blob.size; }, 0), before = 0;
@@ -1668,7 +1716,7 @@
       if (!res || !res.ok) { if (res && res.code === 'restart') d.files.forEach(function (f) { f.id = ''; f.done = false; }); throw rpStop(res); }
       delete rpDraft[id];
       state.posts = res.posts || state.posts; saveLocalSnapshot();
-      rpRedraw(id); cmAdd(id, res.id, d);
+      d.tags = res.tags; rpRedraw(id); cmAdd(id, res.id, d);
       if (!cmOn(id)) toast('Comment posted');
     }).catch(function (err) {
       d.sending = false; d.line = '';
@@ -1756,12 +1804,23 @@
     var picked = [].slice.call(e.target.files || []); e.target.value = '';
     if (picked.length) rpAdd(state.postId, picked);
   });
-  document.addEventListener('input', function (e) { if (e.target.id === 'cm-note') { rpFor(state.postId).note = e.target.value; cmGrow(e.target); } });
+  document.addEventListener('input', function (e) { if (e.target.id === 'cm-note') { rpFor(state.postId).note = e.target.value; cmReady(rpFor(state.postId)); cmGrow(e.target); tgOn = 0; tgDraw(tgFind(e.target)); } });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.id !== 'cm-note' || !tgNow.length || e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { tgOn = (tgOn + (e.key === 'ArrowDown' ? 1 : -1) + tgNow.length) % tgNow.length; tgDraw(tgNow); var on = document.getElementById('tg-' + tgOn); if (on) on.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' || e.key === 'Tab') tgPick(tgOn);
+    else if (e.key === 'Escape') { e.stopPropagation(); tgShut(); }
+    else return;
+    e.preventDefault();
+  }, true);
+  // Choosing a name keeps the keyboard up. Tapping anywhere else puts the names away.
+  document.addEventListener('mousedown', function (e) { if (e.target.closest('.tg')) e.preventDefault(); else if (e.target.id !== 'cm-note') tgShut(); });
   function replyClick(e) {
-    var t = e.target.closest('[data-cm-reload],[data-cm-answer],[data-cm-unto],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-drop],[data-rp-send],[data-rc-open],[data-rc-give],[data-rc-tap]');
+    var t = e.target.closest('[data-tg],[data-cm-reload],[data-cm-answer],[data-cm-unto],[data-rp-view],[data-rp-remove],[data-rp-add],[data-rp-drop],[data-rp-send],[data-rc-open],[data-rc-give],[data-rc-tap]');
     if (!t) return false;
     var id = state.postId, d;
-    if (t.hasAttribute('data-cm-reload')) { state.cm = null; cmLoad(id); cmDraw(id); }
+    if (t.hasAttribute('data-tg')) tgPick(Number(t.getAttribute('data-tg')));
+    else if (t.hasAttribute('data-cm-reload')) { state.cm = null; cmLoad(id); cmDraw(id); }
     else if (t.hasAttribute('data-cm-answer')) {
       var x = rcFind(t.getAttribute('data-cm-answer')); d = rpFor(id); if (!x || d.sending) return true;
       d.to = { id: x.id, name: x.mine ? 'yourself' : cmWho(x).name.split(' ')[0] }; d.error = ''; rpRedraw(id);

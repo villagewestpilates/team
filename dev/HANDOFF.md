@@ -369,3 +369,13 @@ Leave alone: search and filters at the top (people read the list first), and the
 - **Removing:** your own, or anyone's for the poster and managers. A removed comment with answers leaves an empty place, so other people's words stay.
 - Portraits come from the Directory, only for people who may see the Directory. Everyone else gets initials.
 - Checks: `replies.js`, `server_test_replies.js`, `server_test_alerts.js`. Not tested: a real phone.
+
+## v79 (2027-01-01): lighter comments and tagging. Waits for the owner's yes. Server first, then this app release
+
+- The owner found the word "React" odd and sent a Facebook post as the pattern. Each comment now has one quiet row: Reply, the emoji given with a count, and a thumbs-up icon. The icon, the count, or the comment itself opens the five reactions and who gave them.
+- **One rounded box** (`.cm-pill`) holds the words, the camera and a send button, which appears once there is something to post. The line about who sees it shows while writing.
+- **Tagging:** typing @ offers the people who can see that bulletin (`canTag`, names only). A tag is a first name, or the full name while two people share one.
+- **The server reads tags from the words** (`tagsOf_`) and keeps them in `Replies.Tags`, so a phone can't tag someone it shouldn't. Someone who can't see the bulletin is never alerted.
+- **@all** is for the app's admins (`canTagAll_`, Role = admin), and reaches that bulletin's audience only. From anyone else it is just words.
+- **One alert per person for each comment**, even if they are answered, tagged and in @all. New alert kind `tag`.
+- SEED_VERSION 19 adds the `Tags` column. Older app copies keep working and show tags as plain words.
