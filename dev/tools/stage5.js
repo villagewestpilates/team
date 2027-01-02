@@ -54,7 +54,7 @@ const visible = (all, role, apprentice) => all.filter(r => !r.archived && (role 
   await pg.fill('#res-search', 'how-to videos'); await pg.waitForTimeout(150);
   check('one line per entry: no type word under the name, the play icon shows it, and a screen reader still hears "video"', !(await pg.$('a.res-row .res-sub')) && (await pg.textContent('a.res-row .res-title .sr-only')) === ', video' && !!(await pg.$('a.res-row svg')));
   check('each type has its own icon', await pg.evaluate(() => { const K = ['video', 'document', 'spreadsheet', 'form', 'folder', 'link']; return new Set(K.map(k => window.ICONS[{ video: 'circle-play', document: 'file-text', spreadsheet: 'sheet', form: 'clipboard-list', folder: 'folder', link: 'external-link' }[k]])).size === 6; }));
-  check('rows are flush hairline rows, at least 48px tall, with no box', await pg.$$eval('a.res-row', e => e.every(a => { const c = getComputedStyle(a); return a.getBoundingClientRect().height >= 48 && c.borderTopWidth === '0px' && c.backgroundColor === 'rgba(0, 0, 0, 0)'; })));
+  check('tiles, two side by side: the whole tile opens it, the name in capitals, no arrows', await pg.$$eval('a.res-row', e => e.length >= 2 && Math.abs(e[0].getBoundingClientRect().top - e[1].getBoundingClientRect().top) < 1 && e[1].getBoundingClientRect().left > e[0].getBoundingClientRect().right && e.every(a => a.getBoundingClientRect().height >= 48 && a.querySelectorAll('svg').length === 1 && getComputedStyle(a.querySelector('.res-title')).textTransform === 'uppercase')));
   check('the heading counts its rows', (await pg.textContent('#res-list .section-label .n')) === '2');
   await shot(pg, '01b-resources-category');
   await pg.fill('#res-search', ''); await pg.waitForTimeout(150);

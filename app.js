@@ -3035,7 +3035,7 @@
       html += '<h2 class="section-label">' + esc(sec) + ' <span class="n">' + rows.length + '</span></h2><div class="rows-list">' + rows.map(function (r) {
         var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + (AUD_WORDS[r.audience] || 'Leadership') + ' only</span>' : '';
         var opens = ({ coteach: ['data-coteach', 'Who has claimed which classes'], progress: ['data-progress', 'Hours, meetings and co-teaching'] })[r.screen];
-        // One line per entry (owner, 2027-01-01): no type word or note under the title. The icon shows the type, and a screen reader
+        // Tiles, two side by side (owner, 2027-01-02): icon, then the name in capitals. No type word, note or arrow. The icon shows the type, and a screen reader
         // still hears it. The note is still searched.
         var type = opens ? 'opens in the app' : (KIND_WORDS[resKind(r)] || 'Link').toLowerCase();
         var edit = admin ? '<button class="res-edit" data-res-edit="' + esc(r.id) + '" aria-label="Edit ' + esc(r.title) + '">' + icon('pencil') + '</button>' : '';
@@ -3043,7 +3043,7 @@
           return '<div class="res-item"><button class="res-row todo-link" data-res-edit="' + esc(r.id) + '">' + icon('link') +
             '<span class="res-text"><span class="res-title">' + esc(r.title) + '</span><span class="res-sub"><span class="pill pill-coral">Needs a link</span>Hidden from the team until it has one</span></span></button></div>';
         }
-        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + '<span class="sr-only">, ' + type + '</span>' + badge + '</span></span>' + (admin ? '' : icon('chevron-right'));
+        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + '<span class="sr-only">, ' + type + '</span>' + badge + '</span></span>';
         // The server marks an entry that now opens a screen inside the app.
         if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
         if (opens) return '<div class="res-item"><button class="res-row" ' + opens[0] + '="1">' + inner + '</button>' + edit + '</div>';

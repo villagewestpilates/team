@@ -420,9 +420,9 @@ Before this, tapping a phone alert only brought the app forward, on Home. Email 
 - If the news feed design is built, it goes below the shortcuts, or the shortcuts move under the unread posts.
 - Checks: `launchpad.js`.
 
-## Resources as a hairline list (2027-01-01, owner request; preview)
+## Resources as tiles (2027-01-01 to 02, owner request; preview)
 
-- Rows are flush, one line each, with a hairline divider that starts at the title (as on Contact), a type icon and a chevron. There's no box, and no type word or note under the title. The type is still read out by screen readers (`sr-only`), and the note is still searched.
+- Two tiles side by side (one column only at Largest text on a narrow phone). The whole tile opens the entry: an icon on top, the name in capitals under it, no arrow, and a light hairline border on the cream page. There's no type word or note under the name. Screen readers still hear the type (`sr-only`), and search still covers the note. A hairline list with arrows was tried first, and the owner found the arrows repetitive.
 - `resKind` works out an entry's type once, for both the icon and the spoken label.
 - The category buttons are gone ("too confusing" for now). Search and the section headings remain.
 - The renames and section moves the owner marked up are content in the Resources tab, applied through the admin `saveResource`. Each old title is kept in Keywords, so a search for the old wording still finds the entry. E-Verify moves to a new "HR" section at the end: a new entry, with the old one archived, because an edit keeps its sort order.
