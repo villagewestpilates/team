@@ -3000,16 +3000,18 @@
   var AUD_ORDER = ['everyone', 'studio', 'instructors', 'apprentices', 'leadership'];
   var KIND_WORDS = { video: 'Video', document: 'Document', spreadsheet: 'Spreadsheet', form: 'Form', folder: 'Folder', link: 'Link' };
   var KIND_ICONS = { video: 'circle-play', document: 'file-text', spreadsheet: 'sheet', form: 'clipboard-list', folder: 'folder', link: 'external-link' };
-  function resIcon(r) {
-    if (KIND_ICONS[r.kind]) return KIND_ICONS[r.kind];
-    var u = r.url, t = (r.title + ' ' + r.section).toLowerCase();
-    if (/docs\.google\.com\/forms|forms\.gle/.test(u) || /\b(form|quiz|sign up)\b/.test(t)) return 'clipboard-list';
-    if (/\/spreadsheets\//.test(u)) return 'sheet';
+  /** What an entry opens: its Kind when set, otherwise a guess from the link and title. */
+  function resKind(r) {
+    if (KIND_ICONS[r.kind]) return r.kind;
+    var u = r.url || '', t = (r.title + ' ' + r.section).toLowerCase();
+    if (/docs\.google\.com\/forms|forms\.gle/.test(u) || /\b(form|quiz|sign up)\b/.test(t)) return 'form';
+    if (/\/spreadsheets\//.test(u)) return 'spreadsheet';
     if (/\/folders\//.test(u) || /\bdrive\b/.test(r.title.toLowerCase())) return 'folder';
-    if (/video|recording/.test(t)) return 'circle-play';
-    if (/docs\.google\.com\/document|drive\.google\.com\/file/.test(u)) return 'file-text';
-    return 'external-link';
+    if (/video|recording/.test(t)) return 'video';
+    if (/docs\.google\.com\/document|drive\.google\.com\/file/.test(u)) return 'document';
+    return 'link';
   }
+  function resIcon(r) { return KIND_ICONS[resKind(r)]; }
   function sections() {
     var out = [];
     state.resources.forEach(function (r) { if (out.indexOf(r.section) === -1) out.push(r.section); });
@@ -3024,25 +3026,24 @@
       return '<div class="empty"><div class="bubble sm">' + icon(q ? 'search' : 'layout-grid') + '</div><div class="calm-title">' + (q ? 'Nothing matches' : 'No resources yet') + '</div>' +
         '<div class="calm-sub">' + (q ? 'Try a shorter word, or ask the studio where it lives.' : 'Forms, documents, and links will show up here.') + '</div>' + (q ? '<button class="btn btn-outline sm" data-res-clear="1">Show everything</button>' : '') + '</div>';
     }
-    // Category buttons: only when there is more than one category to choose from, and not while searching (search covers every category).
+    // No category buttons (owner, 2027-01-01: "too confusing" for now). Search and the section headings do the finding.
     var cats = sections().filter(function (sec) { return list.some(function (r) { return r.section === sec; }); });
-    var cur = !q && cats.indexOf(state.resCat) !== -1 ? state.resCat : '';
-    var html = !q && cats.length > 1 ? '<div class="chips res-cats" role="group" aria-label="Categories">' + [''].concat(cats).map(function (c) {
-      return '<button class="chip' + (cur === c ? ' on' : '') + '" data-rcat="' + esc(c) + '" aria-pressed="' + (cur === c) + '">' + (c ? esc(c) : 'All') + '</button>';
-    }).join('') + '</div>' : '';
+    var cur = '', html = '';
     cats.forEach(function (sec) {
       if (cur && sec !== cur) return;
       var rows = list.filter(function (r) { return r.section === sec; });
       html += '<h2 class="section-label">' + esc(sec) + ' <span class="n">' + rows.length + '</span></h2><div class="rows-list">' + rows.map(function (r) {
         var badge = admin && r.audience !== 'everyone' ? '<span class="badge soft">' + (AUD_WORDS[r.audience] || 'Leadership') + ' only</span>' : '';
         var opens = ({ coteach: ['data-coteach', 'Who has claimed which classes'], progress: ['data-progress', 'Hours, meetings and co-teaching'] })[r.screen];
-        var sub = opens ? (r.about ? esc(r.about) : opens[1]) : [KIND_WORDS[r.kind] || '', r.about ? esc(r.about) : ''].filter(String).join(' \u00b7 ');
+        // Tiles, two side by side (owner, 2027-01-02): icon, then the name in capitals. No type word, note or arrow. The icon shows the type, and a screen reader
+        // still hears it. The note is still searched.
+        var type = opens ? 'opens in the app' : (KIND_WORDS[resKind(r)] || 'Link').toLowerCase();
         var edit = admin ? '<button class="res-edit" data-res-edit="' + esc(r.id) + '" aria-label="Edit ' + esc(r.title) + '">' + icon('pencil') + '</button>' : '';
         if (!r.url) { // only admins ever receive these
           return '<div class="res-item"><button class="res-row todo-link" data-res-edit="' + esc(r.id) + '">' + icon('link') +
             '<span class="res-text"><span class="res-title">' + esc(r.title) + '</span><span class="res-sub"><span class="pill pill-coral">Needs a link</span>Hidden from the team until it has one</span></span></button></div>';
         }
-        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + badge + '</span>' + (sub ? '<span class="res-sub">' + sub + '</span>' : '') + '</span>' + (admin ? '' : icon('chevron-right'));
+        var inner = icon(resIcon(r)) + '<span class="res-text"><span class="res-title">' + esc(r.title) + '<span class="sr-only">, ' + type + '</span>' + badge + '</span></span>';
         // The server marks an entry that now opens a screen inside the app.
         if (r.screen === 'today') return '<div class="res-item"><button class="res-row" data-today="1">' + inner + '</button>' + edit + '</div>';
         if (opens) return '<div class="res-item"><button class="res-row" ' + opens[0] + '="1">' + inner + '</button>' + edit + '</div>';

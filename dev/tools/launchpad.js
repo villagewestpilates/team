@@ -57,7 +57,7 @@ const people = {
       check('Full schedule has an arrow', (await page.$$('.band-link svg')).length === 2);
       await page.tap('.band-link'); await page.waitForTimeout(400);
       check('and opens the Studio tab', page.url().endsWith('#/today') && (await page.textContent('.tab.on')).includes('Studio'), page.url());
-      await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); await page.tap('[data-rcat="Studio how-to"]'); await page.tap('[data-tab="home"]'); await page.waitForSelector('.quick-all');
+      await page.tap('[data-tab="resources"]'); await page.waitForSelector('.res-row'); check('Resources has no category buttons', !(await page.$('[data-rcat]'))); await page.tap('[data-tab="home"]'); await page.waitForSelector('.quick-all');
       await page.tap('.quick-all'); await page.waitForSelector('.res-row');
       check('See all opens Resources with everything showing', page.url().endsWith('#/resources') && (await page.textContent('#res-list')).includes('Checking people in') && (await page.textContent('#res-list')).includes('Setting the alarm'));
     } else {

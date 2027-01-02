@@ -135,7 +135,7 @@ const SLOW = { name: 'Sam', hasLog: true, pct: 20, hoursToGo: 240, finish: 'No h
   check('Home has no apprentice section once Resources opens both screens', !(await pg.$('[data-progress],[data-coteach]')) && !(await text(pg)).includes('Apprentices'));
   await shot(pg, 'home-admin-clean');
   await pg.click('[data-tab="resources"]'); await pg.waitForSelector('.res-row[data-progress]');
-  check('Resources says what each one is', (await text(pg)).includes('Who has claimed which classes') && (await text(pg)).includes('Hours, meetings and co-teaching'));
+  check('Resources rows are one line each, and a screen reader hears that they open in the app', !(await pg.$('.res-row[data-progress] .res-sub')) && (await pg.textContent('.res-row[data-progress] .sr-only')) === ', opens in the app');
   await shot(pg, 'resources-admin');
   await pg.click('.res-row[data-progress]'); await pg.waitForSelector('.pr-card');
   check('the progress entry opens the app\'s own screen, with a link to the full dashboard', (await pg.getAttribute('[data-sheet-link]', 'href')) === SHEETS[1].url && (await pg.textContent('[data-sheet-link]')).trim() === 'Open the full dashboard');
